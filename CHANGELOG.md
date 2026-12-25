@@ -7,8 +7,14 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
-Crates are named and cut as in every falkOSS project. For those who run kernoid nothing changes: no migration, no change of
-configuration. **Upgrading a program that builds on the crates:**
+A device can have access to a space for a time, and the crates are named and cut as in every falkOSS project. Upgrading a
+running kernoid takes no migration and no change of configuration.
+
+**Before a program uses access for a time** (`Streams::invite_until`), update the relay and every device of that space:
+earlier versions refuse the space's roster from the first such device on. A relay of 0.10.1 or earlier does not let it in,
+and a device of 0.10.1 or earlier no longer synchronises that space. Spaces without such a device stay as they were.
+
+**Upgrading a program that builds on the crates:**
 
 | Up to 0.10.1 | From the next version |
 |---|---|
@@ -25,6 +31,9 @@ configuration. **Upgrading a program that builds on the crates:**
 
 ### Added
 
+- **Access to a space for a time** (KPR 0012, 6): `Streams::invite_until` (`kernoid-spaces`) invites a device whose access
+  ends at a moment. The relay serves it nothing from then on (code `ended`, `RefusalCode::Ended`), without another device
+  having to be there; `Streams::remove_ended` takes such devices out of the roster. Among peers nobody enforces an end.
 - `kernoid-runtime` (in the kit, MIT): what every program needs to run, each part a feature and none a default – `cli`, `error`,
   `read`, `secret`, `logging` and `serve`. It depends on no other crate of kernoid.
 - `kernoid-relay` has the feature `testing`: `testing::start` and `testing::start_with_key` run a relay in memory for the
@@ -32,6 +41,7 @@ configuration. **Upgrading a program that builds on the crates:**
 
 ### Changed
 
+- `Device` (`kernoid-crypt`) has the new field `until`: programs that make one with all its fields have to name it.
 - `kernoid-base` is now `kernoid-core`, without its feature `cli`.
 - `kernoid-config` holds kernoid's own settings alone and has no features. What moved to `kernoid-runtime` is under MIT
   from now on, before under AGPL-3.0-or-later.
