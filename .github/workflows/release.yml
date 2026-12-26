@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # A release, from a tag `vX.Y.Z` on a commit of main. Nothing is built or checked again: the commit passed main's run
 # of ci.yml, whose images `sha-<commit>` say so. `candidate` finds those images – kernoid, and the relay by itself – and
-# checks changelogs, versions, READMEs and licences (scripts/release-check.sh). Then `approve` waits for a
-# maintainer, once for everything that follows – the environment `release`, the only one with reviewers. Before it
-# nothing carries the version in public. After it `images` gives the images the version's tags, `chart` pushes the
-# operator's Helm chart, `crates` publishes on crates.io, `npm` stages the TypeScript SDK on npm, where a maintainer's
-# 2FA makes it public, and `pub` publishes the Flutter SDK on pub.dev. Last, `announce` makes the release on GitHub from
-# the changelog. The environments `crates-io`, `npm` and `pub-dev`
+# checks changelogs, versions, READMEs and licences (scripts/release-check.sh), and that the environment `release` has a
+# reviewer. Then `approve` waits for a maintainer, once for everything that follows – the environment `release`, the only
+# one with reviewers. Before it nothing carries the version in public. After it `images` gives the images the version's
+# tags, `chart` pushes the operator's Helm chart, `crates` publishes on crates.io, `npm` stages the TypeScript SDK on
+# npm, where a maintainer's 2FA makes it public, and `pub` publishes the Flutter SDK on pub.dev. Last, `announce` makes
+# the release on GitHub from the changelog. The environments `crates-io`, `npm` and `pub-dev`
 # are what the registries' trusted publishing names; they admit only tags `v*` and ask nobody. Only this workflow may
 # publish packages: the trusted publishers of crates.io and npm name release.yml, pub.dev takes a version from its tag
 # and the environment alone, and ci.yml has no `id-token`. Actions are pinned by commit, with the version as a comment.
@@ -30,6 +30,9 @@ jobs:
   candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    permissions:
+      actions: read
+      contents: read
     outputs:
       kernoid: ${{ steps.images.outputs.kernoid }}
       relay: ${{ steps.images.outputs.relay }}
@@ -45,6 +48,15 @@ jobs:
       # at once, before main's images are waited for. Runs locally, too.
       - name: The checkout is this release
         run: scripts/release-check.sh "${GITHUB_REF_NAME#v}"
+      # GitHub makes a missing environment by itself, without reviewers: `approve` would then ask nobody.
+      - name: The environment `release` has a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
+          [ "$reviewers" -gt 0 ] 2>/dev/null \
+            || { echo "::error::the environment release is missing or has no required reviewers (Settings → Environments)"; exit 1; }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: The images main's run checked
         id: images
