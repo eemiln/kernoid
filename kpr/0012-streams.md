@@ -244,8 +244,8 @@ also when no other device is there to remove it. A device with an `until` adds o
 does not renew any stream: that follows from the removal (section 9), which a device with `members` does when it finds the
 end passed (`Streams::remove_ended`). An `until` is never changed; another end takes a new invitation. A version that does
 not know the field refuses the roster record, since its signature covers the field. A relay that does so never lets the
-invited device in; the device that invited it reports that (`StreamsReport::not_let_in`). Among peers (section 16) nobody
-enforces an end, and invitations carry none.
+invited device in; the device that invited it reports that (`StreamsReport::not_let_in`, `ends_unknown`). Among peers
+(section 16) nobody enforces an end, and invitations carry none.
 
 **A device adds devices of its own person without `members`.** Whoever removes a device should look at what it added
 (`Roster::added_by`); several devices can be removed in one record (`Streams::remove_devices`).

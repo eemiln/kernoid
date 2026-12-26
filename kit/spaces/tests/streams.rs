@@ -1658,34 +1658,43 @@ fn access_ends_when_it_was_said_to() {
     assert_eq!(titles(&laptop, &space, &stream), ["Checked", "Not for Bob"]);
 }
 
-/// A relay of an earlier version refuses a device whose access ends; the one that invited it says so, each time.
-#[test]
-fn a_relay_that_refuses_a_device_is_told_of() {
-    let Some(url) = relay() else { return };
+/// Alice's laptop on a wire, and Bob's, which asked with an invitation for ten minutes.
+fn invited_for_a_time(url: &str) -> (Arc<Wire>, Streams, Streams, SpaceId, String, u64) {
     let wire = Wire::new();
     let mut laptop =
         Streams::with_transport(D, "alice-laptop".parse().unwrap(), Store::in_memory().unwrap(), wire.clone());
-    let (space, _code) = laptop.found(&url, None, Some("Laptop"), Some("Alice")).unwrap();
+    let (space, _code) = laptop.found(url, None, Some("Laptop"), Some("Alice")).unwrap();
     let until = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
     let invitation = laptop.invite_until(&space, true, &[], until).unwrap();
-    let mut auditor = device("bob-laptop");
-    auditor.join(&invitation, None, Some("Bob")).unwrap();
+    let mut bob = device("bob-laptop");
+    bob.join(&invitation, None, Some("Bob")).unwrap();
+    (wire, laptop, bob, space, invitation, until)
+}
 
-    // As relays of 0.10.1 answer it.
-    wire.does(|method, url, body| {
-        if method == "POST" && url.ends_with("/roster") && String::from_utf8_lossy(body).contains("\"until\":") {
-            return Do::Say(403, json!({"error": "the record's signature is not its author's", "code": "not_allowed"}));
+/// Refuses every roster record that holds `having`, with the sentence `saying`.
+fn refuse_records(wire: &Wire, having: &'static str, saying: &'static str) {
+    wire.does(move |method, url, body| {
+        if method == "POST" && url.ends_with("/roster") && String::from_utf8_lossy(body).contains(having) {
+            return Do::Say(403, json!({"error": saying, "code": "not_allowed"}));
         }
         Do::Pass
     });
+}
+
+/// A relay of an earlier version refuses a device whose access ends; the one that invited it says so, each time.
+#[test]
+fn a_relay_that_does_not_know_ends_is_told_of() {
+    let Some(url) = relay() else { return };
+    let (wire, mut laptop, mut bob, space, invitation, until) = invited_for_a_time(&url);
+    // As relays of 0.10.1 answer it.
+    refuse_records(&wire, "\"until\":", "the record's signature is not its author's");
     for _ in 0..2 {
         let report = laptop.sync(&space).unwrap();
         assert!(report.added.is_empty());
         let [refused] = &report.not_let_in[..] else { panic!("{report:?}") };
         assert_eq!(Some(refused.invitation), invitation_id(&invitation));
-        assert_eq!(refused.until, Some(until));
-        assert!(refused.reason.contains("need an update"), "{}", refused.reason);
-        assert!(auditor.sync(&space).unwrap().waiting);
+        assert_eq!((refused.until, refused.ends_unknown), (Some(until), true));
+        assert!(bob.sync(&space).unwrap().waiting);
     }
     // The space works on, and once the relay is updated the device comes in with the same invitation.
     let mut phone = device("alice-phone");
@@ -1695,5 +1704,38 @@ fn a_relay_that_refuses_a_device_is_told_of() {
     wire.passes();
     let report = laptop.sync(&space).unwrap();
     assert_eq!((report.added.len(), report.not_let_in.len()), (1, 0));
-    assert!(!auditor.sync(&space).unwrap().waiting);
+    assert!(!bob.sync(&space).unwrap().waiting);
+}
+
+/// Another refusal is told as well, but not as that of an earlier relay.
+#[test]
+fn another_refusal_is_not_taken_for_an_earlier_relay() {
+    let Some(url) = relay() else { return };
+    let (wire, mut laptop, _bob, space, _, until) = invited_for_a_time(&url);
+    refuse_records(&wire, "\"until\":", "the author may not do this: add devices");
+    let report = laptop.sync(&space).unwrap();
+    let [refused] = &report.not_let_in[..] else { panic!("{report:?}") };
+    assert_eq!((refused.until, refused.ends_unknown), (Some(until), false));
+    assert_eq!(refused.reason, "the author may not do this: add devices");
+
+    // Nor is that of a device whose access does not end, whatever the relay says.
+    wire.passes();
+    assert_eq!(laptop.sync(&space).unwrap().added.len(), 1);
+    let mut phone = device("alice-phone");
+    phone.join(&laptop.invite(&space, false).unwrap(), None, None).unwrap();
+    refuse_records(&wire, "add_devices", "the record's signature is not its author's");
+    let report = laptop.sync(&space).unwrap();
+    let [refused] = &report.not_let_in[..] else { panic!("{report:?}") };
+    assert_eq!((refused.until, refused.ends_unknown), (None, false));
+}
+
+/// A relay that knows ends lets the device in, and nothing is told.
+#[test]
+fn a_relay_that_knows_ends_has_nothing_told() {
+    let Some(url) = relay() else { return };
+    let (_wire, mut laptop, mut bob, space, _, _) = invited_for_a_time(&url);
+    let report = laptop.sync(&space).unwrap();
+    assert_eq!((report.added.len(), &report.not_let_in[..]), (1, &[][..]));
+    assert!(!bob.sync(&space).unwrap().waiting);
+    assert!(laptop.sync(&space).unwrap().not_let_in.is_empty());
 }

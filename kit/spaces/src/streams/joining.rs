@@ -50,15 +50,21 @@ impl State {
     }
 }
 
+/// What relays of 0.10.1 and earlier answer to a record with a device whose access ends.
+const EARLIER_RELAYS_SAY: &str = "the record's signature is not its author's";
+
 /// A device the relay refused to let in ([`StreamsReport::not_let_in`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotLetIn {
     /// Which invitation it asked with ([`invitation_id`]).
     pub invitation: Sha256Hash,
-    /// When its access would have ended ([`Streams::invite_until`]), in seconds since 1970. Such a device is refused by
-    /// a relay of kernoid 0.10.1 or earlier, which does not know such ends: it has to be updated.
+    /// When its access would have ended ([`Streams::invite_until`]), in seconds since 1970.
     pub until: Option<u64>,
-    /// Why.
+    /// Whether the relay most likely does not know access that ends, as those of kernoid 0.10.1 and earlier: it has to be
+    /// updated, then the device comes in. Such a relay does not say so; this is told by its answer, which finds fault
+    /// with a signature this device has checked. False for every other refusal.
+    pub ends_unknown: bool,
+    /// Why, in the relay's words.
     pub reason: String,
 }
 
@@ -577,16 +583,17 @@ impl<B: StreamBackend> Streams<B> {
                 report.added.push(joining.device.id);
                 self.save_state(space, state)?;
             } else if status == 403 {
-                // By this device's rules the record is valid: the relay has others, those of an earlier version.
                 let until = record.add_devices.iter().find_map(|device| device.until);
-                let refused = Client::refused(status, &answer);
+                let reason = match Client::refused(status, &answer) {
+                    SyncError::Refused { message, .. } => message,
+                    other => other.to_string(),
+                };
                 report.not_let_in.push(NotLetIn {
                     invitation: state.came[&joining.device.id],
                     until,
-                    reason: match until {
-                        Some(_) => format!("the relay may not know access for a time and need an update – {refused}"),
-                        None => refused.to_string(),
-                    },
+                    // A relay that does not know `until` leaves it out of what it checks the signature over.
+                    ends_unknown: until.is_some() && reason == EARLIER_RELAYS_SAY,
+                    reason,
                 });
             }
         }

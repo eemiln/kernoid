@@ -38,8 +38,9 @@ removed; once updated, it catches up with nothing lost. Spaces without such a de
 - **Access to a space for a time** (KPR 0012, 6): `Streams::invite_until` (`kernoid-spaces`) invites a device whose access
   ends at a moment. The relay serves it nothing from then on (code `ended`, `RefusalCode::Ended`), without another device
   having to be there; `Streams::remove_ended` takes such devices out of the roster. Among peers nobody enforces an end.
-- `StreamsReport::not_let_in` (`kernoid-spaces`) names the devices the relay refused to let in, with the invitation and
-  why; before, nobody was told. A program that makes a `StreamsReport` with all its fields has to name it.
+- `StreamsReport::not_let_in` (`kernoid-spaces`) names the devices the relay refused to let in, as `NotLetIn` with the
+  invitation and why; before, nobody was told. `ends_unknown` says that the relay most likely does not know access that
+  ends and needs an update. A program that makes a `StreamsReport` with all its fields has to name it.
 - `kernoid-runtime` (in the kit, MIT): what every program needs to run, each part a feature and none a default – `cli`, `error`,
   `read`, `secret`, `logging` and `serve`. It depends on no other crate of kernoid.
 - `kernoid-relay` has the feature `testing`: `testing::start` and `testing::start_with_key` run a relay in memory for the
