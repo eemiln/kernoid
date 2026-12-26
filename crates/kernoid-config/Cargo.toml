@@ -14,7 +14,7 @@ workspace = true
 
 [dependencies]
 ipnet = { version = "2.12.2", features = ["serde"] }
-kernoid-runtime = { version = "0.10.1", path = "../../kit/runtime", features = ["read"] }
+kernoid-runtime = { version = "0.11.0", path = "../../kit/runtime", features = ["read"] }
 serde = { version = "1.0.228", features = ["derive"] }
 thiserror = "2.0.21"
 toml = "1.1.8"

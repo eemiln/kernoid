@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-accounts"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "aws-lc-rs",
  "getrandom 0.4.3",
@@ -1911,7 +1911,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-auth"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "axum",
  "jiff",
@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-blob"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-codec"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "jiff",
  "thiserror",
@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-config"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "ipnet",
  "kernoid-runtime",
@@ -1965,7 +1965,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-core"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "getrandom 0.4.3",
  "kernoid-codec",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-crypt"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-dav"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "http",
  "jiff",
@@ -2021,7 +2021,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-db"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "jiff",
  "serde_json",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-groupware"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -2074,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-http"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "kernoid-codec",
@@ -2090,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-imap"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "jiff",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-jobs"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "jiff",
  "serde",
@@ -2120,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-mail"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -2148,14 +2148,14 @@ dependencies = [
 
 [[package]]
 name = "kernoid-markup"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "kernoid-codec",
 ]
 
 [[package]]
 name = "kernoid-mime"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "encoding_rs",
  "kernoid-codec",
@@ -2164,7 +2164,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-passport"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -2197,7 +2197,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-pim"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "jiff",
  "kernoid-codec",
@@ -2206,7 +2206,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-platform"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "axum",
  "bytes",
@@ -2231,7 +2231,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-privacy"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "jiff",
  "kernoid-codec",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-runtime"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -2255,7 +2255,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-sieve"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "getrandom 0.4.3",
  "kernoid-codec",
@@ -2265,7 +2265,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-smtp"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "kernoid-store"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "bytes",
  "futures-util",

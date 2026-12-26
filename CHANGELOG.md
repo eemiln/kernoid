@@ -7,6 +7,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+## [0.11.0] – 2026-12-26
+
 A device can have access to a space for a time, and the crates are named and cut as in every falkOSS project. Upgrading a
 running kernoid takes no migration and no change of configuration.
 
@@ -18,7 +20,7 @@ catches up with nothing lost. Spaces without such a device stay as they were.
 
 **Upgrading a program that builds on the crates:**
 
-| Up to 0.10.1 | From the next version |
+| Up to 0.10.1 | From 0.11.0 |
 |---|---|
 | `kernoid-base` | `kernoid-core` (`kernoid_base::…` → `kernoid_core::…`), the feature `log` as before |
 | `kernoid-base`, feature `cli`: `kernoid_base::{cli, commands!}` | `kernoid-runtime`, feature `cli`: `kernoid_runtime::{cli, commands!}` |
@@ -48,6 +50,8 @@ catches up with nothing lost. Spaces without such a device stay as they were.
 - `kernoid-config` holds kernoid's own settings alone and has no features. What moved to `kernoid-runtime` is under MIT
   from now on, before under AGPL-3.0-or-later.
 - `kernoid-runner` and `kernoid-operator` no longer take `kernoid-config`.
+- `kernoid-tui` and `kernoid-operator` name open ranges of their dependencies instead of exact versions, so that others can
+  build with them.
 - Lines a program logs about `serve` have the target `kernoid_runtime::serve`, before `kernoid_config::serve`: a filter
   that names it (`log.filter`, `RUST_LOG`) has to be changed.
 
@@ -1583,7 +1587,8 @@ Marked `OPEN` in the documentation, among them: public links to files, resumable
 OAUTHBEARER and LDAP, IMAP `SORT` and `THREAD`, a week and a day view, an audit log in the web app, a Kubernetes
 operator – planned for 0.2.
 
-[Unreleased]: https://github.com/kernoid/kernoid/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/kernoid/kernoid/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kernoid/kernoid/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/kernoid/kernoid/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/kernoid/kernoid/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/kernoid/kernoid/compare/v0.9.0...v0.9.1
