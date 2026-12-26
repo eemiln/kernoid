@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # kernoid's terminal app: mail, files, calendars, contacts and tasks over JMAP, on kernoid's Rust SDK (`../client`, MIT). AGPL
 # like the server, but a workspace of its own, apart from the server's, so it shares neither code nor the lock file with
-# it: only the protocols connect them. Dependencies are exact (`=`) and at least two weeks old when taken
-# (`scripts/check-age.py`).
+# it: only the protocols connect them. Dependencies are open ranges; Cargo.lock pins them, each at least two weeks old
+# when taken (`scripts/check-age.py`).
 [workspace]
 
 [package]
@@ -21,9 +21,9 @@ path = "src/main.rs"
 
 [dependencies]
 # The vaults' sealing key, made from the system's random numbers.
-getrandom = "=0.3.4"
+getrandom = "0.3.4"
 # Dates and times in the system's time zone (Unlicense OR MIT) – in place of chrono (RUSTSEC-2026-0543).
-jiff = "=1.0.1"
+jiff = "1.0.1"
 # How the program reads its arguments.
 kernoid-runtime = { version = "0.10.1", path = "../kit/runtime", features = ["cli"] }
 # kernoid's Rust SDK (MIT): JMAP, push, end-to-end encryption, DNS, iCalendar and vCard files – async; the app waits for
@@ -34,11 +34,11 @@ kernoid-client = { version = "0.10.1", path = "../kit/client", features = ["keys
 kernoid-crypt = { version = "0.10.1", path = "../kit/crypt", default-features = false, features = ["secret"] }
 # The seal of the vaults' store.
 kernoid-spaces = { version = "0.10.1", path = "../kit/spaces", features = ["vault"] }
-ratatui = "=0.30.2"
-serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.157"
-tokio = { version = "=1.53.3", features = ["fs", "rt-multi-thread"] }
-toml = { version = "=1.1.6", default-features = false, features = ["parse", "serde"] }
+ratatui = "0.30.2"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.53.3", features = ["fs", "rt-multi-thread"] }
+toml = { version = "1.1.6", default-features = false, features = ["parse", "serde"] }
 
 # The tests' key for end-to-end encryption, made as the web app makes it.
 [dev-dependencies]
@@ -48,10 +48,10 @@ kernoid-crypt = { version = "0.10.1", path = "../kit/crypt", features = ["openpg
 # The terminal's echo and the console (`src/system.rs`): termios through libc, the console through windows-sys (both
 # MIT OR Apache-2.0).
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 # Argon2 (unlocking the key) and the post-quantum algorithms are slow without optimisation; tests build dependencies
 # optimised, as the end-to-end library does.
