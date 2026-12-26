@@ -243,7 +243,8 @@ also when no other device is there to remove it. A device with an `until` adds o
 `members`; otherwise the record is refused. The device with `members` that a space MUST keep is one without `until`. The end
 does not renew any stream: that follows from the removal (section 9), which a device with `members` does when it finds the
 end passed (`Streams::remove_ended`). An `until` is never changed; another end takes a new invitation. A version that does
-not know the field refuses the roster record, since its signature covers the field. Among peers (section 16) nobody
+not know the field refuses the roster record, since its signature covers the field. A relay that does so never lets the
+invited device in; the device that invited it reports that (`StreamsReport::not_let_in`). Among peers (section 16) nobody
 enforces an end, and invitations carry none.
 
 **A device adds devices of its own person without `members`.** Whoever removes a device should look at what it added
@@ -380,7 +381,7 @@ The protocol is unchanged; what changes is when a device sends.
   the newest key even if another device renewed the stream meanwhile. If the relay refuses the purge for good, the
   stream shows again. A stream made offline and purged before it reached the relay is forgotten, with what waited for
   it.
-- `StreamsReport` names `sent`, `rejected`, `queued`, `local`, `refused` and `missing`.
+- `StreamsReport` names `sent`, `rejected`, `queued`, `local`, `refused`, `missing` and `not_let_in`.
 
 ## 12. Spaces
 

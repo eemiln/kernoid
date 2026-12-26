@@ -1657,3 +1657,43 @@ fn access_ends_when_it_was_said_to() {
     assert_eq!(laptop.roster(&space).unwrap().persons().count(), 1);
     assert_eq!(titles(&laptop, &space, &stream), ["Checked", "Not for Bob"]);
 }
+
+/// A relay of an earlier version refuses a device whose access ends; the one that invited it says so, each time.
+#[test]
+fn a_relay_that_refuses_a_device_is_told_of() {
+    let Some(url) = relay() else { return };
+    let wire = Wire::new();
+    let mut laptop =
+        Streams::with_transport(D, "alice-laptop".parse().unwrap(), Store::in_memory().unwrap(), wire.clone());
+    let (space, _code) = laptop.found(&url, None, Some("Laptop"), Some("Alice")).unwrap();
+    let until = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
+    let invitation = laptop.invite_until(&space, true, &[], until).unwrap();
+    let mut auditor = device("bob-laptop");
+    auditor.join(&invitation, None, Some("Bob")).unwrap();
+
+    // As relays of 0.10.1 answer it.
+    wire.does(|method, url, body| {
+        if method == "POST" && url.ends_with("/roster") && String::from_utf8_lossy(body).contains("\"until\":") {
+            return Do::Say(403, json!({"error": "the record's signature is not its author's", "code": "not_allowed"}));
+        }
+        Do::Pass
+    });
+    for _ in 0..2 {
+        let report = laptop.sync(&space).unwrap();
+        assert!(report.added.is_empty());
+        let [refused] = &report.not_let_in[..] else { panic!("{report:?}") };
+        assert_eq!(Some(refused.invitation), invitation_id(&invitation));
+        assert_eq!(refused.until, Some(until));
+        assert!(refused.reason.contains("need an update"), "{}", refused.reason);
+        assert!(auditor.sync(&space).unwrap().waiting);
+    }
+    // The space works on, and once the relay is updated the device comes in with the same invitation.
+    let mut phone = device("alice-phone");
+    phone.join(&laptop.invite(&space, false).unwrap(), None, None).unwrap();
+    let report = laptop.sync(&space).unwrap();
+    assert_eq!((report.added.len(), report.not_let_in.len()), (1, 1));
+    wire.passes();
+    let report = laptop.sync(&space).unwrap();
+    assert_eq!((report.added.len(), report.not_let_in.len()), (1, 0));
+    assert!(!auditor.sync(&space).unwrap().waiting);
+}

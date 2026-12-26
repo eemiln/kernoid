@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::client::{Client, Tokens, says_removed};
 use super::groups::audience_of;
+use super::joining::NotLetIn;
 use super::outbox::Rejected;
 use super::renewing::someone_left;
 use super::{AUDIENCE, Streams};
@@ -34,6 +35,9 @@ pub struct StreamsReport {
     pub new_streams: Vec<StreamId>,
     /// Devices added by invitation from here; [`Streams::came_with`] says with which.
     pub added: Vec<DeviceKeyId>,
+    /// Devices that asked with an invitation from here and that the relay refused to let in. They go on waiting and hear
+    /// nothing of it; each synchronisation tries again and names them again, until the invitation has expired.
+    pub not_let_in: Vec<NotLetIn>,
     /// Whether this device still waits to be added.
     pub waiting: bool,
     /// Records the relay handed out that this device did not take: not authentic, not their author's to write, of a
@@ -233,7 +237,7 @@ impl<B: StreamBackend> Streams<B> {
 
         // Requests to join made with invitations from here.
         if !state.invited.is_empty() {
-            report.added = self.admit(space, &client, &keys, &me, &mut state)?;
+            self.admit(space, &client, &keys, &me, &mut state, &mut report)?;
         }
 
         // What waits in the outbox.

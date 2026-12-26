@@ -13,10 +13,10 @@ A device can have access to a space for a time, and the crates are named and cut
 running kernoid takes no migration and no change of configuration.
 
 **Before a program uses access for a time** (`Streams::invite_until`), update the relay and every device of that space:
-earlier versions refuse a roster with such a device. At a relay of 0.10.1 or earlier the invited device is never let in –
-nobody gets an error, it goes on waiting –, and the space works on for the others. A device of 0.10.1 or earlier reads
-nothing new of the space from then on (`the roster is not valid`), also after that device was removed; once updated, it
-catches up with nothing lost. Spaces without such a device stay as they were.
+earlier versions refuse a roster with such a device. A relay of 0.10.1 or earlier never lets the invited device in: it goes
+on waiting, `StreamsReport::not_let_in` tells the device that invited it, and the space works on for the others. A device
+of 0.10.1 or earlier reads nothing new of the space from then on (`the roster is not valid`), also after that device was
+removed; once updated, it catches up with nothing lost. Spaces without such a device stay as they were.
 
 **Upgrading a program that builds on the crates:**
 
@@ -38,6 +38,8 @@ catches up with nothing lost. Spaces without such a device stay as they were.
 - **Access to a space for a time** (KPR 0012, 6): `Streams::invite_until` (`kernoid-spaces`) invites a device whose access
   ends at a moment. The relay serves it nothing from then on (code `ended`, `RefusalCode::Ended`), without another device
   having to be there; `Streams::remove_ended` takes such devices out of the roster. Among peers nobody enforces an end.
+- `StreamsReport::not_let_in` (`kernoid-spaces`) names the devices the relay refused to let in, with the invitation and
+  why; before, nobody was told. A program that makes a `StreamsReport` with all its fields has to name it.
 - `kernoid-runtime` (in the kit, MIT): what every program needs to run, each part a feature and none a default – `cli`, `error`,
   `read`, `secret`, `logging` and `serve`. It depends on no other crate of kernoid.
 - `kernoid-relay` has the feature `testing`: `testing::start` and `testing::start_with_key` run a relay in memory for the

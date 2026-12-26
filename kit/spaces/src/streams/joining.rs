@@ -50,6 +50,18 @@ impl State {
     }
 }
 
+/// A device the relay refused to let in ([`StreamsReport::not_let_in`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLetIn {
+    /// Which invitation it asked with ([`invitation_id`]).
+    pub invitation: Sha256Hash,
+    /// When its access would have ended ([`Streams::invite_until`]), in seconds since 1970. Such a device is refused by
+    /// a relay of kernoid 0.10.1 or earlier, which does not know such ends: it has to be updated.
+    pub until: Option<u64>,
+    /// Why.
+    pub reason: String,
+}
+
 /// The recovery code of a person added from here.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Code {
@@ -139,6 +151,7 @@ impl<B: StreamBackend> Streams<B> {
     /// serves it nothing from that moment on, whether or not any other device is there to remove it – which
     /// [`Streams::remove_ended`] does. A device whose own access ends gives none that lasts longer, whatever it invites
     /// with. Every device of the space, and its relay, has to know of such ends: earlier versions do not read the roster.
+    /// A relay that does not know them never lets the device in, which [`StreamsReport::not_let_in`] says here.
     pub fn invite_until(
         &self,
         space: &SpaceId,
@@ -500,8 +513,7 @@ impl<B: StreamBackend> Streams<B> {
         Ok((person, code))
     }
 
-    /// Adds the devices and persons that asked with an invitation from here; each with its invitation
-    /// ([`invitation_id`]).
+    /// Adds the devices and persons that asked with an invitation from here, and reports them and those the relay refused.
     pub(super) fn admit(
         &mut self,
         space: &SpaceId,
@@ -509,7 +521,8 @@ impl<B: StreamBackend> Streams<B> {
         keys: &HybridKeys,
         me: &Device,
         state: &mut State,
-    ) -> Result<Vec<DeviceKeyId>, SyncError> {
+        report: &mut StreamsReport,
+    ) -> Result<(), SyncError> {
         // An invitation is good for a day, whenever its request arrives: whoever finds it later does not come in.
         let invited = state.invited.len();
         let now = now_s();
@@ -520,11 +533,10 @@ impl<B: StreamBackend> Streams<B> {
             self.save_state(space, state)?;
         }
         if state.invited.is_empty() {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let requests: Vec<Value> =
             client.json("GET", &format!("/v2/spaces/{space}/requests"), Tokens::default(), None)?;
-        let mut added = Vec::new();
         for request in requests {
             let Ok(joining) = from_root::<Joining>(request.to_string().as_bytes()) else { continue };
             let Some(index) = state.invited.iter().position(|invited| {
@@ -553,7 +565,7 @@ impl<B: StreamBackend> Streams<B> {
             // Before the relay has it: whatever breaks off then, no device is in whose invitation is not known.
             state.note_coming(&roster, joining.device.id, index);
             self.save_state(space, state)?;
-            let (status, _) = client.send(
+            let (status, answer) = client.send(
                 "POST",
                 &format!("/v2/spaces/{space}/roster"),
                 Tokens::default(),
@@ -562,11 +574,23 @@ impl<B: StreamBackend> Streams<B> {
             if status == 201 {
                 self.store.add_roster_record(self.domain, &record)?;
                 state.invited.remove(index);
-                added.push(joining.device.id);
+                report.added.push(joining.device.id);
                 self.save_state(space, state)?;
+            } else if status == 403 {
+                // By this device's rules the record is valid: the relay has others, those of an earlier version.
+                let until = record.add_devices.iter().find_map(|device| device.until);
+                let refused = Client::refused(status, &answer);
+                report.not_let_in.push(NotLetIn {
+                    invitation: state.came[&joining.device.id],
+                    until,
+                    reason: match until {
+                        Some(_) => format!("the relay may not know access for a time and need an update – {refused}"),
+                        None => refused.to_string(),
+                    },
+                });
             }
         }
-        Ok(added)
+        Ok(())
     }
 
     /// The record that adds the device that asked with an invitation – and its person, if it is a new one; none if the
