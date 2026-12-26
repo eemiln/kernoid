@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use kernoid_base::SpaceId;
 use kernoid_blob::MemoryBlobs;
+use kernoid_core::SpaceId;
 use kernoid_crypt::Domain;
 use kernoid_crypt::stream::{DeviceKeyId, Permission, StreamId};
 use serde_json::json;
@@ -42,7 +42,7 @@ pub(crate) fn join(keeper: &mut Streams, new: &mut Streams, space: &SpaceId, per
     // Asked again after a break, it is told again; the record is there once.
     keeper.admit_peer(space, &secret, &request).unwrap();
     let records = keeper.whole_roster(space).unwrap();
-    let records = records.iter().map(|record| kernoid_base::from_root(record).unwrap()).collect();
+    let records = records.iter().map(|record| kernoid_core::from_root(record).unwrap()).collect();
     new.joined_among_peers(space, records).unwrap();
 }
 
@@ -96,7 +96,7 @@ pub(crate) fn ask(
         if !more {
             asker.settle(space).unwrap();
             if let Some(record) = asker.amendment(space, &peer).unwrap() {
-                let record = kernoid_base::from_root(&record).unwrap();
+                let record = kernoid_core::from_root(&record).unwrap();
                 // Refused if the keeper went on meanwhile: tried again the next time.
                 let _ = from.amend(space, &me, record);
             }
@@ -332,7 +332,7 @@ fn what_a_member_may_not_do_is_refused() {
     write(&mut devices[0], &space, &private, "mine").unwrap();
     let pulled = devices[0].pull(&space, None, &BTreeSet::new(), FULL).unwrap();
     assert!(!pulled.records.iter().any(|record| {
-        kernoid_base::from_root::<kernoid_crypt::stream::StreamRecord>(record).unwrap().stream == private
+        kernoid_core::from_root::<kernoid_crypt::stream::StreamRecord>(record).unwrap().stream == private
     }));
 }
 

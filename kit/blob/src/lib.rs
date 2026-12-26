@@ -19,7 +19,7 @@ use std::{
     sync::RwLock,
 };
 
-pub use kernoid_base::Sha256Hash;
+pub use kernoid_core::Sha256Hash;
 use sha2::{Digest, Sha256};
 
 #[cfg(feature = "object")]
@@ -470,7 +470,7 @@ fn remove_file(path: &Path) -> Result<bool, BlobError> {
 
 /// A random suffix for a file being written, so that two writers never share one.
 pub(crate) fn hex_suffix() -> String {
-    let bytes: [u8; 8] = kernoid_base::random();
+    let bytes: [u8; 8] = kernoid_core::random();
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

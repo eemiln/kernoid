@@ -338,7 +338,7 @@ SHOULD pin the version it was built with (`=`).
 
 ## 17. What the blocks are not
 
-- A helper for projections over `kernoid-base`'s `log`: programs fold their events differently.
+- A helper for projections over `kernoid-core`'s `log`: programs fold their events differently.
 - Recovery by a threshold of persons (shared secrets).
 - A second database for identity: an installation with accounts needs PostgreSQL, also on very small servers. The blocks
   themselves work with SQLite too (KPR 0025).

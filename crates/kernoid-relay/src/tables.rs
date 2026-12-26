@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_crypt::stream::StreamId;
 #[cfg(feature = "installation")]
 use kernoid_db::op::{all, any};

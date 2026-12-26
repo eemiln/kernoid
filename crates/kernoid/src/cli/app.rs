@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc, read_password};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum AppCommand {
         /// Register an application in PROJECT; prints its client id and, for a confidential one, its secret – shown once.
         Add {
@@ -83,7 +83,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum ProjectCommand {
         /// Create a project in TENANT; prints its id.
         Add {

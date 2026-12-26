@@ -18,7 +18,7 @@ pub fn pki(data: &[u8]) {
 /// Records of a roster and of a stream, links, and the header of a request to a relay, as a relay or a member sends
 /// them. Records are applied without their signatures being right – so what comes before the signature is what is run.
 pub fn stream(data: &[u8]) {
-    use kernoid_base::from_root;
+    use kernoid_core::from_root;
 
     use crate::{
         Domain,
@@ -29,7 +29,7 @@ pub fn stream(data: &[u8]) {
         let _ = Roster::from_records(Domain::KERNOID, space, &[record]);
     }
     if let Ok(record) = from_root::<StreamRecord>(data) {
-        let _ = kernoid_base::to_root(&record);
+        let _ = kernoid_core::to_root(&record);
     }
     let _ = (from_root::<LinkBody>(data), from_root::<Joining>(data));
     let space = "0191f3a0-0000-7000-8000-000000000000".parse();
@@ -80,7 +80,7 @@ mod tests {
     #[cfg(feature = "spaces")]
     #[test]
     fn stream_smoke() {
-        use kernoid_base::{SpaceId, log::DeviceId, to_root};
+        use kernoid_core::{SpaceId, log::DeviceId, to_root};
 
         use crate::{Domain, pq::HybridKeys, stream::found};
         let space = SpaceId::generate(1_800_000_000_000);

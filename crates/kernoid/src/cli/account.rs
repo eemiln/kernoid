@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, Quota, address, identity, read_password};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum AccountCommand {
         /// Create an account; ADDRESS is its login name and must be on a verified domain of the tenant.
         Add {
@@ -149,7 +149,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum ServiceSecretCommand {
         /// Add a secret, at most five at a time: kernoid makes it and prints it this once.
         Add {
@@ -171,7 +171,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum AppPasswordCommand {
         /// Make an app password named NAME; it is printed this once.
         Add {

@@ -383,7 +383,7 @@ The protocol is unchanged; what changes is when a device sends.
 - kernoid defines no kinds of events beyond those named `kernoid_…` in this document and KPR 0013; all other kinds are
   the programs'.
 
-The device's side is in the kit (KPR 0008, 1): identities, clocks, events and logs in `kernoid-base`, keys in
+The device's side is in the kit (KPR 0008, 1): identities, clocks, events and logs in `kernoid-core`, keys in
 `kernoid-crypt`, originals in `kernoid-blob`, a device's store and synchronisation in `kernoid-spaces`. The relay is the
 server crate `kernoid-relay`.
 

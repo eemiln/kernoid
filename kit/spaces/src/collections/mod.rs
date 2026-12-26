@@ -39,7 +39,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use jiff::{Timestamp, tz::TimeZone};
-use kernoid_base::{Sha256Hash, SpaceId, log::Event as Record};
+use kernoid_core::{Sha256Hash, SpaceId, log::Event as Record};
 use kernoid_crypt::stream::{Permission, PersonId, StreamId};
 use kernoid_pim::{ical, jmap, jscalendar, jscontact, task, time, tz, vcard};
 use serde::{Deserialize, Serialize};
@@ -493,7 +493,7 @@ fn write<B: StreamBackend>(
 
 /// A uid nobody else has: a UUID of version 4.
 fn new_uid() -> String {
-    let mut bytes = kernoid_base::random::<16>();
+    let mut bytes = kernoid_core::random::<16>();
     bytes[6] = bytes[6] & 0x0f | 0x40;
     bytes[8] = bytes[8] & 0x3f | 0x80;
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();

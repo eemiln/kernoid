@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum FilesCommand {
         /// The drives of a tenant: file stores that belong to the tenant, not to a person.
         Drives { tenant: Uuid },

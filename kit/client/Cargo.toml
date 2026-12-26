@@ -32,7 +32,7 @@ kernoid-http = { version = "0.10.1", path = "../http", features = ["json"] }
 kernoid-pim = { version = "0.10.1", path = "../pim" }
 kernoid-markup = { version = "0.10.1", path = "../markup", features = ["html"] }
 # Vaults on spaces (KPR 0006, 10): the foundation's streams, kept on the device in SQLite.
-kernoid-base = { version = "0.10.1", path = "../base" }
+kernoid-core = { version = "0.10.1", path = "../core" }
 # End-to-end encryption (KPR 0006, the feature `openpgp`): keys, PGP/MIME, building and reading mail in the client –
 # kernoid's own library (MIT), shared with the web app and the server; the PKCE and state of a login (`pkce`,
 # `secret`).

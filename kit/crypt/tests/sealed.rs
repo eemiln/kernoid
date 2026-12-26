@@ -3,7 +3,7 @@
 //! stream, and a seed sealed to a hybrid receiving key – written once (`tests/data/sealed.json`,
 //! never again), opened with the keys they were sealed with, and refused when a byte changes.
 
-use kernoid_base::{Bytes, SpaceId};
+use kernoid_core::{Bytes, SpaceId};
 use kernoid_crypt::{
     Domain, EncryptionError,
     pq::{self, HybridKeys},

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_spaces::store::Store;
 use kernoid_spaces::streams::Streams;
 

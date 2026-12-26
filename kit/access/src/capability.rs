@@ -19,7 +19,7 @@
 //! in the fragment of a URL ([`Token::encode`]), never in a path or a query. Signatures are the hybrid ones of
 //! `kernoid_crypt::pq`; a block is about 7 KB in base64url – hybrid only, never Ed25519 alone (KPR 0016, 9).
 
-use kernoid_base::{Sha256Hash, base64url, from_base64url, random, to_canonical_vec};
+use kernoid_core::{Sha256Hash, base64url, from_base64url, random, to_canonical_vec};
 use kernoid_crypt::{
     Domain,
     pq::{HybridKeys, HybridVerifyingKey},
@@ -138,7 +138,7 @@ pub fn link_subject(link: &Object) -> Subject {
 }
 
 /// A new link of type `ty` with a random id.
-pub fn new_link(ty: &str) -> Result<Object, kernoid_base::ParseError> {
+pub fn new_link(ty: &str) -> Result<Object, kernoid_core::ParseError> {
     Object::new(ty, &base64url(&random::<32>()))
 }
 

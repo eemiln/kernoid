@@ -23,7 +23,7 @@ workspace = true
 [features]
 default = ["spaces"]
 # A source over the streams a device follows (`spaces::StreamSource`).
-spaces = ["dep:kernoid-spaces", "dep:kernoid-crypt", "dep:kernoid-base"]
+spaces = ["dep:kernoid-spaces", "dep:kernoid-crypt", "dep:kernoid-core"]
 # The documents of kernoid's vaults on spaces (`vault::Vault`).
 vault = ["spaces", "kernoid-spaces/vault"]
 # Documents from decrypted mail (`mail`), read with kernoid-mime.
@@ -38,7 +38,7 @@ rusqlite = { version = "0.42.0", features = ["bundled"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
-kernoid-base = { version = "0.10.1", path = "../base", optional = true }
+kernoid-core = { version = "0.10.1", path = "../core", optional = true }
 kernoid-crypt = { version = "0.10.1", path = "../crypt", optional = true }
 kernoid-spaces = { version = "0.10.1", path = "../spaces", default-features = false, features = ["sqlite"], optional = true }
 kernoid-mime = { version = "0.10.1", path = "../mime", optional = true }

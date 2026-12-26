@@ -2198,9 +2198,9 @@ dependencies = [
  "getrandom 0.4.3",
  "jiff",
  "kernoid-accounts",
- "kernoid-base",
  "kernoid-codec",
  "kernoid-config",
+ "kernoid-core",
  "kernoid-dav",
  "kernoid-files",
  "kernoid-groupware",
@@ -2229,7 +2229,7 @@ dependencies = [
 name = "kernoid-access"
 version = "0.10.1"
 dependencies = [
- "kernoid-base",
+ "kernoid-core",
  "kernoid-crypt",
  "serde",
  "serde_json",
@@ -2284,18 +2284,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kernoid-base"
-version = "0.10.1"
-dependencies = [
- "getrandom 0.4.3",
- "kernoid-codec",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror",
-]
-
-[[package]]
 name = "kernoid-blob"
 version = "0.10.1"
 dependencies = [
@@ -2303,8 +2291,8 @@ dependencies = [
  "futures-util",
  "hmac 0.13.0",
  "jiff",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-http",
  "sha2 0.11.1",
  "thiserror",
@@ -2345,6 +2333,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernoid-core"
+version = "0.10.1"
+dependencies = [
+ "getrandom 0.4.3",
+ "kernoid-codec",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror",
+]
+
+[[package]]
 name = "kernoid-credentials"
 version = "0.10.1"
 dependencies = [
@@ -2367,8 +2367,8 @@ dependencies = [
  "getrandom 0.4.3",
  "hkdf 0.13.0",
  "hmac 0.13.0",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-mime",
  "ml-dsa 0.1.2",
  "ml-kem",
@@ -2664,8 +2664,8 @@ dependencies = [
  "jiff-sqlx",
  "kernoid-access",
  "kernoid-auth",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-crypt",
  "kernoid-db",
  "kernoid-jobs",
@@ -2689,8 +2689,8 @@ name = "kernoid-privacy"
 version = "0.10.1"
 dependencies = [
  "jiff",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-crypt",
  "serde",
  "serde_json",
@@ -2707,9 +2707,9 @@ dependencies = [
  "http-body-util",
  "ipnet",
  "jiff",
- "kernoid-base",
  "kernoid-blob",
  "kernoid-config",
+ "kernoid-core",
  "kernoid-crypt",
  "kernoid-db",
  "kernoid-http",
@@ -2734,8 +2734,8 @@ version = "0.10.1"
 dependencies = [
  "axum",
  "bytes",
- "kernoid-base",
  "kernoid-config",
+ "kernoid-core",
  "kernoid-http",
  "kernoid-platform",
  "rustix",
@@ -2856,9 +2856,9 @@ name = "kernoid-spaces"
 version = "0.10.1"
 dependencies = [
  "js-sys",
- "kernoid-base",
  "kernoid-blob",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-crypt",
  "kernoid-http",
  "rusqlite",

@@ -57,7 +57,7 @@ programs built on kernoid; a Cargo workspace apart from the server's:
 
 | Crate | Content |
 |---|---|
-| `kernoid-base` (`kit/base`) | canonical JSON, hashes, identities of spaces – no I/O; feature `cli`: the command line of a program, read into its types; feature `log`: the event log of a space – hybrid logical clocks, merging, chains per device, checkpoints |
+| `kernoid-core` (`kit/core`) | canonical JSON, hashes, identities of spaces – no I/O; feature `cli`: the command line of a program, read into its types; feature `log`: the event log of a space – hybrid logical clocks, merging, chains per device, checkpoints |
 | `kernoid-http` (`kit/http`) | kernoid's HTTP client: strict HTTP/1.1, streamed bodies, proxies, public addresses only where a URL is someone else's |
 | `kernoid-codec` (`kit/codec`) | binary encodings, each a feature: base16/32/64, BER, DER, X.509 with PEM, deflate, ZIP |
 | `kernoid-crypt` (`kit/crypt`) | end-to-end encryption of a space: keys, rosters, streams, signed events; feature `openpgp`: the apps' OpenPGP with post-quantum keys and PGP/MIME, `openpgp-wasm` its web build `@kernoid/e2e`; feature `pki`: X.509 checked – chains to anchors, CRLs, OCSP, CMS |

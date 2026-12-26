@@ -15,7 +15,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_spaces::streams::Streams;
 use kernoid_spaces::vault::Entry;
 

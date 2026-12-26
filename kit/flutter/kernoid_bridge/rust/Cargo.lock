@@ -1710,22 +1710,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "kernoid-base"
-version = "0.10.1"
-dependencies = [
- "getrandom 0.4.3",
- "kernoid-codec",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror",
-]
-
-[[package]]
 name = "kernoid-blob"
 version = "0.10.1"
 dependencies = [
- "kernoid-base",
+ "kernoid-core",
  "sha2 0.11.1",
  "thiserror",
 ]
@@ -1738,8 +1726,8 @@ dependencies = [
  "futures-util",
  "hickory-proto",
  "jiff",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-credentials",
  "kernoid-crypt",
  "kernoid-http",
@@ -1757,6 +1745,18 @@ dependencies = [
 name = "kernoid-codec"
 version = "0.10.1"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "kernoid-core"
+version = "0.10.1"
+dependencies = [
+ "getrandom 0.4.3",
+ "kernoid-codec",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
  "thiserror",
 ]
 
@@ -1783,8 +1783,8 @@ dependencies = [
  "getrandom 0.4.3",
  "hkdf 0.13.0",
  "hmac 0.13.0",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-mime",
  "ml-dsa 0.1.2",
  "ml-kem",
@@ -1845,9 +1845,9 @@ name = "kernoid-spaces"
 version = "0.10.1"
 dependencies = [
  "js-sys",
- "kernoid-base",
  "kernoid-blob",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-crypt",
  "kernoid-http",
  "rusqlite",
@@ -1864,8 +1864,8 @@ dependencies = [
  "flutter_rust_bridge",
  "jiff",
  "jni",
- "kernoid-base",
  "kernoid-client",
+ "kernoid-core",
  "kernoid-credentials",
  "kernoid-crypt",
  "kernoid-http",

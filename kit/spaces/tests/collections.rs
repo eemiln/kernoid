@@ -8,7 +8,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_crypt::{
     Domain,
     stream::{Permission, StreamId},

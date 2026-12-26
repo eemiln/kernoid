@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, identity, main_keys, oidc};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum KeysCommand {
         /// Count everything sealed with a main key, by the key that sealed it.
         Status,
@@ -27,7 +27,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum SigningKeyCommand {
         List {
             instance: Uuid,
@@ -49,7 +49,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum SamlKeyCommand {
         List {
             instance: Uuid,
@@ -66,7 +66,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum AcmeCommand {
         /// Every instance domain with its certificate's end, or why ordering one failed.
         Status,

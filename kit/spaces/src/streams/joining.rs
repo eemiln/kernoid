@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::log::DeviceId;
-use kernoid_base::{Sha256Hash, SpaceId, base64url, from_base64url, from_root, to_root};
+use kernoid_core::log::DeviceId;
+use kernoid_core::{Sha256Hash, SpaceId, base64url, from_base64url, from_root, to_root};
 use kernoid_crypt::RecoveryCode;
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{
@@ -155,7 +155,7 @@ impl<B: StreamBackend> Streams<B> {
         let mut permissions = permissions.to_vec();
         permissions.sort();
         permissions.dedup();
-        let secret: [u8; 16] = kernoid_base::random();
+        let secret: [u8; 16] = kernoid_core::random();
         state.invited.retain(|i| now_s().saturating_sub(i.made) < INVITATION_LIFETIME);
         state.invited.push(Invited {
             secret: kernoid_codec::hex::encode(secret),
@@ -260,7 +260,7 @@ impl<B: StreamBackend> Streams<B> {
         let mut person_seed = None;
         let (person, request) = if new_person {
             let person = PersonId::generate();
-            let seed: [u8; 32] = kernoid_base::random();
+            let seed: [u8; 32] = kernoid_core::random();
             person_seed = Some(kernoid_codec::hex::encode(seed));
             let device = Device::new(&keys, person.clone(), self.device.clone(), device_name.map(str::to_owned))
                 .with(&[Permission::Write]);
@@ -412,7 +412,7 @@ impl<B: StreamBackend> Streams<B> {
         let code = RecoveryCode::generate();
         let recovery = HybridKeys::from_seed(self.domain, code.0);
         let person = PersonId::generate();
-        let seed: [u8; 32] = kernoid_base::random();
+        let seed: [u8; 32] = kernoid_core::random();
         let device_name: DeviceId =
             format!("recovery-{}", &recovery.verifying().id().hex()[..12]).parse().expect("a device name");
         let founding = roster.founding().ok_or_else(|| state_error("the space has no roster yet"))?;

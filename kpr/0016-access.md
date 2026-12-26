@@ -485,7 +485,7 @@ In an evidence package (KPR 0015) a proof is an attachment – its canonical byt
 
 ### 13.1 `kernoid-access` (kit, MIT)
 
-On `kernoid-base` and `kernoid-crypt` only.
+On `kernoid-core` and `kernoid-crypt` only.
 
 - A **schema** is parsed and checked as a whole, errors with line and column; it tells which assertions are proven and
   which are checked at run time.

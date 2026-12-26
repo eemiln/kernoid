@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc, read_password};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum WebhooksCommand {
         /// The types of events webhooks are sent.
         Types,

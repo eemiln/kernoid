@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kernoid_base::log::DeviceId;
-use kernoid_base::{Sha256Hash, SpaceId, log::Hlc};
+use kernoid_core::log::DeviceId;
+use kernoid_core::{Sha256Hash, SpaceId, log::Hlc};
 use kernoid_crypt::stream::StreamId;
 use serde::Deserialize;
 use serde_json::Value;

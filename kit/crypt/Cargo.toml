@@ -24,7 +24,7 @@ default = ["spaces"]
 # and takes neither ML-KEM, ML-DSA nor Ed25519.
 spaces = [
     "seal",
-    "kernoid-base/log",
+    "kernoid-core/log",
     "dep:ed25519-dalek",
     "dep:hkdf",
     "dep:hmac",
@@ -147,7 +147,7 @@ required-features = ["pki"]
 
 [dependencies]
 kernoid-codec = { version = "0.10.1", path = "../codec", features = ["base64"] }
-kernoid-base = { version = "0.10.1", path = "../base" }
+kernoid-core = { version = "0.10.1", path = "../core" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"

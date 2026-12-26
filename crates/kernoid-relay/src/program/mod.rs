@@ -15,7 +15,6 @@ pub use config::Config;
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode, sync::Arc};
 
-use kernoid_base::SpaceId;
 use kernoid_blob::{
     S3Config,
     objects::{FolderObjects, Objects, s3::S3Objects},
@@ -24,6 +23,7 @@ use kernoid_config::{
     Blob, bail,
     error::{self, Context},
 };
+use kernoid_core::SpaceId;
 use kernoid_db::{Db, sqlite::SqliteDb};
 use uuid::Uuid;
 
@@ -33,7 +33,7 @@ use keys::Keys;
 /// The tenant all spaces of the program are kept for: it has no others.
 const TENANT: Uuid = Uuid::nil();
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// A relay of end-to-end encrypted spaces: it keeps them for the devices in them, and cannot read them.
     pub struct Program {
         /// Configuration file (TOML); `KERNOID_RELAY__…` environment variables override it.
@@ -50,7 +50,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub enum Command {
         /// Run the relay until SIGINT or SIGTERM.
         Serve,
@@ -65,7 +65,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub enum SpacesCommand {
         /// All spaces, newest first: identity, program, the founding key's name, size and last write.
         List,
@@ -74,7 +74,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub enum KeysCommand {
         /// Make a founding key and print it. It is shown this once.
         Add {
@@ -91,7 +91,7 @@ kernoid_base::commands! {
 /// Runs the program called as `name` with `arguments`.
 pub async fn main(name: &str, arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let version = env!("CARGO_PKG_VERSION");
-    let program = match kernoid_base::cli::read::<Program>(name, version, arguments, |name| std::env::var_os(name)) {
+    let program = match kernoid_core::cli::read::<Program>(name, version, arguments, |name| std::env::var_os(name)) {
         Ok(program) => program,
         Err(stop) => return stop.print(),
     };

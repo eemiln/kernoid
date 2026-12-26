@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::log::Event;
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, from_root, to_root};
+use kernoid_core::log::Event;
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, from_root, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::signed;
 use kernoid_crypt::signed::Signed;

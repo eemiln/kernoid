@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 #[cfg(feature = "peer")]
-use kernoid_base::{Sha256Hash, SpaceId, from_root, to_root};
+use kernoid_core::{Sha256Hash, SpaceId, from_root, to_root};
 #[cfg(feature = "peer")]
 use kernoid_crypt::stream::{DeviceKeyId, RosterRecord, StreamId, StreamKey};
 use rusqlite::params;
@@ -210,7 +210,7 @@ impl Store {
         if let Some(id) = self.setting(None, LOG)? {
             return Ok(id);
         }
-        let id = kernoid_codec::hex::encode(kernoid_base::random::<16>());
+        let id = kernoid_codec::hex::encode(kernoid_core::random::<16>());
         self.set_setting(None, LOG, &id)?;
         Ok(id)
     }

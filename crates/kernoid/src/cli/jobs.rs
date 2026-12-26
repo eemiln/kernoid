@@ -8,7 +8,7 @@ use kernoid_config::{
 };
 use uuid::Uuid;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum JobsCommand {
         /// Jobs, newest first.
         List {

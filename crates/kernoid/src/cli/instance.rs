@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, PrincipalArgs, domain, identity};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum InstanceCommand {
         /// Create an instance reached under DOMAIN.
         Add {

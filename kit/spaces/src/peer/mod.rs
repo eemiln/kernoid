@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_crypt::stream::{DeviceKeyId, StreamId};
 
 use self::channel::Tls;

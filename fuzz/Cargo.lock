@@ -1929,18 +1929,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kernoid-base"
-version = "0.10.1"
-dependencies = [
- "getrandom 0.4.3",
- "kernoid-codec",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror",
-]
-
-[[package]]
 name = "kernoid-blob"
 version = "0.10.1"
 dependencies = [
@@ -1948,8 +1936,8 @@ dependencies = [
  "futures-util",
  "hmac 0.13.0",
  "jiff",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-http",
  "sha2 0.11.1",
  "thiserror",
@@ -1975,6 +1963,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernoid-core"
+version = "0.10.1"
+dependencies = [
+ "getrandom 0.4.3",
+ "kernoid-codec",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror",
+]
+
+[[package]]
 name = "kernoid-crypt"
 version = "0.10.1"
 dependencies = [
@@ -1985,8 +1985,8 @@ dependencies = [
  "getrandom 0.4.3",
  "hkdf 0.13.0",
  "hmac 0.13.0",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-mime",
  "ml-dsa 0.1.2",
  "ml-kem",
@@ -2233,8 +2233,8 @@ name = "kernoid-privacy"
 version = "0.10.1"
 dependencies = [
  "jiff",
- "kernoid-base",
  "kernoid-codec",
+ "kernoid-core",
  "kernoid-crypt",
  "serde",
  "serde_json",

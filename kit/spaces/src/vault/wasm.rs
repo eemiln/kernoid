@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::store::Store;
 use crate::{SyncError, streams::Streams, transport::Transport};
 use js_sys::{Array, Function, Reflect, Uint8Array};
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_crypt::RecoveryCode;
 use wasm_bindgen::prelude::*;
 

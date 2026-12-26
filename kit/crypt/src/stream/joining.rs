@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Founding a space and asking to join one.
 
-use kernoid_base::log::DeviceId;
-use kernoid_base::{Bytes, Object, SpaceId, random, to_canonical_vec};
+use kernoid_core::log::DeviceId;
+use kernoid_core::{Bytes, Object, SpaceId, random, to_canonical_vec};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 

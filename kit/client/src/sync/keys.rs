@@ -183,7 +183,7 @@ impl Keys {
         if let Some(name) = settings.meta(NAME)? {
             return Ok(name);
         }
-        let name = kernoid_codec::hex::encode(kernoid_base::random::<16>());
+        let name = kernoid_codec::hex::encode(kernoid_core::random::<16>());
         settings.set_meta(NAME, &name)?;
         Ok(name)
     }
@@ -199,7 +199,7 @@ impl Keys {
             Keep::File => write(&dir.join(FILE), &format!("{}\n", kernoid_codec::hex::encode(key.as_bytes())))?,
             Keep::Passphrase => {
                 let passphrase = self.asked(true)?;
-                let salt: [u8; 16] = kernoid_base::random();
+                let salt: [u8; 16] = kernoid_core::random();
                 let cost = Cost::PROTECTED_KEY;
                 let outer = Key::from_bytes(*derive(passphrase.as_bytes(), &salt, cost).map_err(failed)?);
                 let wrapped = Wrapped {

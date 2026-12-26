@@ -10,7 +10,7 @@ use std::{
     process::{Child, Command, Output, Stdio},
 };
 
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_crypt::{
     Domain,
     pki::issue::{Algorithm, KeyPair, Params},

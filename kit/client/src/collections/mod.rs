@@ -17,7 +17,7 @@ pub mod tasks;
 
 use std::sync::{Arc, Mutex, mpsc};
 
-use kernoid_base::SpaceId;
+use kernoid_core::SpaceId;
 use kernoid_crypt::stream::StreamId;
 use kernoid_spaces::{SyncError, collections as kept, streams::Streams, vault::sealed::Sealed};
 use serde::de::DeserializeOwned;

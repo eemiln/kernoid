@@ -32,7 +32,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use kernoid_base::{Sha256Hash, SpaceId, from_base64url, from_root, to_root};
+use kernoid_core::{Sha256Hash, SpaceId, from_base64url, from_root, to_root};
 use kernoid_crypt::{
     Domain,
     stream::{
@@ -118,7 +118,7 @@ impl Rosters {
 }
 
 /// The canonical bytes of what is to be stored, unless there are more of them than its table ever takes.
-fn canonical(value: &(impl kernoid_base::Object + Serialize), most: usize) -> Result<Vec<u8>, RelayError> {
+fn canonical(value: &(impl kernoid_core::Object + Serialize), most: usize) -> Result<Vec<u8>, RelayError> {
     let canonical = to_root(value).map_err(|e| bad(e.to_string()))?;
     if canonical.len() > most {
         let text = format!("{} bytes are more than a relay takes of this: {most}", canonical.len());
@@ -588,7 +588,7 @@ async fn add_roster_record(
             .filter(|key| roster.person_key(&key.person).is_none_or(|known| known.generation < key.generation))
             .map(|key| {
                 let (read, write) =
-                    (kernoid_base::Bytes(key.inbox_read.0.to_vec()), kernoid_base::Bytes(key.inbox_write.0.to_vec()));
+                    (kernoid_core::Bytes(key.inbox_read.0.to_vec()), kernoid_core::Bytes(key.inbox_write.0.to_vec()));
                 let generation = Generation { generation: key.generation as i32, read, write };
                 (StreamId::of_person(domain, &space, &key.person), generation)
             })
@@ -686,8 +686,8 @@ fn is_space_read(roster: &Roster, generation: i32, read: &[u8]) -> bool {
 struct Generation {
     generation: i32,
     /// SHA-256 of the read token, base64url.
-    read: kernoid_base::Bytes,
-    write: kernoid_base::Bytes,
+    read: kernoid_core::Bytes,
+    write: kernoid_core::Bytes,
 }
 
 impl Generation {

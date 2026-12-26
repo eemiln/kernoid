@@ -10,14 +10,14 @@ use std::str::FromStr;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use kernoid_base::cli::Stop;
 use kernoid_client::sync::device::{Access, Answer, Device, Happening, Limited, Question, Setup, Status, ask};
 use kernoid_client::sync::keys::{Keep, Keys};
 use kernoid_client::sync::room::{Others, Usage};
 use kernoid_client::sync::{Error, Report};
+use kernoid_core::cli::Stop;
 use kernoid_tui::system::read_hidden;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Keep a folder in step among your devices, directly, without a server.
     pub struct Sync {
         /// Where this device keeps its keys and contents (default: below $XDG_STATE_HOME/kernoid/sync or
@@ -32,7 +32,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub enum Command {
         /// Begin with the folder on this device.
         Found {
@@ -138,7 +138,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// This device, as the others find it.
     pub struct Here {
         /// What the others see this device as (default: the machine's name).
@@ -304,7 +304,7 @@ fn kept(keep: Keep) -> &'static str {
 
 /// Reads what came after `kernoid-tui sync`.
 pub fn read(arguments: impl IntoIterator<Item = OsString>) -> Result<Sync, Stop> {
-    kernoid_base::cli::read("kernoid-tui sync", env!("CARGO_PKG_VERSION"), arguments, |name| std::env::var_os(name))
+    kernoid_core::cli::read("kernoid-tui sync", env!("CARGO_PKG_VERSION"), arguments, |name| std::env::var_os(name))
 }
 
 /// Runs `kernoid-tui sync`.
@@ -587,7 +587,7 @@ mod tests {
 
     #[test]
     fn arguments_are_read_and_mistakes_refused() {
-        let differences = kernoid_base::cli::differences::<Sync>(
+        let differences = kernoid_core::cli::differences::<Sync>(
             "kernoid-tui sync",
             include_str!("testdata/sync-outline.txt"),
             include_str!("testdata/sync-cases.txt"),
@@ -616,7 +616,7 @@ mod tests {
     #[test]
     #[ignore = "prints"]
     fn print_the_outline() {
-        print!("{}", kernoid_base::cli::program::<Sync>("kernoid-tui sync").outline());
+        print!("{}", kernoid_core::cli::program::<Sync>("kernoid-tui sync").outline());
     }
 
     #[test]

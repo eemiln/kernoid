@@ -48,8 +48,8 @@ fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
 mod direct {
     //! Devices driven round by round.
     use super::*;
-    use kernoid_base::SpaceId;
     use kernoid_blob::{Blobs, MemoryBlobs};
+    use kernoid_core::SpaceId;
     use kernoid_crypt::stream::Permission;
     use kernoid_spaces::peer::{Limits, PeerNode, join};
     use kernoid_spaces::store::Store;

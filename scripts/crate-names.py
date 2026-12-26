@@ -14,11 +14,12 @@ import subprocess
 import sys
 
 GONE = {
+    "kernoid-base": "kernoid-core",
     "kernoid-identity": "kernoid-accounts",
     "kernoid-oidc": "kernoid-passport",
     "kernoid-ldap": "kernoid-passport, feature ldap",
     "kernoid-events": "kernoid_store::events",
-    "kernoid-log": "kernoid-base, feature log",
+    "kernoid-log": "kernoid-core, feature log",
     "kernoid-module": "kernoid-modules",
     "kernoid-clamav": "kernoid-modules, feature clamav",
     "kernoid-jitsi": "kernoid-modules, feature jitsi",

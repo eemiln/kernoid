@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use kernoid_base::log::Event;
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, base64url, from_base64url, from_root, to_root};
+use kernoid_core::log::Event;
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, base64url, from_base64url, from_root, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::signed::{self, Signed};
 use kernoid_crypt::stream::{
@@ -829,7 +829,7 @@ impl<B: StreamBackend> Streams<B> {
         }
         let Some(known) = line.person_seeds(&keys)?.get(&current).copied() else { return Ok(None) };
         let devices: Vec<&Device> = line.devices_of(&me.person).collect();
-        let seed: [u8; 32] = kernoid_base::random();
+        let seed: [u8; 32] = kernoid_core::random();
         let next = person_key(self.domain, space, &me.person, current + 1, &seed, Some(&known), &devices)?;
         Ok(Some(line.next(RosterRecord { person_keys: vec![next], ..RosterRecord::blank(space) }).sign(&keys)))
     }

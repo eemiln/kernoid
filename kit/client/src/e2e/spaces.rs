@@ -48,7 +48,7 @@ fn stream(id: Option<&str>) -> Result<Option<kernoid_crypt::stream::StreamId>> {
     id.map(stream_id).transpose().map_err(vault_error)
 }
 
-fn space_id(node: &FileNode) -> Result<kernoid_base::SpaceId> {
+fn space_id(node: &FileNode) -> Result<kernoid_core::SpaceId> {
     node.space
         .as_deref()
         .ok_or_else(|| Error::E2e("not a vault".into()))?

@@ -3,9 +3,9 @@
 
 use std::{ffi::OsString, path::PathBuf};
 
-use kernoid_base::cli::{self, Stop};
+use kernoid_core::cli::{self, Stop};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Tends a garden.
     ///
     /// Everything about plants.
@@ -18,7 +18,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub enum Command {
         /// Water everything.
         Water,
@@ -55,7 +55,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Nested.
     pub enum GateCommand {
         /// Let someone in.
@@ -72,7 +72,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     #[one_of(person, group)]
     pub struct Who {
         #[arg(long)]

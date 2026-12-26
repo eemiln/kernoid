@@ -46,7 +46,7 @@ fn argon2(cost: Cost) -> Result<Argon2<'static>, PasswordError> {
 /// `password` hashed with `cost` and a new random salt, as a PHC string. Takes as long as the cost says – tens of
 /// milliseconds for [`Cost::LOGIN`]: call it off async threads.
 pub fn hash(password: &[u8], cost: Cost) -> Result<String, PasswordError> {
-    let salt = password_hash::SaltString::encode_b64(&kernoid_base::random::<16>()).map_err(|_| PasswordError::Hash)?;
+    let salt = password_hash::SaltString::encode_b64(&kernoid_core::random::<16>()).map_err(|_| PasswordError::Hash)?;
     argon2(cost)?.hash_password(password, &salt).map(|hash| hash.to_string()).map_err(|_| PasswordError::Hash)
 }
 

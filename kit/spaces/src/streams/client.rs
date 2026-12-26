@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use kernoid_base::Bytes;
+use kernoid_core::Bytes;
 use kernoid_crypt::Domain;
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{Request, StreamId, StreamKey, Token, request_signature, token_hash};

@@ -5,7 +5,7 @@
 use std::{fmt, str::FromStr};
 
 use hkdf::Hkdf;
-use kernoid_base::{ObjectError, log::EventError, random};
+use kernoid_core::{ObjectError, log::EventError, random};
 use sha2::Sha256;
 
 use crate::seal;
@@ -57,7 +57,7 @@ pub(crate) fn derive(seed: &[u8; 32], info: &str) -> [u8; 32] {
 }
 
 /// [`seal::seal_detached`] as the spaces use it: a key of 32 bytes always seals, and randomness missing is as fatal as
-/// for [`kernoid_base::random`], with which the spaces make their keys.
+/// for [`kernoid_core::random`], with which the spaces make their keys.
 pub(crate) fn seal_apart(key: &seal::Key, plaintext: &[u8], aad: &[u8]) -> ([u8; seal::NONCE_LEN], Vec<u8>) {
     seal::seal_detached(key, aad, plaintext)
         .expect("the operating system's random numbers, and XChaCha20-Poly1305 seals any length")

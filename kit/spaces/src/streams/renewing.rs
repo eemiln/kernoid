@@ -4,7 +4,7 @@
 //! and forgets the key leaves a stream nobody can write to. So a renewal is kept with the state of the space before its
 //! first step, and goes on where it stopped: with the next synchronisation, or before the stream is written to.
 
-use kernoid_base::{Bytes, SpaceId, base64url, from_base64url, from_root, to_root};
+use kernoid_core::{Bytes, SpaceId, base64url, from_base64url, from_root, to_root};
 use kernoid_crypt::stream::{
     Roster, RosterRecord, StreamId, StreamKey, StreamRecord, Token, new_space_generation_from,
 };

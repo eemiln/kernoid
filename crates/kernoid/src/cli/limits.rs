@@ -14,7 +14,7 @@ use super::OPERATOR;
 /// Blocks read at once.
 const PAGE: u32 = 500;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum LimitsCommand {
         /// A tenant's limits and how they stand.
         List { tenant: Uuid },

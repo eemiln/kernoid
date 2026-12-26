@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_crypt::stream::{DeviceKeyId, StreamId};
 
 use super::Streams;

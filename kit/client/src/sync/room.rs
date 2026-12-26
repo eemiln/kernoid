@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use kernoid_base::Sha256Hash;
+use kernoid_core::Sha256Hash;
 use kernoid_spaces::peer::{Room, Taken};
 use kernoid_spaces::streams::Streams;
 use kernoid_spaces::vault::tree::Contents;

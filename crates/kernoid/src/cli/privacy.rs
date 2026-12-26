@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::{Days, OPERATOR};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum PrivacyCommand {
         /// The kinds of data kernoid keeps about people, why and for how long.
         Kinds,

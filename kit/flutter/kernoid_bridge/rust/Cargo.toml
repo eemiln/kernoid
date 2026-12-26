@@ -29,7 +29,7 @@ jiff = "1.0.1"
 kernoid-client = { version = "0.10.1", features = ["credentials", "keystore", "sync"] }
 # Digital credentials (KPR 0022, `src/api/credentials.rs`): what a wallet checks, keeps and shows.
 kernoid-credentials = { version = "0.10.1", features = ["mdoc"] }
-kernoid-base = "0.10.1"
+kernoid-core = "0.10.1"
 kernoid-crypt = { version = "0.10.1", features = ["openpgp"] }
 # Vaults on spaces for the shells: their sealed store and the codes the app hands them.
 kernoid-spaces = { version = "0.10.1", features = ["vault"] }
@@ -66,7 +66,7 @@ url = "2.5.9"
 
 # The kit's crates from this checkout while building here; a program's build does not read this.
 [patch.crates-io]
-kernoid-base = { path = "../../../base" }
+kernoid-core = { path = "../../../core" }
 kernoid-blob = { path = "../../../blob" }
 kernoid-client = { path = "../../../client" }
 kernoid-codec = { path = "../../../codec" }

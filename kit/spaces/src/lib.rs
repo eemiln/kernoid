@@ -16,8 +16,8 @@ pub mod transport;
 #[cfg(feature = "vault")]
 pub mod vault;
 
-use kernoid_base::log::EventError;
 use kernoid_blob::BlobError;
+use kernoid_core::log::EventError;
 use kernoid_crypt::EncryptionError;
 
 use crate::store::StoreError;

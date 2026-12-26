@@ -7,11 +7,11 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::log::{
+use kernoid_core::log::{
     EventHash, Log,
     checkpoint::{CHECKPOINT, Checkpoint, HEAD, InclusionProof},
 };
-use kernoid_base::{Bytes, Object, ObjectError, Sha256Hash, from_root, to_root};
+use kernoid_core::{Bytes, Object, ObjectError, Sha256Hash, from_root, to_root};
 use kernoid_crypt::{Domain, pq::HybridVerifyingKey, signed::Signed};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -72,14 +72,14 @@ pub struct Inclusion {
     /// The identity of the checkpoint's (or head's) event.
     pub checkpoint: EventHash,
     /// The event's index among the identities.
-    #[serde(deserialize_with = "kernoid_base::safe_u64")]
+    #[serde(deserialize_with = "kernoid_core::safe_u64")]
     pub index: u64,
     /// The audit path, from the leaf up.
     pub path: Vec<Sha256Hash>,
 }
 
 impl Inclusion {
-    /// The proof, as `kernoid_base::log` checks it.
+    /// The proof, as `kernoid_core::log` checks it.
     pub fn proof(&self) -> InclusionProof {
         InclusionProof { index: self.index, path: self.path.clone() }
     }
@@ -128,7 +128,7 @@ pub struct Claim {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Format {
-    #[serde(deserialize_with = "kernoid_base::safe_u64")]
+    #[serde(deserialize_with = "kernoid_core::safe_u64")]
     version: u64,
     domain: String,
     keys: Vec<Key>,

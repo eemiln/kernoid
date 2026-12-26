@@ -277,7 +277,7 @@ its id, which is the subject (`sub`) the program sees through `kernoid-auth` as 
 kernoid's foundation ([KPR 0012](https://github.com/kernoid/kernoid/blob/main/kpr/0012-streams.md)) keeps data that
 only its members read: a **space** is a log of events and originals, encrypted on the devices, merged by union, and
 synchronised through a **relay** that checks signatures and the space's roster but never sees content. The crates are in
-kernoid's kit, under MIT, for apps of any licence: `kernoid-base`, `-blob`, `-crypt` and `-spaces` (a device's
+kernoid's kit, under MIT, for apps of any licence: `kernoid-core`, `-blob`, `-crypt` and `-spaces` (a device's
 spaces: their store in SQLite and their synchronisation through a relay; with the features `vault` and `collections`, vaults and calendars,
 contacts and tasks on spaces).
 
@@ -421,7 +421,7 @@ with the crates of the kit (MIT):
 - `kernoid_crypt::signed::Signed` – `Signed::sign(event, &keys)` with the program's `HybridKeys` (its `Domain`), the
   event written on the device `device_of(keys.verifying())`; `Signed::read(json)` and `verify(domain, &key)` with the
   signer's verifying key, which the object names by its hash (`Signed::key`). The id of a signed event is its event's.
-- `kernoid_base::log::checkpoint::Checkpoint` – `Checkpoint::of(&log)`, `check(&log)`, `prove(&log, &id)` and
+- `kernoid_core::log::checkpoint::Checkpoint` – `Checkpoint::of(&log)`, `check(&log)`, `prove(&log, &id)` and
   `covers(&id, &proof)`, `behind(&log)`; signed as the payload of an event (`payload(head)`, `from_event`).
 - A copy that trusts a checkpoint may leave out the events it covers: `Log::prune(&checkpoint)` keeps their ids, and
   the log goes on from the ends of the chains the checkpoint names – after the program's state has taken them in, for

@@ -3,9 +3,9 @@
 
 use std::collections::{BTreeMap, btree_map::Entry};
 
-use kernoid_base::log::checkpoint::{Behind, Checkpoint};
-use kernoid_base::log::{Clock, DeviceId, Event, EventError, EventHash, Log, checkpoint};
-use kernoid_base::{Bytes, SpaceId, from_root, to_root};
+use kernoid_core::log::checkpoint::{Behind, Checkpoint};
+use kernoid_core::log::{Clock, DeviceId, Event, EventError, EventHash, Log, checkpoint};
+use kernoid_core::{Bytes, SpaceId, from_root, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::signed;
 use kernoid_crypt::signed::Signed;
@@ -240,7 +240,7 @@ impl<B: StreamBackend> Streams<B> {
     /// signed events this device holds, each verified as it arrived. A head that does not read as a checkpoint is
     /// passed over.
     pub fn heads(&self, space: &SpaceId, stream: &StreamId) -> Result<BTreeMap<DeviceId, Checkpoint>, SyncError> {
-        let mut heads: BTreeMap<DeviceId, (kernoid_base::log::Hlc, Checkpoint)> = BTreeMap::new();
+        let mut heads: BTreeMap<DeviceId, (kernoid_core::log::Hlc, Checkpoint)> = BTreeMap::new();
         for signed in self.store.signed_events(space, stream)? {
             let event = signed.event();
             if event.kind != checkpoint::HEAD {

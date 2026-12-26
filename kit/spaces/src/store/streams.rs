@@ -13,10 +13,10 @@
 
 use std::collections::BTreeMap;
 
-use kernoid_base::SpaceId;
-use kernoid_base::log::{EventError, Log};
+use kernoid_core::SpaceId;
+use kernoid_core::log::{EventError, Log};
 #[cfg(feature = "sqlite")]
-use kernoid_base::{from_root, to_root};
+use kernoid_core::{from_root, to_root};
 use kernoid_crypt::{
     Domain,
     signed::{self, Signed, SignedError},

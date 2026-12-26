@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::{Days, OPERATOR, PrincipalArgs, Quota, domain, identity, main_keys};
 use crate::MODULES;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum TenantCommand {
         /// Create a tenant in INSTANCE.
         Add {

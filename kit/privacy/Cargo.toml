@@ -21,7 +21,7 @@ workspace = true
 
 [dependencies]
 jiff = { version = "1.0.1", features = ["serde"] }
-kernoid-base = { version = "0.10.1", path = "../base" }
+kernoid-core = { version = "0.10.1", path = "../core" }
 kernoid-codec = { version = "0.10.1", path = "../codec", features = ["base64", "zip"] }
 # Sealing erasable payloads: the kit's one sealing (XChaCha20-Poly1305) – `seal` alone, without the spaces.
 kernoid-crypt = { version = "0.10.1", path = "../crypt", default-features = false, features = ["seal"] }

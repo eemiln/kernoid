@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The tree of keys: making streams, linking them below others and to persons.
 
-use kernoid_base::{Bytes, SpaceId};
+use kernoid_core::{Bytes, SpaceId};
 use kernoid_crypt::stream::{LinkBody, Permission, PersonId, StreamId, StreamKey, StreamRecord, Token};
 
 use super::Streams;

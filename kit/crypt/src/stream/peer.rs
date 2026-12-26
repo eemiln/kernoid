@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hkdf::Hkdf;
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use sha2::Sha256;
 
 use super::ids::{PersonId, StreamId};
@@ -524,7 +524,7 @@ fn summarise(line: Roster, branches: Vec<ForkedBranch>) -> Resolved {
 
 #[cfg(test)]
 mod tests {
-    use kernoid_base::random;
+    use kernoid_core::random;
 
     use super::super::roster::SpaceLinks;
     use super::super::{Person, found, link_to_person, new_space_generation_from, person_key};

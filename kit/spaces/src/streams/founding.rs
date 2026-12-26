@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Founding a space – on the device alone or at a relay – and bringing it to one.
 
-use kernoid_base::log::DeviceId;
-use kernoid_base::{SpaceId, from_root, to_root};
+use kernoid_core::log::DeviceId;
+use kernoid_core::{SpaceId, from_root, to_root};
 use kernoid_crypt::RecoveryCode;
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{Device, Permission, RosterRecord, found_as, person_key, recovery_proof};

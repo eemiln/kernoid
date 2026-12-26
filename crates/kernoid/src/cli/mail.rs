@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, read_input};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum MailCommand {
         /// An account's mailboxes with their counts.
         Mailboxes { account: Uuid },
@@ -70,7 +70,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum SieveCommand {
         /// An account's scripts; `*` marks the active one.
         List {

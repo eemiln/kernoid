@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kernoid_base::log::DeviceId;
-use kernoid_base::{Bytes, Object, Sha256Hash, SpaceId, to_root, unsigned};
+use kernoid_core::log::DeviceId;
+use kernoid_core::{Bytes, Object, Sha256Hash, SpaceId, to_root, unsigned};
 use serde::{Deserialize, Serialize};
 
 use super::ids::{PersonId, StreamId};
@@ -42,7 +42,7 @@ pub struct Device {
     pub receiving: Bytes,
     /// Whose device it is.
     pub person: PersonId,
-    /// The device name its events carry (`kernoid_base::log`).
+    /// The device name its events carry (`kernoid_core::log`).
     pub device: DeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

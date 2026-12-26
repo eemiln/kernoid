@@ -4,7 +4,7 @@
 //! what lies there is the others', too. The relay reads who is in a space from its roster, and leaves alone what it
 //! cannot decide: a vault in the founder's own file store, too, is that store's to remove – or a hold keeps it.
 
-use kernoid_base::{SpaceId, from_root};
+use kernoid_core::{SpaceId, from_root};
 use kernoid_crypt::stream::Roster;
 use kernoid_db::{
     Changes, Isolation, Tx,

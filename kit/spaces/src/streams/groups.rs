@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::SpaceId;
-use kernoid_base::log::Event;
+use kernoid_core::SpaceId;
+use kernoid_core::log::Event;
 use kernoid_crypt::stream::{PersonId, StreamId};
 use serde_json::json;
 

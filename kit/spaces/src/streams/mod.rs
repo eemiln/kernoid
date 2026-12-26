@@ -40,9 +40,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use joining::Invited;
-use kernoid_base::log::{Clock, DeviceId, Log};
-use kernoid_base::{Sha256Hash, SpaceId};
 use kernoid_blob::Blobs;
+use kernoid_core::log::{Clock, DeviceId, Log};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_crypt::Domain;
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{DeviceKeyId, Permission, PersonId, Roster, StreamId, StreamKey};
@@ -358,7 +358,7 @@ impl<B: StreamBackend> Streams<B> {
         Ok(())
     }
 
-    /// This device's name in the logs: the author of its events ([`kernoid_base::log::Event::device`]).
+    /// This device's name in the logs: the author of its events ([`kernoid_core::log::Event::device`]).
     pub fn device_name(&self) -> &DeviceId {
         self.clock.device()
     }

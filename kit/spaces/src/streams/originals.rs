@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Originals, and purging a stream with them.
 
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_crypt::EncryptionError;
 use kernoid_crypt::stream::{Permission, StreamId, StreamKey, Token};
 

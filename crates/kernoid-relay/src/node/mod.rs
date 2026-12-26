@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;
 
-use kernoid_base::{SpaceId, from_root, to_root};
+use kernoid_core::{SpaceId, from_root, to_root};
 use kernoid_crypt::seal::{self, Key};
 use kernoid_crypt::{
     Domain,

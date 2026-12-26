@@ -115,7 +115,7 @@ pub struct Request {
 impl Request {
     /// A request for SHA-256 of `target` with a random nonce of 64 bits.
     pub fn new(target: &[u8], policy: Option<Oid>) -> Self {
-        let nonce = u64::from_be_bytes(kernoid_base::random::<8>());
+        let nonce = u64::from_be_bytes(kernoid_core::random::<8>());
         Request { hash: Hash::Sha256, imprint: Hash::Sha256.digest(target), policy, nonce }
     }
 

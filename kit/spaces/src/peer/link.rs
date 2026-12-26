@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, from_root};
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, from_root};
 use kernoid_crypt::stream::{ChannelProof, DeviceKeyId, PeerRole, RosterRecord, StreamId};
 use serde::{Deserialize, Serialize};
 
@@ -238,7 +238,7 @@ pub(super) fn keep_dialling(shared: &Arc<Shared>, space: &SpaceId, address: &str
         if began.elapsed() > most {
             delay = least;
         }
-        let share: [u8; 1] = kernoid_base::random();
+        let share: [u8; 1] = kernoid_core::random();
         shared.sleep(delay + delay.mul_f64(f64::from(share[0]) / 1024.0));
         delay = (delay * 2).min(most);
     }

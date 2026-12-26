@@ -161,7 +161,7 @@ impl CredentialWallet {
         let mut new = Vec::new();
         for r in got {
             for (c, key) in r.credentials {
-                let id = hex(&kernoid_base::random::<16>());
+                let id = hex(&kernoid_core::random::<16>());
                 let held = match r.format.as_str() {
                     kernoid_credentials::vc::FORMAT => Held::from_sd_jwt_vc(&id, &c, &key, serde_json::Value::Null)
                         .map_err(|e| failed(e.to_string()))?,
@@ -209,7 +209,7 @@ impl CredentialWallet {
                     .collect(),
             })
             .collect();
-        let handle = hex(&kernoid_base::random::<16>());
+        let handle = hex(&kernoid_core::random::<16>());
         let shown = PresentationRequest {
             handle: handle.clone(),
             verifier: received.verifier.clone(),

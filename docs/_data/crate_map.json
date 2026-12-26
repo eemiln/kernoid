@@ -75,9 +75,9 @@
    "features": [],
    "depends": [
     "kernoid-accounts",
-    "kernoid-base",
     "kernoid-codec",
     "kernoid-config",
+    "kernoid-core",
     "kernoid-dav",
     "kernoid-files",
     "kernoid-groupware",
@@ -159,7 +159,7 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
+    "kernoid-core",
     "kernoid-crypt"
    ],
    "optional": [],
@@ -362,57 +362,6 @@
    ]
   },
   {
-   "name": "kernoid-base",
-   "layer": "kit",
-   "area": "foundation",
-   "licence": "MIT",
-   "description": "The base of kernoid's foundation: canonical JSON, hashes, identities of spaces",
-   "path": "kit/base",
-   "default": [],
-   "features": [
-    {
-     "name": "cli",
-     "enables": [],
-     "note": "The arguments of a program: subcommands, options, help and errors (`cli`). Standard library only."
-    },
-    {
-     "name": "log",
-     "enables": [],
-     "note": "The event log of a space: hybrid logical clocks, chains per device, checkpoints and heads (`log`, KPR 0012, KPR 0013)."
-    }
-   ],
-   "depends": [
-    "kernoid-codec"
-   ],
-   "optional": [],
-   "external": [
-    {
-     "name": "getrandom",
-     "optional": false
-    },
-    {
-     "name": "serde",
-     "optional": false
-    },
-    {
-     "name": "serde_json",
-     "optional": false
-    },
-    {
-     "name": "sha2",
-     "optional": false
-    },
-    {
-     "name": "thiserror",
-     "optional": false
-    }
-   ],
-   "kprs": [
-    "0012",
-    "0013"
-   ]
-  },
-  {
    "name": "kernoid-blob",
    "layer": "kit",
    "area": "foundation",
@@ -436,7 +385,7 @@
     }
    ],
    "depends": [
-    "kernoid-base"
+    "kernoid-core"
    ],
    "optional": [
     "kernoid-codec",
@@ -526,8 +475,8 @@
     }
    ],
    "depends": [
-    "kernoid-base",
     "kernoid-codec",
+    "kernoid-core",
     "kernoid-crypt",
     "kernoid-http",
     "kernoid-markup",
@@ -766,6 +715,57 @@
    ]
   },
   {
+   "name": "kernoid-core",
+   "layer": "kit",
+   "area": "foundation",
+   "licence": "MIT",
+   "description": "The core of kernoid's foundation: canonical JSON, hashes, identities of spaces",
+   "path": "kit/core",
+   "default": [],
+   "features": [
+    {
+     "name": "cli",
+     "enables": [],
+     "note": "The arguments of a program: subcommands, options, help and errors (`cli`). Standard library only."
+    },
+    {
+     "name": "log",
+     "enables": [],
+     "note": "The event log of a space: hybrid logical clocks, chains per device, checkpoints and heads (`log`, KPR 0012, KPR 0013)."
+    }
+   ],
+   "depends": [
+    "kernoid-codec"
+   ],
+   "optional": [],
+   "external": [
+    {
+     "name": "getrandom",
+     "optional": false
+    },
+    {
+     "name": "serde",
+     "optional": false
+    },
+    {
+     "name": "serde_json",
+     "optional": false
+    },
+    {
+     "name": "sha2",
+     "optional": false
+    },
+    {
+     "name": "thiserror",
+     "optional": false
+    }
+   ],
+   "kprs": [
+    "0012",
+    "0013"
+   ]
+  },
+  {
    "name": "kernoid-credentials",
    "layer": "kit",
    "area": "identity",
@@ -910,7 +910,7 @@
      "name": "spaces",
      "enables": [
       "seal",
-      "kernoid-base/log"
+      "kernoid-core/log"
      ],
      "note": "End-to-end encryption of a space and its streams (KPR 0012): the crate's root, `pq`, `signed`, `stream` – sealed through `seal`. On by default; a user of the other features alone turns it off (`default-features = false`) and takes neither ML-KEM, ML-DSA nor Ed25519."
     },
@@ -923,8 +923,8 @@
     }
    ],
    "depends": [
-    "kernoid-base",
-    "kernoid-codec"
+    "kernoid-codec",
+    "kernoid-core"
    ],
    "optional": [
     "kernoid-mime"
@@ -1763,9 +1763,9 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-codec",
-    "kernoid-config"
+    "kernoid-config",
+    "kernoid-core"
    ],
    "optional": [],
    "external": [
@@ -2059,8 +2059,8 @@
    "optional": [
     "kernoid-access",
     "kernoid-auth",
-    "kernoid-base",
     "kernoid-codec",
+    "kernoid-core",
     "kernoid-crypt",
     "kernoid-db",
     "kernoid-jobs",
@@ -2145,8 +2145,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-codec",
+    "kernoid-core",
     "kernoid-crypt"
    ],
    "optional": [],
@@ -2190,8 +2190,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-codec",
+    "kernoid-core",
     "kernoid-crypt"
    ],
    "optional": [],
@@ -2232,7 +2232,7 @@
     {
      "name": "node",
      "enables": [
-      "kernoid-base/log",
+      "kernoid-core/log",
       "kernoid-crypt/seal",
       "tokio/time"
      ],
@@ -2242,7 +2242,7 @@
      "name": "program",
      "enables": [
       "sqlite",
-      "kernoid-base/cli",
+      "kernoid-core/cli",
       "kernoid-blob/s3",
       "kernoid-crypt/secret",
       "sqlx/tls-rustls-aws-lc-rs",
@@ -2263,8 +2263,8 @@
     }
    ],
    "depends": [
-    "kernoid-base",
     "kernoid-blob",
+    "kernoid-core",
     "kernoid-crypt",
     "kernoid-db"
    ],
@@ -2343,8 +2343,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-config",
+    "kernoid-core",
     "kernoid-http"
    ],
    "optional": [],
@@ -2418,7 +2418,7 @@
    ],
    "depends": [],
    "optional": [
-    "kernoid-base",
+    "kernoid-core",
     "kernoid-crypt",
     "kernoid-mime",
     "kernoid-spaces"
@@ -2843,9 +2843,9 @@
     }
    ],
    "depends": [
-    "kernoid-base",
     "kernoid-blob",
     "kernoid-codec",
+    "kernoid-core",
     "kernoid-crypt"
    ],
    "optional": [
@@ -2998,8 +2998,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-client",
+    "kernoid-core",
     "kernoid-crypt",
     "kernoid-spaces"
    ],
@@ -3073,8 +3073,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-base",
     "kernoid-client",
+    "kernoid-core",
     "kernoid-credentials",
     "kernoid-crypt",
     "kernoid-spaces"
@@ -3231,7 +3231,7 @@
    "abstract": "A **space** is a unit of end-to-end encrypted data shared by a set of members: an event log merged by union, originals stored by hash, and keys only the members hold.",
    "file": "kpr/0012-streams.md",
    "crates": [
-    "kernoid-base",
+    "kernoid-core",
     "kernoid-blob",
     "kernoid-crypt",
     "kernoid-spaces",
@@ -3246,7 +3246,7 @@
    "file": "kpr/0013-signed-events.md",
    "crates": [
     "kernoid-crypt",
-    "kernoid-base",
+    "kernoid-core",
     "kernoid-spaces"
    ]
   },

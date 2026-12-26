@@ -11,8 +11,8 @@ use axum::{
     http::{Extensions, HeaderMap, Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use kernoid_base::log::{Clock, Event};
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, to_root};
+use kernoid_core::log::{Clock, Event};
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, to_root};
 use kernoid_crypt::{
     Domain,
     pq::HybridKeys,
@@ -409,7 +409,7 @@ async fn a_removed_device_gets_nothing_and_sealed_links_need_no_token(app: Route
     );
 
     // The laptop is removed: at once it reads nothing, with any token.
-    let new_seed = kernoid_base::random::<32>();
+    let new_seed = kernoid_core::random::<32>();
     let phone_device = roster.device(&phone.verifying().id()).unwrap().clone();
     let rotated =
         person_key(D, &space(), &founding.person, 1, &new_seed, Some(&founding.person_seed), &[&phone_device]).unwrap();
@@ -449,7 +449,7 @@ async fn another_persons_inbox_is_not_taken(app: Router) {
     let bob = kernoid_crypt::stream::PersonId::generate();
     let laptop_device =
         Device::new(&laptop, bob.clone(), "bob-laptop".parse().unwrap(), None).with(&[Permission::Write]);
-    let bob_seed = kernoid_base::random::<32>();
+    let bob_seed = kernoid_core::random::<32>();
     let bob_key = person_key(D, &space(), &bob, 0, &bob_seed, None, &[&laptop_device]).unwrap();
     let link =
         kernoid_crypt::stream::link_to_person(D, &space(), &founding.space_stream, 0, &founding.space_key, &bob_key)
@@ -565,7 +565,7 @@ async fn many_writers(app: Router) {
     // The roster record everyone sends at once: Alice's person key rotated – new tokens for her inbox, written while
     // others seal into it.
     let phone_device = roster.device(&phone.verifying().id()).unwrap().clone();
-    let new_seed = kernoid_base::random::<32>();
+    let new_seed = kernoid_core::random::<32>();
     let rotated =
         person_key(D, &space(), &founding.person, 1, &new_seed, Some(&founding.person_seed), &[&phone_device]).unwrap();
     let rotation = to_root(
@@ -669,7 +669,7 @@ async fn a_rotation_and_a_sealed_link_do_not_deadlock(pool: PgPool) {
         StatusCode::CREATED
     );
     let phone_device = roster.device(&phone.verifying().id()).unwrap().clone();
-    let new_seed = kernoid_base::random::<32>();
+    let new_seed = kernoid_core::random::<32>();
     let rotated =
         person_key(D, &space(), &founding.person, 1, &new_seed, Some(&founding.person_seed), &[&phone_device]).unwrap();
     let rotation = to_root(
@@ -965,7 +965,7 @@ async fn who_was_removed_meanwhile_writes_nothing(pool: PgPool) {
     };
     assert_eq!(post(added).await.0, StatusCode::CREATED);
     let phone = roster.device(&written.phone.verifying().id()).unwrap();
-    let new_seed = kernoid_base::random::<32>();
+    let new_seed = kernoid_core::random::<32>();
     let rotated = person_key(D, &space(), &person, 1, &new_seed, Some(&written.person_seed), &[phone]).unwrap();
     let removed = roster
         .next(RosterRecord {

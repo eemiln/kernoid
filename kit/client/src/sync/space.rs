@@ -22,7 +22,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kernoid_base::{Hasher, Sha256Hash, SpaceId};
+use kernoid_core::{Hasher, Sha256Hash, SpaceId};
 use kernoid_crypt::stream::{Permission, StreamId};
 use kernoid_spaces::peer::PeerNode;
 use kernoid_spaces::store::streams::Parent;

@@ -18,10 +18,10 @@ use std::path::Path;
 #[cfg(feature = "sqlite")]
 use std::borrow::Cow;
 
-use kernoid_base::SpaceId;
-use kernoid_base::log::EventError;
+use kernoid_core::SpaceId;
+use kernoid_core::log::EventError;
 #[cfg(feature = "sqlite")]
-use kernoid_base::{base64url, from_base64url};
+use kernoid_core::{base64url, from_base64url};
 #[cfg(feature = "sqlite")]
 use kernoid_crypt::seal::{self, Key};
 /// The SQLite binding of the store, for programs that keep tables of their own beside it ([`Store::connection`]).

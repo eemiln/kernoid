@@ -42,7 +42,7 @@ that source would be marked as derived and be `AGPL-3.0-only`.
 
 ## aktujo
 
-kernoid's foundation of end-to-end encrypted spaces – `kernoid-base` (with its `log`), `kernoid-blob`, `kernoid-crypt`,
+kernoid's foundation of end-to-end encrypted spaces – `kernoid-core` (with its `log`), `kernoid-blob`, `kernoid-crypt`,
 `kernoid-spaces` and the relay (`kernoid-relay`) in their first form – was taken over from the core of
 [aktujo](https://github.com/falkoss/aktujo) at aktujo 0.4.1 (commit `fdf967f`), whose author holds the rights and
 licensed it to kernoid under MIT (the kit) and AGPL-3.0-or-later (the relay). Streams (KPR 0012),

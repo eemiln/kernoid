@@ -13,7 +13,7 @@ use kernoid_access::{
     sansio::{Answer, Question},
     verify,
 };
-use kernoid_base::Sha256Hash;
+use kernoid_core::Sha256Hash;
 use kernoid_crypt::{Domain, pq::HybridVerifyingKey};
 
 /// xorshift64*: small, seeded, the same everywhere.

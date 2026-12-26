@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use kernoid_base::{ParseError, Sha256Hash, SpaceId, random};
+use kernoid_core::{ParseError, Sha256Hash, SpaceId, random};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 use crate::Domain;

@@ -19,13 +19,13 @@ use std::{
     process::ExitCode,
 };
 
-use kernoid_base::log::checkpoint::Checkpoint;
+use kernoid_core::log::checkpoint::Checkpoint;
 use kernoid_crypt::Domain;
 use kernoid_crypt::pki::{time::Time, x509::Certificate};
 use kernoid_proof::verify::{name, one_line, quoted};
 use kernoid_proof::{Lang, Package, Timestamp, Trust, verify};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Checks an evidence package offline, or lists what it holds.
     struct Args {
         #[arg(command)]
@@ -33,7 +33,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     enum Command {
         /// Check a package and print the report.
         Verify {
@@ -64,7 +64,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// How a package is read and spoken about.
     struct Reading {
         /// The largest package to read, in MiB.
@@ -102,7 +102,7 @@ fn main() -> ExitCode {
     if arguments.is_empty() {
         arguments.push("--help".into());
     }
-    let read = kernoid_base::cli::read("kernoid-proof", env!("CARGO_PKG_VERSION"), arguments, |v| std::env::var_os(v));
+    let read = kernoid_core::cli::read("kernoid-proof", env!("CARGO_PKG_VERSION"), arguments, |v| std::env::var_os(v));
     let args: Args = match read {
         Ok(args) => args,
         Err(stop) => return stop.print(),
@@ -233,7 +233,7 @@ mod tests {
     use super::*;
 
     fn read(arguments: &[&str]) -> Result<Args, u8> {
-        kernoid_base::cli::read("kernoid-proof", "0", arguments, |_| None).map_err(|stop| stop.code)
+        kernoid_core::cli::read("kernoid-proof", "0", arguments, |_| None).map_err(|stop| stop.code)
     }
 
     #[test]

@@ -12,7 +12,7 @@ mod resources;
 use kernoid_config::error;
 use kube::CustomResourceExt;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Runs kernoid on Kubernetes.
     struct Cli {
         #[arg(command)]
@@ -20,7 +20,7 @@ kernoid_base::commands! {
     }
 }
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     enum Command {
         /// Keeps every `Kernoid` running as it says.
         Run {
@@ -38,7 +38,7 @@ kernoid_base::commands! {
 
 #[tokio::main]
 async fn main() -> error::Result<()> {
-    match kernoid_base::cli::parse::<Cli>("kernoid-operator", env!("CARGO_PKG_VERSION")).command {
+    match kernoid_core::cli::parse::<Cli>("kernoid-operator", env!("CARGO_PKG_VERSION")).command {
         Command::Crd => {
             println!("{}", serde_json::to_string_pretty(&crd::Kernoid::crd())?);
             Ok(())
@@ -62,7 +62,7 @@ mod tests {
     /// Every option, default and variable is there and read as it was written down.
     #[test]
     fn reads_its_arguments() {
-        let differences = kernoid_base::cli::differences::<Cli>(
+        let differences = kernoid_core::cli::differences::<Cli>(
             "kernoid-operator",
             include_str!("testdata/outline.txt"),
             include_str!("testdata/cases.txt"),

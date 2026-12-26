@@ -19,7 +19,7 @@ categories = ["network-programming", "cryptography", "database"]
 workspace = true
 
 [dependencies]
-kernoid-base = { version = "0.10.1", path = "../base", features = ["log"] }
+kernoid-core = { version = "0.10.1", path = "../core", features = ["log"] }
 kernoid-blob = { version = "0.10.1", path = "../blob" }
 kernoid-codec = { version = "0.10.1", path = "../codec", features = ["base64"] }
 kernoid-crypt = { version = "0.10.1", path = "../crypt" }

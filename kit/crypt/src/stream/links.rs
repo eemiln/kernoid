@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Persons' keys and what is sealed to persons and chained: their seeds for their devices, the space stream's links.
 
-use kernoid_base::{Bytes, SpaceId};
+use kernoid_core::{Bytes, SpaceId};
 
 use super::ids::{PersonId, StreamId};
 use super::keys::{StreamKey, derive};

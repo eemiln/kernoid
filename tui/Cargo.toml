@@ -25,7 +25,7 @@ getrandom = "=0.3.4"
 # Dates and times in the system's time zone (Unlicense OR MIT) – in place of chrono (RUSTSEC-2026-0543).
 jiff = "=1.0.1"
 # How the program reads its arguments.
-kernoid-base = { version = "0.10.1", path = "../kit/base", features = ["cli"] }
+kernoid-core = { version = "0.10.1", path = "../kit/core", features = ["cli"] }
 # kernoid's Rust SDK (MIT): JMAP, push, end-to-end encryption, DNS, iCalendar and vCard files – async; the app waits for
 # it on a runtime of its own (`block`); with the system's key store (`keystore`: Keychain, Credential Manager, Secret
 # Service), shared with kernoid's apps.

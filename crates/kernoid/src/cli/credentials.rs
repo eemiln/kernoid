@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum CredentialsCommand {
         /// The instance's keys: `access` signs requests to wallets, `issuing` credentials and status lists.
         Keys {

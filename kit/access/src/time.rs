@@ -4,7 +4,7 @@
 
 use std::{fmt, str::FromStr};
 
-use kernoid_base::ParseError;
+use kernoid_core::ParseError;
 
 /// A point in time, in milliseconds since 1970-01-01 UTC. Years 0000 to 9999.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -134,7 +134,7 @@ impl FromStr for Timestamp {
     }
 }
 
-kernoid_base::as_text!(Timestamp);
+kernoid_core::as_text!(Timestamp);
 
 #[cfg(test)]
 mod tests {

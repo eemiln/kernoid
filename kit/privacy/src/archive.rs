@@ -7,7 +7,7 @@
 use std::io::{self, Read, Write};
 
 use jiff::Timestamp;
-use kernoid_base::to_canonical_vec;
+use kernoid_core::to_canonical_vec;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

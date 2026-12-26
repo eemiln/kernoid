@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kernoid_base::log::{Event, EventError};
-use kernoid_base::{Sha256Hash, SpaceId, from_root};
+use kernoid_core::log::{Event, EventError};
+use kernoid_core::{Sha256Hash, SpaceId, from_root};
 use kernoid_crypt::signed::{self, Signed};
 use kernoid_crypt::stream::{
     Device, LinkBody, Permission, RecordKind, RosterRecord, StreamId, StreamKey, StreamRecord,

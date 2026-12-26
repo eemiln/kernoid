@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
-use kernoid_base::to_canonical_vec;
+use kernoid_core::to_canonical_vec;
 use kernoid_pim::{content::Error, jmap::pointer_parts, jscalendar, jscontact, task, time};
 use serde_json::{Value, json};
 

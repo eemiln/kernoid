@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 
 use super::{OPERATOR, address, domain, identity, oidc, read_input};
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) struct BootstrapArgs {
         /// The host the instance is reached under, e.g. login.example.org.
         #[arg(long)]

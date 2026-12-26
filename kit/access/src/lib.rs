@@ -45,7 +45,7 @@ mod schema;
 mod store;
 mod time;
 
-use kernoid_base::Sha256Hash;
+use kernoid_core::Sha256Hash;
 
 pub use admit::{GrantError, Report, Unlawful};
 pub use model::{

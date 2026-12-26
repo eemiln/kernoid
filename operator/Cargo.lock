@@ -961,18 +961,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kernoid-base"
-version = "0.10.1"
-dependencies = [
- "getrandom 0.4.3",
- "kernoid-codec",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
 name = "kernoid-codec"
 version = "0.10.1"
 
@@ -989,14 +977,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernoid-core"
+version = "0.10.1"
+dependencies = [
+ "getrandom 0.4.3",
+ "kernoid-codec",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "kernoid-operator"
 version = "0.10.1"
 dependencies = [
  "futures-util",
  "k8s-openapi",
- "kernoid-base",
  "kernoid-codec",
  "kernoid-config",
+ "kernoid-core",
  "kube",
  "rustls",
  "schemars",

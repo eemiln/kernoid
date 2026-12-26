@@ -11,8 +11,8 @@ use std::sync::{
 };
 
 use axum::http::{Extensions, HeaderMap};
-use kernoid_base::SpaceId;
-use kernoid_base::log::{Clock, Event, Log};
+use kernoid_core::SpaceId;
+use kernoid_core::log::{Clock, Event, Log};
 use kernoid_crypt::{
     Domain,
     pq::HybridKeys,

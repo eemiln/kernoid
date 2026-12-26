@@ -238,7 +238,7 @@ impl Keys for NoKeys {
         kernoid_crypt::Domain::KERNOID
     }
 
-    fn key(&self, _: &kernoid_base::Sha256Hash) -> Option<kernoid_crypt::pq::HybridVerifyingKey> {
+    fn key(&self, _: &kernoid_core::Sha256Hash) -> Option<kernoid_crypt::pq::HybridVerifyingKey> {
         None
     }
 }

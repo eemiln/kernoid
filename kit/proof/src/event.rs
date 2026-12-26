@@ -6,11 +6,11 @@
 //! ([`target_of`]): the stamp dates the signature too. `target` is SHA-256 over those bytes; it is not the event's
 //! identity, which is SHA-256 over the event alone.
 
-use kernoid_base::log::{
+use kernoid_core::log::{
     Event, EventError,
     checkpoint::{CHECKPOINT, HEAD},
 };
-use kernoid_base::{Sha256Hash, base64url, from_base64url};
+use kernoid_core::{Sha256Hash, base64url, from_base64url};
 use kernoid_crypt::{pki::Transport, signed::Signed};
 use serde_json::{Map, Value};
 

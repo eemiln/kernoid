@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use kernoid_base::log::{Event, EventError};
-use kernoid_base::{Sha256Hash, SpaceId, from_root, to_root};
+use kernoid_core::log::{Event, EventError};
+use kernoid_core::{Sha256Hash, SpaceId, from_root, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::signed::Signed;
 use kernoid_crypt::stream::{
@@ -287,7 +287,7 @@ impl<B: StreamBackend> Streams<B> {
         let Ok(seeds) = roster.person_seeds(keys) else { return Ok(false) };
         let Some(known) = seeds.get(&current) else { return Ok(false) };
         let devices: Vec<&Device> = roster.devices_of(&me.person).collect();
-        let seed: [u8; 32] = kernoid_base::random();
+        let seed: [u8; 32] = kernoid_core::random();
         let Ok(next) = person_key(self.domain, space, &me.person, current + 1, &seed, Some(known), &devices) else {
             return Ok(false);
         };

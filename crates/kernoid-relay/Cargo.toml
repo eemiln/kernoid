@@ -15,7 +15,7 @@ workspace = true
 [dependencies]
 axum = "0.8.9"
 jiff = { version = "1.0.1", features = ["serde"] }
-kernoid-base = { version = "0.10.1", path = "../../kit/base" }
+kernoid-core = { version = "0.10.1", path = "../../kit/core" }
 kernoid-blob = { version = "0.10.1", path = "../../kit/blob", features = ["object"] }
 kernoid-crypt = { version = "0.10.1", path = "../../kit/crypt", default-features = false, features = ["spaces"] }
 kernoid-db = { version = "0.10.1", path = "../../kit/db", features = ["postgres"] }
@@ -47,7 +47,7 @@ installation = ["dep:kernoid-privacy", "dep:kernoid-store", "dep:sqlx"]
 #   cargo install kernoid-relay --locked --no-default-features --features program
 program = [
     "sqlite",
-    "kernoid-base/cli",
+    "kernoid-core/cli",
     "kernoid-blob/s3",
     "kernoid-crypt/secret",
     "dep:ipnet",
@@ -66,7 +66,7 @@ program = [
 ]
 # The server as one more node of spaces of streams (`node`, KPR 0012, 15): their state in the
 # server's database, PostgreSQL or – with `sqlite` – SQLite.
-node = ["kernoid-base/log", "kernoid-crypt/seal", "dep:kernoid-spaces", "dep:tokio", "tokio/time", "dep:tower"]
+node = ["kernoid-core/log", "kernoid-crypt/seal", "dep:kernoid-spaces", "dep:tokio", "tokio/time", "dep:tower"]
 # The relay alone (`Relay::alone`) and the node in SQLite, for a server on one machine.
 sqlite = ["kernoid-db/sqlite"]
 
@@ -81,7 +81,7 @@ required-features = ["program"]
 [dev-dependencies]
 http-body-util = "0.1.5"
 kernoid-config = { path = "../kernoid-config" }
-kernoid-base = { path = "../../kit/base", features = ["log"] }
+kernoid-core = { path = "../../kit/core", features = ["log"] }
 kernoid-crypt = { path = "../../kit/crypt", default-features = false, features = ["pki"] }
 kernoid-http = { path = "../../kit/http" }
 kernoid-spaces = { path = "../../kit/spaces" }

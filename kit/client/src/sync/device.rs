@@ -17,8 +17,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use kernoid_base::SpaceId;
 use kernoid_blob::FolderBlobs;
+use kernoid_core::SpaceId;
 use kernoid_crypt::seal::Key;
 use kernoid_crypt::stream::{Device as Member, Permission};
 use kernoid_spaces::SyncError;

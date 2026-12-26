@@ -135,7 +135,7 @@ pub(super) fn partial_of(at: &Path) -> PathBuf {
     if name.len() + PARTIAL.len() <= NAME {
         return PathBuf::from(format!("{}{PARTIAL}", at.display()));
     }
-    let hash = kernoid_base::Sha256Hash::of(name.as_bytes()).hex();
+    let hash = kernoid_core::Sha256Hash::of(name.as_bytes()).hex();
     let start = cut(&name, 100);
     at.with_file_name(format!("{start}-{}{PARTIAL}", &hash[..32]))
 }

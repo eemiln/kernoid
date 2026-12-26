@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, fmt};
 
-use kernoid_base::Sha256Hash;
+use kernoid_core::Sha256Hash;
 
 use crate::model::{Name, RelationName, Subject, Tuple, TypeName};
 

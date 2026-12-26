@@ -6,8 +6,8 @@ mod support;
 
 use std::cell::RefCell;
 
-use kernoid_base::Sha256Hash;
-use kernoid_base::log::{Clock, Log, checkpoint::Checkpoint};
+use kernoid_core::Sha256Hash;
+use kernoid_core::log::{Clock, Log, checkpoint::Checkpoint};
 use kernoid_crypt::{
     Domain,
     pq::HybridKeys,

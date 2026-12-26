@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum RelayCommand {
         /// The tenant's spaces on this relay, newest first.
         Spaces { tenant: Uuid },

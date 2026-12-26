@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Streams (KPR 0012): the roster, the keys of persons and of the space stream, records and requests.
 
-use kernoid_base::SpaceId;
-use kernoid_base::log::{Clock, DeviceId, Event};
+use kernoid_core::SpaceId;
+use kernoid_core::log::{Clock, DeviceId, Event};
 use kernoid_crypt::{
     Domain, EncryptionError,
     pq::HybridKeys,
@@ -33,7 +33,7 @@ fn found() -> Founded {
     let space = SpaceId::generate(1_800_000_000_000);
     let phone = HybridKeys::generate(D);
     let alice = PersonId::generate();
-    let alice_seed = kernoid_base::random::<32>();
+    let alice_seed = kernoid_core::random::<32>();
     let phone_device = Device::new(&phone, alice.clone(), device("alice-phone"), Some("Phone".into())).with(&[
         Permission::Write,
         Permission::Members,
@@ -86,10 +86,10 @@ fn the_founder_reads_the_space_stream() {
 fn a_new_person_joins_and_a_lost_device_takes_its_persons_key_along() {
     let mut f = found();
     // Bob's laptop brings Bob's first key; Alice's phone adds both and links the space stream to Bob.
-    let secret: [u8; 16] = kernoid_base::random();
+    let secret: [u8; 16] = kernoid_core::random();
     let laptop = HybridKeys::generate(D);
     let bob = PersonId::generate();
-    let bob_seed = kernoid_base::random::<32>();
+    let bob_seed = kernoid_core::random::<32>();
     let laptop_device = Device::new(&laptop, bob.clone(), device("bob-laptop"), None).with(&[Permission::Write]);
     let bob_key = person_key(D, &f.space, &bob, 0, &bob_seed, None, &[&laptop_device]).unwrap();
     let joining =
@@ -138,7 +138,7 @@ fn a_new_person_joins_and_a_lost_device_takes_its_persons_key_along() {
     let removal =
         f.roster.next(RosterRecord { remove_devices: vec![laptop_device.id], ..RosterRecord::blank(&f.space) });
     assert!(matches!(f.roster.clone().apply(removal.clone().sign(&f.phone)), Err(RosterProblem::PersonKey(_))));
-    let new_seed = kernoid_base::random::<32>();
+    let new_seed = kernoid_core::random::<32>();
     // Alice's phone cannot chain Bob's seed before; his tablet keeps the seal it had of it.
     let new_key = person_key(D, &f.space, &bob, 1, &new_seed, None, &[&tablet_device]).unwrap();
     f.roster.apply(RosterRecord { person_keys: vec![new_key], ..removal }.sign(&f.phone)).unwrap();
@@ -179,7 +179,7 @@ fn records_open_with_their_generation_and_links_lead_down() {
     // A folder below the space stream, and a document only Alice sees, sealed into her person stream.
     let folder = StreamId::generate();
     let folder_key = StreamKey::generate();
-    let body = LinkBody { stream: folder.clone(), generation: 0, key: kernoid_base::Bytes(folder_key.0.to_vec()) };
+    let body = LinkBody { stream: folder.clone(), generation: 0, key: kernoid_core::Bytes(folder_key.0.to_vec()) };
     let link = StreamRecord::link(&writer, &space_stream, 0, &f.space_key, &body);
     assert_eq!(link.open_link(&f.space_key).unwrap(), body);
     let person_stream = StreamId::generate();
@@ -235,7 +235,7 @@ fn requests_are_signed_by_a_device_of_the_roster() {
 fn with_bob(f: &mut Founded) -> (HybridKeys, PersonId) {
     let laptop = HybridKeys::generate(D);
     let bob = PersonId::generate();
-    let bob_seed = kernoid_base::random::<32>();
+    let bob_seed = kernoid_core::random::<32>();
     let laptop_device = Device::new(&laptop, bob.clone(), device("bob-laptop"), None).with(&[Permission::Write]);
     let bob_key = person_key(D, &f.space, &bob, 0, &bob_seed, None, &[&laptop_device]).unwrap();
     let link = link_to_person(D, &f.space, f.roster.space_stream().unwrap(), 0, &f.space_key, &bob_key).unwrap();
@@ -264,7 +264,7 @@ fn nobody_writes_another_persons_key_seals_or_links() {
     let alice_key = f.roster.person_key(&f.alice).cloned().unwrap();
 
     // Bob's laptop rotates Alice's key to a seed it chose: refused – it would read what is sealed to her from then on.
-    let chosen = kernoid_base::random::<32>();
+    let chosen = kernoid_core::random::<32>();
     let rotation = person_key(D, &f.space, &f.alice, 1, &chosen, None, &[&phone_device]).unwrap();
     let record = f.roster.next(RosterRecord { person_keys: vec![rotation], ..RosterRecord::blank(&f.space) });
     assert_eq!(
@@ -305,7 +305,7 @@ fn nobody_writes_another_persons_key_seals_or_links() {
     // use it – links to it would go to whoever holds the other key.
     let other = HybridKeys::generate(D);
     let mismatch = kernoid_crypt::stream::PersonKey {
-        receiving: kernoid_base::Bytes(other.receiving().0.clone()),
+        receiving: kernoid_core::Bytes(other.receiving().0.clone()),
         ..person_key(D, &f.space, &f.alice, 1, &chosen, Some(&f.alice_seed), &[&phone_device]).unwrap()
     };
     let record = f.roster.next(RosterRecord { person_keys: vec![mismatch], ..RosterRecord::blank(&f.space) });
@@ -317,7 +317,7 @@ fn nobody_writes_another_persons_key_seals_or_links() {
 fn with_bobs_tablet(f: &mut Founded) -> (HybridKeys, HybridKeys, PersonId, [u8; 32]) {
     let laptop = HybridKeys::generate(D);
     let bob = PersonId::generate();
-    let seed = kernoid_base::random::<32>();
+    let seed = kernoid_core::random::<32>();
     let laptop_device = Device::new(&laptop, bob.clone(), device("bob-laptop"), None).with(&[Permission::Write]);
     let key = person_key(D, &f.space, &bob, 0, &seed, None, &[&laptop_device]).unwrap();
     let link = link_to_person(D, &f.space, f.roster.space_stream().unwrap(), 0, &f.space_key, &key).unwrap();
@@ -349,7 +349,7 @@ fn with_bobs_tablet(f: &mut Founded) -> (HybridKeys, HybridKeys, PersonId, [u8; 
 
 #[test]
 fn a_generation_of_broken_links_costs_only_itself() {
-    use kernoid_base::Bytes;
+    use kernoid_core::Bytes;
     use kernoid_crypt::stream::{PersonLink, SpaceLinks, new_space_generation_from};
     let mut f = found();
     let (laptop, _, bob, _) = with_bobs_tablet(&mut f);
@@ -359,7 +359,7 @@ fn a_generation_of_broken_links_costs_only_itself() {
     let record = f.roster.next(RosterRecord {
         space_links: Some(SpaceLinks {
             generation: 1,
-            read: Some(kernoid_base::Sha256Hash([5; 32])),
+            read: Some(kernoid_core::Sha256Hash([5; 32])),
             links: vec![broken(&f.alice), broken(&bob)],
             previous: Some(Bytes(vec![9; 72])),
             previous_generation: None,
@@ -392,11 +392,11 @@ fn a_generation_of_broken_links_costs_only_itself() {
 
 #[test]
 fn another_persons_device_chains_no_key_and_a_broken_chain_costs_only_what_is_behind_it() {
-    use kernoid_base::Bytes;
+    use kernoid_core::Bytes;
     let mut f = found();
     let (laptop, tablet, bob, seed) = with_bobs_tablet(&mut f);
     let laptop_device = f.roster.device(&laptop.verifying().id()).unwrap().clone();
-    let rotated = kernoid_base::random::<32>();
+    let rotated = kernoid_core::random::<32>();
     // Alice (`members`) removes Bob's tablet and makes his next key: she cannot chain it, and may not pretend to.
     let mut key = person_key(D, &f.space, &bob, 1, &rotated, None, &[&laptop_device]).unwrap();
     key.previous = Some(Bytes(vec![1; 72]));
@@ -416,7 +416,7 @@ fn another_persons_device_chains_no_key_and_a_broken_chain_costs_only_what_is_be
     assert_eq!(f.roster.person_key_author(&bob, 1).unwrap().person, f.alice);
     assert_eq!(f.roster.person_key_author(&bob, 0).unwrap().person, f.alice, "she added him with the key he brought");
     // Bob's laptop moves on to a seed of its own and chains hers – but breaks the chain: the newest seed still opens.
-    let own = kernoid_base::random::<32>();
+    let own = kernoid_core::random::<32>();
     let mut key = person_key(D, &f.space, &bob, 2, &own, Some(&rotated), &[&laptop_device]).unwrap();
     key.previous = Some(Bytes(vec![2; 72]));
     let record = f.roster.next(RosterRecord { person_keys: vec![key], ..RosterRecord::blank(&f.space) });
@@ -433,7 +433,7 @@ fn a_record_is_its_authors_as_the_roster_was_where_it_says() {
     let (laptop, tablet, bob, seed) = with_bobs_tablet(&mut f);
     let joined = f.roster.records().len() as u64 - 1;
     let laptop_device = f.roster.device(&laptop.verifying().id()).unwrap().clone();
-    let rotated = kernoid_base::random::<32>();
+    let rotated = kernoid_core::random::<32>();
     let key = person_key(D, &f.space, &bob, 1, &rotated, None, &[&laptop_device]).unwrap();
     let record = f.roster.next(RosterRecord {
         remove_devices: vec![tablet.verifying().id()],
@@ -468,7 +468,7 @@ fn a_record_is_its_authors_as_the_roster_was_where_it_says() {
 fn a_recovery_code_proves_the_roster_it_was_made_for() {
     use kernoid_crypt::stream::{proves_recovery, recovery_proof};
     let mut f = found();
-    let code = kernoid_base::random::<32>();
+    let code = kernoid_core::random::<32>();
     let recovery = HybridKeys::from_seed(D, code);
     let proof = recovery_proof(D, &code, &f.space, &f.roster.founding().unwrap());
     let recovery_device = Device::new(&recovery, f.alice.clone(), device("recovery-1"), None).with_proof(proof.clone());
@@ -480,7 +480,7 @@ fn a_recovery_code_proves_the_roster_it_was_made_for() {
     });
     f.roster.apply(record.sign(&f.phone)).unwrap();
     assert!(proves_recovery(&f.roster, &code));
-    assert!(!proves_recovery(&f.roster, &kernoid_base::random::<32>()));
+    assert!(!proves_recovery(&f.roster, &kernoid_core::random::<32>()));
     // A roster a relay makes up – its own founder, the code's device copied in with its proof – is not that roster.
     let mut forged = found();
     let forged_seed = forged.alice_seed;
@@ -504,7 +504,7 @@ fn permissions_belong_to_persons_and_change() {
     let mut f = found();
     let laptop = HybridKeys::generate(D);
     let bob = PersonId::generate();
-    let bob_seed = kernoid_base::random::<32>();
+    let bob_seed = kernoid_core::random::<32>();
     let laptop_device = Device::new(&laptop, bob.clone(), device("bob-laptop"), None).with(&[Permission::Write]);
     let bob_key = person_key(D, &f.space, &bob, 0, &bob_seed, None, &[&laptop_device]).unwrap();
     let link = link_to_person(D, &f.space, f.roster.space_stream().unwrap(), 0, &f.space_key, &bob_key).unwrap();

@@ -20,7 +20,7 @@
 use std::fmt;
 
 use ed25519_dalek::Signer as _;
-use kernoid_base::{Sha256Hash, random};
+use kernoid_core::{Sha256Hash, random};
 use ml_dsa::{EncodedSignature, EncodedVerifyingKey, ExpandedSigningKey, MlDsa65};
 use ml_kem::{EncapsulateDeterministic as _, EncodedSizeUser as _, KemCore as _, MlKem768, kem::Decapsulate as _};
 use sha2::{Digest as _, Sha256};

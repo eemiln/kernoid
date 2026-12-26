@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     pub(crate) enum CollectionCommand {
         /// An account's calendars, task lists and address books.
         List { account: Uuid },

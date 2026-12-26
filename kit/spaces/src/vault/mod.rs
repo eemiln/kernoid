@@ -21,7 +21,7 @@ pub mod wasm;
 
 use crate::store::streams::Parent;
 use crate::{SyncError, streams::Streams};
-use kernoid_base::{Sha256Hash, SpaceId};
+use kernoid_core::{Sha256Hash, SpaceId};
 use kernoid_crypt::{
     RecoveryCode,
     stream::{Permission, PersonId, StreamId},
@@ -623,7 +623,7 @@ pub fn open(
                 .collect();
             stem.truncate(40);
             let stem = stem.trim_matches('-');
-            let random: [u8; 6] = kernoid_base::random();
+            let random: [u8; 6] = kernoid_core::random();
             let random: String = random.iter().map(|b| format!("{b:02x}")).collect();
             let device = format!("{}-{random}", if stem.is_empty() { "device" } else { stem });
             store.set_setting(None, DEVICE, &device)?;

@@ -5,8 +5,8 @@
 
 use std::{collections::BTreeSet, fmt, sync::Arc};
 
-use kernoid_base::Sha256Hash;
-use kernoid_base::log::{Event, EventHash, checkpoint::Checkpoint};
+use kernoid_core::Sha256Hash;
+use kernoid_core::log::{Event, EventHash, checkpoint::Checkpoint};
 use kernoid_crypt::pki::{time::Time, x509::Certificate};
 use kernoid_crypt::{Domain, pq::HybridVerifyingKey, signed::Signed};
 

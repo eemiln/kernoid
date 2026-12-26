@@ -4,7 +4,7 @@
 use std::fmt;
 
 use hkdf::Hkdf;
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, base64url, random};
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, base64url, random};
 use sha2::Sha256;
 use zeroize::Zeroize as _;
 

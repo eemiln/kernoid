@@ -17,7 +17,7 @@
 
 use std::fmt;
 
-use kernoid_base::to_canonical_vec;
+use kernoid_core::to_canonical_vec;
 use kernoid_crypt::seal::{self as sealing, Key};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

@@ -22,7 +22,7 @@ workspace = true
 
 [features]
 # Relationship-based access: the server side of kernoid-access (`access`).
-access = ["dep:kernoid-access", "dep:kernoid-base", "dep:kernoid-db", "tokio/time"]
+access = ["dep:kernoid-access", "dep:kernoid-core", "dep:kernoid-db", "tokio/time"]
 # A durable queue of jobs: schedules across processes, leases, retries, the protocol of runners (`jobs`), the server side of kernoid-jobs.
 jobs = ["dep:axum", "dep:kernoid-crypt", "kernoid-crypt/secret", "dep:kernoid-db", "dep:kernoid-jobs", "dep:sha2", "dep:tokio-util", "tokio/rt", "tokio/sync", "tokio/time", "tokio/macros"]
 # Meters, bounds and blocks shared by all processes (`limits`, KPR 0021).
@@ -54,7 +54,7 @@ tracing = "0.1.44"
 uuid = { version = "1.28.0", features = ["v7", "serde"] }
 # access
 kernoid-access = { version = "0.10.1", path = "../../kit/access", optional = true }
-kernoid-base = { version = "0.10.1", path = "../../kit/base", optional = true }
+kernoid-core = { version = "0.10.1", path = "../../kit/core", optional = true }
 kernoid-db = { version = "0.10.1", path = "../../kit/db", features = ["postgres"], optional = true }
 # jobs
 axum = { version = "0.8.9", optional = true }

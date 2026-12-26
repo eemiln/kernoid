@@ -11,7 +11,7 @@ use axum::{
     http::{Extensions, HeaderMap, Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use kernoid_base::{Bytes, Sha256Hash, SpaceId, to_root};
+use kernoid_core::{Bytes, Sha256Hash, SpaceId, to_root};
 use kernoid_crypt::{
     Domain,
     pq::HybridKeys,

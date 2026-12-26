@@ -20,7 +20,7 @@
 //! request's body; each tuple names the token's issuer and time, and so does a proof that uses one. (The kit cannot
 //! depend on kernoid-auth, a server crate: the program passes the principal's values.)
 
-use kernoid_base::ParseError;
+use kernoid_core::ParseError;
 
 use crate::{
     model::{Actor, Context, Object, Stored, Subject, Tuple},

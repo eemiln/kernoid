@@ -11,7 +11,7 @@ use kernoid_config::{bail, format_err};
 use kernoid_runner::{Client, Config, Credentials, exec};
 use tokio_util::sync::CancellationToken;
 
-kernoid_base::commands! {
+kernoid_core::commands! {
     /// Runs jobs of a kernoid queue: processes and containers.
     struct Args {
         /// Where the program serves the runners' routes (`https://ci.example.org/queue`).
@@ -61,7 +61,7 @@ kernoid_base::commands! {
 async fn main() -> error::Result<()> {
     use kernoid_config::log::{Filter, LogFormat};
     kernoid_config::log::init(Filter::from_setting_or_env(None)?, LogFormat::Text, None::<()>)?;
-    let args = kernoid_base::cli::parse::<Args>("kernoid-runner", env!("CARGO_PKG_VERSION"));
+    let args = kernoid_core::cli::parse::<Args>("kernoid-runner", env!("CARGO_PKG_VERSION"));
     let read = |file: &Option<PathBuf>, variable: &str, what: &str| -> error::Result<String> {
         match file {
             Some(file) => Ok(std::fs::read_to_string(file)?.trim().to_owned()),
@@ -119,7 +119,7 @@ mod tests {
     /// Every option, default and variable is there and read as it was written down.
     #[test]
     fn reads_its_arguments() {
-        let differences = kernoid_base::cli::differences::<Args>(
+        let differences = kernoid_core::cli::differences::<Args>(
             "kernoid-runner",
             include_str!("testdata/outline.txt"),
             include_str!("testdata/cases.txt"),

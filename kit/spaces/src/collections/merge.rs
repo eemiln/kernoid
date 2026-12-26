@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use kernoid_base::{Sha256Hash, log::DeviceId};
+use kernoid_core::{Sha256Hash, log::DeviceId};
 use kernoid_pim::jmap::{escape_part, pointer_parts};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

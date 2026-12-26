@@ -6,8 +6,8 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kernoid_base::{Bytes, Sha256Hash, SpaceId};
 use kernoid_blob::{Blobs, MemoryBlobs};
+use kernoid_core::{Bytes, Sha256Hash, SpaceId};
 use kernoid_crypt::Domain;
 use kernoid_crypt::stream::{ChannelProof, PeerRole};
 

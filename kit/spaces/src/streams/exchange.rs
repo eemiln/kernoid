@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::{Sha256Hash, SpaceId, from_root, to_root};
+use kernoid_core::{Sha256Hash, SpaceId, from_root, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{ChannelProof, Device, DeviceKeyId, Permission, RosterRecord, StreamId, StreamKey};
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ pub(crate) struct Cursor {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Offer {
     pub(crate) stream: StreamId,
-    pub(crate) proof: kernoid_base::Bytes,
+    pub(crate) proof: kernoid_core::Bytes,
 }
 
 /// How much one answer holds at most.
@@ -149,7 +149,7 @@ impl<B: StreamBackend> Streams<B> {
             }
             if let Some(root) = self.root(space, &state.stream)? {
                 let proof = root.prove_reading(self.domain, &state.stream, exporter);
-                offers.push(Offer { stream: state.stream, proof: kernoid_base::Bytes(proof.to_vec()) });
+                offers.push(Offer { stream: state.stream, proof: kernoid_core::Bytes(proof.to_vec()) });
             }
         }
         Ok(offers)
@@ -170,7 +170,7 @@ impl<B: StreamBackend> Streams<B> {
             let Some(root) = root else { return Ok(None) };
             root.prove_reading(self.domain, stream, exporter).to_vec()
         };
-        Ok(Some(Offer { stream: stream.clone(), proof: kernoid_base::Bytes(proof) }))
+        Ok(Some(Offer { stream: stream.clone(), proof: kernoid_core::Bytes(proof) }))
     }
 
     fn root(&self, space: &SpaceId, stream: &StreamId) -> Result<Option<StreamKey>, SyncError> {

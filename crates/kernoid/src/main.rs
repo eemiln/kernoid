@@ -26,7 +26,7 @@ async fn main() -> error::Result<ExitCode> {
     if arguments.next_if(|argument| argument == "relay-alone").is_some() {
         return Ok(kernoid_relay::program::main("kernoid relay-alone", arguments).await);
     }
-    let cli: Cli = kernoid_base::cli::parse("kernoid", env!("CARGO_PKG_VERSION"));
+    let cli: Cli = kernoid_core::cli::parse("kernoid", env!("CARGO_PKG_VERSION"));
     match cli.command {
         Command::Openapi => {
             println!("{}", kernoid_server::openapi().to_pretty_json()?);

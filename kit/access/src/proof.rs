@@ -15,7 +15,7 @@
 //! A proof travels in an evidence package of `kernoid-proof` (KPR 0015) as one of its attachments; OPEN until that
 //! crate's interface is settled – [`Proof::to_canonical`] is what goes in.
 
-use kernoid_base::{Sha256Hash, base64url, canonicalize, from_base64url, to_canonical_vec};
+use kernoid_core::{Sha256Hash, base64url, canonicalize, from_base64url, to_canonical_vec};
 use kernoid_crypt::{
     Domain,
     pq::{HybridKeys, HybridVerifyingKey},

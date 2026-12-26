@@ -7,8 +7,8 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kernoid_base::SpaceId;
 use kernoid_blob::MemoryBlobs;
+use kernoid_core::SpaceId;
 use kernoid_crypt::Domain;
 use kernoid_crypt::stream::{Permission, StreamId};
 use kernoid_spaces::SyncError;
@@ -130,7 +130,7 @@ fn an_original_nobody_can_give_is_told() {
     let b = PeerNode::new(invited(&a, at, &space, "b", ALL), limits()).unwrap();
     b.connect(&space, &at.to_string()).unwrap();
     let unknown = StreamId::generate();
-    let part = kernoid_base::Sha256Hash::of(b"nothing");
+    let part = kernoid_core::Sha256Hash::of(b"nothing");
     b.want(&space, &unknown, &[part]);
     until(&b, "being told", || b.problems().contains_key(unknown.as_str()));
     // What the connection itself brings is over at some time.

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use kernoid_base::{SpaceId, to_root};
+use kernoid_core::{SpaceId, to_root};
 use kernoid_crypt::pq::HybridKeys;
 use kernoid_crypt::stream::{
     Device, DeviceKeyId, Permission, PersonId, PersonKey, PersonPermissions, Roster, RosterRecord, person_key,
@@ -79,7 +79,7 @@ impl<B: StreamBackend> Streams<B> {
             let current = roster.person_key(&person).map_or(0, |k| k.generation);
             let staying: Vec<&Device> =
                 roster.devices_of(&person).filter(|d| !targets.iter().any(|target| target.id == d.id)).collect();
-            let seed: [u8; 32] = kernoid_base::random();
+            let seed: [u8; 32] = kernoid_core::random();
             // The person's own device chains the seed before; another person's device cannot.
             let previous = if me.person == person { roster.person_seeds(keys)?.get(&current).copied() } else { None };
             rotated.push(person_key(self.domain, space, &person, current + 1, &seed, previous.as_ref(), &staying)?);

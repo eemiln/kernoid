@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The records of a stream: events, generations, links.
 
-use kernoid_base::log::Event;
-use kernoid_base::{Bytes, MAX_SAFE_INTEGER, Object, Sha256Hash, SpaceId, to_canonical_vec, to_root, unsigned};
+use kernoid_core::log::Event;
+use kernoid_core::{Bytes, MAX_SAFE_INTEGER, Object, Sha256Hash, SpaceId, to_canonical_vec, to_root, unsigned};
 use serde::{Deserialize, Serialize};
 
 use super::ids::StreamId;
@@ -18,7 +18,7 @@ use crate::{Domain, EncryptionError, pq, signed};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordKind {
-    /// An event of the program (`kernoid_base::log::Event`), sealed with the stream's key.
+    /// An event of the program (`kernoid_core::log::Event`), sealed with the stream's key.
     Event,
     /// A new generation: the key before, sealed with the new one.
     Generation,
@@ -256,7 +256,7 @@ impl StreamRecord {
         if self.kind != RecordKind::Link {
             return Err(EncryptionError::Format("a link"));
         }
-        kernoid_base::from_root(&self.open(key)?).map_err(|_| EncryptionError::Format("a link"))
+        kernoid_core::from_root(&self.open(key)?).map_err(|_| EncryptionError::Format("a link"))
     }
 
     /// The link of a `sealed` record, with the person's keys of its generation.
@@ -265,7 +265,7 @@ impl StreamRecord {
             return Err(EncryptionError::Format("a sealed link"));
         }
         let plaintext = person.open(&self.aad(), &self.ciphertext.0)?;
-        kernoid_base::from_root(&plaintext).map_err(|_| EncryptionError::Format("a link"))
+        kernoid_core::from_root(&plaintext).map_err(|_| EncryptionError::Format("a link"))
     }
 
     /// The canonical event of an `event` record; its device must be the device name its author had at the roster's
