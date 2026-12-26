@@ -11,8 +11,10 @@ A device can have access to a space for a time, and the crates are named and cut
 running kernoid takes no migration and no change of configuration.
 
 **Before a program uses access for a time** (`Streams::invite_until`), update the relay and every device of that space:
-earlier versions refuse the space's roster from the first such device on. A relay of 0.10.1 or earlier does not let it in,
-and a device of 0.10.1 or earlier no longer synchronises that space. Spaces without such a device stay as they were.
+earlier versions refuse a roster with such a device. At a relay of 0.10.1 or earlier the invited device is never let in –
+nobody gets an error, it goes on waiting –, and the space works on for the others. A device of 0.10.1 or earlier reads
+nothing new of the space from then on (`the roster is not valid`), also after that device was removed; once updated, it
+catches up with nothing lost. Spaces without such a device stay as they were.
 
 **Upgrading a program that builds on the crates:**
 

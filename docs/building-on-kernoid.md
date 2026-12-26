@@ -451,6 +451,11 @@ device chose (`Streams::invite_with`). A device with `members` changes them late
 once: `Streams::set_permissions(space, person, &[Permission::Write])` – `&[]` makes the person a reader. The relay
 refuses at once what the person's devices send beyond them; what they wrote before stays theirs.
 
+`Streams::invite_until` lets a device in for a time, such as an auditor's: from that second on the relay serves it nothing,
+and `Streams::remove_ended`, called by a device with `members`, takes it out of the roster. What it read, it may have kept.
+Update the relay and every device of the space first: a relay of 0.10.1 or earlier never lets such a device in, without an
+error, and a device of 0.10.1 or earlier reads nothing new of the space until it is updated.
+
 ## Building blocks for programs
 
 Beside identity, mail, files and spaces, kernoid offers what programs otherwise build again and again
