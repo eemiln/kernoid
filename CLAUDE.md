@@ -378,7 +378,7 @@ workspace of its own**, like the terminal app: kube's dependencies and the mail 
 crates that do not go together (smallvec), and the server need not carry the Kubernetes client. The image builds it
 beside `kernoid` (`/usr/local/bin/kernoid-operator`). `deploy/kubernetes/crd.json` comes from `kernoid-operator crd`,
 and CI checks it is current – the Helm chart `deploy/helm/kernoid-operator` carries a copy in `crds/`, which CI
-compares too, and lints the chart. Dependencies are exact and at least two weeks old
+compares too, and lints the chart. Dependencies are open ranges, pinned by `Cargo.lock`, and at least two weeks old
 (`tui/scripts/check-age.py --dir=operator`).
 
 The documentation site lives in `docs/` (GitHub Pages, Jekyll with Just the Docs); `docs/_data/openapi.json` and
@@ -643,3 +643,9 @@ nix flake check --no-build --all-systems && nix build --no-link .#kernoid-web.pn
 cargo deny check && (cd kit && cargo deny check) && (cd tui && cargo deny check) && (cd operator && cargo deny check)    # cargo-deny 0.20.2
 docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint
 ```
+
+## Deviations from falkOSS practices
+
+- `unsafe`: `kernoid-crypt` and `kernoid-tui` deny `unsafe_code` instead of forbidding it. One module of each allows it, for
+  interfaces of the system that have no safe form: the Credential Manager of Windows (`kit/crypt/src/keystore/mod.rs`,
+  feature `keystore`; without it the crate forbids unsafe code), and the terminal's echo (`tui/src/system.rs`).
