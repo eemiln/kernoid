@@ -176,28 +176,30 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src/web docker.io/library/node:26.11.1-trixie-slim sh -c \
             'npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.12.0 && pnpm install --frozen-lockfile && pnpm run build'
           scripts/web-crate.sh
+      # Two logins: a token of trusted publishing lasts 30 minutes, and scripts/publish-crates.sh may wait for crates.io's
+      # index for up to 15.
+      - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
+        id: auth-kit
+      - name: Publish the kit
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth-kit.outputs.token }}
+        run: |
+          order=$(kit/scripts/publish-order.sh)
+          cd kit
+          for name in $order; do ../scripts/publish-crates.sh "$name"; done
       - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
         id: auth
-      - name: Publish
+      - name: Publish the server, the terminal app and the operator
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          publish() { # directory, crate, extra arguments
-            dir=$1; name=$2; shift 2
-            if curl -fsS -A "kernoid release (https://github.com/kernoid/kernoid)" \
-                 "https://crates.io/api/v1/crates/$name/$version" >/dev/null 2>&1; then
-              echo "$name $version is on crates.io already"; return
-            fi
-            (cd "$dir" && cargo publish --locked -p "$name" "$@")
-          }
-          for name in $(kit/scripts/publish-order.sh); do publish kit "$name"; done
-          for name in $(scripts/publish-order.sh); do
+          order=$(scripts/publish-order.sh)
+          for name in $order; do
             # kernoid-web's builds (dist/) are not in git: the copy scripts/web-crate.sh made.
-            if [ "$name" = kernoid-web ]; then publish . "$name" --allow-dirty; else publish . "$name"; fi
+            if [ "$name" = kernoid-web ]; then scripts/publish-crates.sh --allow-dirty "$name"; else scripts/publish-crates.sh "$name"; fi
           done
-          publish tui kernoid-tui
-          publish operator kernoid-operator
+          (cd tui && ../scripts/publish-crates.sh kernoid-tui)
+          (cd operator && ../scripts/publish-crates.sh kernoid-operator)
 
   # The TypeScript SDK on npm, on a release, in the tag's version: through npm's trusted publishing (this workflow and
   # the environment `npm`, no stored token), with provenance. The version is only staged: it goes public when a
