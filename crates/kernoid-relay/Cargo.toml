@@ -70,6 +70,9 @@ program = [
 node = ["kernoid-core/log", "kernoid-crypt/seal", "dep:kernoid-spaces", "dep:tokio", "tokio/time", "dep:tower"]
 # The relay alone (`Relay::alone`) and the node in SQLite, for a server on one machine.
 sqlite = ["kernoid-db/sqlite"]
+# A relay in memory for the tests of programs that keep spaces (`testing`). They need nothing of an installation:
+#   kernoid-relay = { version = "…", default-features = false, features = ["testing"] }   # in [dev-dependencies]
+testing = ["sqlite", "dep:tokio", "tokio/net", "tokio/rt-multi-thread"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -103,6 +106,10 @@ required-features = ["installation"]
 [[test]]
 name = "streams"
 required-features = ["installation"]
+
+[[test]]
+name = "testing"
+required-features = ["testing"]
 
 # The program itself, run as one runs it.
 [[test]]

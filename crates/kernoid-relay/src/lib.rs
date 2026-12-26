@@ -8,7 +8,7 @@
 //! object storage through `BlobStore`, the tenants' quotas and the accounts' vaults. [`Relay::alone`] is a relay without
 //! kernoid around it, in a program of its own: in PostgreSQL or – with the feature `sqlite` – in one file of SQLite, which
 //! holds the originals, too, unless it is given a folder or S3 for the large ones ([`Relay::with_blobs`]). With the feature `program` it is a program ready to run (`program`): `kernoid-relay`, and
-//! `kernoid relay-alone`.
+//! `kernoid relay-alone`. With the feature `testing` other programs' tests start one in memory (`testing`).
 //!
 //! A program's spaces are reached below `/relay/<scheme>/v2/spaces/{space}/`, `<scheme>` being the program's domain
 //! (`kernoid`, `example` …) as `relay.domains` allows it.
@@ -24,6 +24,9 @@ pub mod node;
 #[cfg(feature = "program")]
 pub mod program;
 mod tables;
+/// A relay for the tests of other programs, in memory, with the feature `testing`.
+#[cfg(feature = "testing")]
+pub mod testing;
 mod v2;
 
 pub use kernoid_blob;

@@ -353,6 +353,19 @@ one machine; it knows no accounts, no vaults of kernoid's file store and no admi
 `default-features = false` leaves out what only a relay inside kernoid needs. Before a relay on the internet belongs what one
 address may ask ([Serving on the internet](#serving-on-the-internet)).
 
+The **tests of a program** need no relay beside them: with the feature `testing` they start one in their own process, in memory.
+`kernoid_relay::testing::start("example")` gives the address for `Streams::found`, where anyone founds a space of that scheme;
+`start_with_key("example", "a key")` is one where only the holder of the key does. The crate is AGPL, so it belongs in
+`[dev-dependencies]`:
+
+```toml
+[dev-dependencies]
+kernoid-relay = { version = "0.10.1", default-features = false, features = ["testing"] }
+```
+
+With an address in `KERNOID_TEST_RELAY` – scheme and all, `https://kernoid.example.org/relay/example` –, `start` gives that
+one instead, to run the same tests against a whole kernoid.
+
 The same is **ready to run**, for those who use the program: `kernoid-relay`, or `kernoid relay-alone`, with founding keys, limits,
 backups and TLS – [A relay by itself]({{ '/relay/' | relative_url }}). Everything else the program `kernoid` does needs
 PostgreSQL ([KPR 0025](https://github.com/kernoid/kernoid/blob/main/kpr/0025-stores-and-modes.md), 2).

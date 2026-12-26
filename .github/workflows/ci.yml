@@ -187,6 +187,10 @@ jobs:
       - name: The relay in SQLite, too, and the node against it (KPR 0025)
         env: { SQLX_OFFLINE: "false" }
         run: cargo test --locked -p kernoid-relay --features node,sqlite
+      - name: The relay for other programs' tests, as they take it – without an installation
+        run: |
+          cargo clippy --locked -p kernoid-relay --no-default-features --features testing --all-targets
+          cargo test --locked -p kernoid-relay --no-default-features --features testing
       - name: The relay by itself, kernoid-relay – in SQLite and in PostgreSQL, with the spaces' own suites (docs/relay.md)
         run: |
           cargo clippy --locked -p kernoid-relay --no-default-features --features program --all-targets

@@ -7,6 +7,38 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+Crates are named and cut as in every falkOSS project. For those who run kernoid nothing changes: no migration, no change of
+configuration. **Upgrading a program that builds on the crates:**
+
+| Up to 0.10.1 | From the next version |
+|---|---|
+| `kernoid-base` | `kernoid-core` (`kernoid_base::…` → `kernoid_core::…`), the feature `log` as before |
+| `kernoid-base`, feature `cli`: `kernoid_base::{cli, commands!}` | `kernoid-runtime`, feature `cli`: `kernoid_runtime::{cli, commands!}` |
+| `kernoid_config::error`, `bail!`, `ensure!`, `format_err!` | `kernoid-runtime`, feature `error`: the same names in `kernoid_runtime` |
+| `kernoid_config::{read, text_of}` | `kernoid-runtime`, feature `read`: `kernoid_runtime::{read, text_of}` |
+| `kernoid_config::Error` of these two | `kernoid_runtime::read::Error`; `kernoid_config::Error` is `Config`'s alone and holds it as `Error::Read` |
+| `kernoid_config::Secret` | `kernoid-runtime`, feature `secret` (comes with `read`): `kernoid_runtime::Secret` |
+| `kernoid_config::{Tls, ForwardedHeaders}` | `kernoid-runtime`, feature `read` or `serve`: `kernoid_runtime::{Tls, ForwardedHeaders}` |
+| `kernoid_config::LogFormat` | `kernoid-runtime`, feature `read` or `logging`: `kernoid_runtime::LogFormat` |
+| `kernoid-config`, feature `serve`: `kernoid_config::serve` | `kernoid-runtime`, feature `serve`: `kernoid_runtime::serve` |
+| `kernoid-config`, feature `log`: `kernoid_config::log` | `kernoid-runtime`, feature `logging`: `kernoid_runtime::logging` |
+
+### Added
+
+- `kernoid-runtime` (in the kit, MIT): what every program needs to run, each part a feature and none a default – `cli`, `error`,
+  `read`, `secret`, `logging` and `serve`. It depends on no other crate of kernoid.
+- `kernoid-relay` has the feature `testing`: `testing::start` and `testing::start_with_key` run a relay in memory for the
+  tests of a program that keeps spaces. An address in `KERNOID_TEST_RELAY` is used by `start` instead.
+
+### Changed
+
+- `kernoid-base` is now `kernoid-core`, without its feature `cli`.
+- `kernoid-config` holds kernoid's own settings alone and has no features. What moved to `kernoid-runtime` is under MIT
+  from now on, before under AGPL-3.0-or-later.
+- `kernoid-runner` and `kernoid-operator` no longer take `kernoid-config`.
+- Lines a program logs about `serve` have the target `kernoid_runtime::serve`, before `kernoid_config::serve`: a filter
+  that names it (`log.filter`, `RUST_LOG`) has to be changed.
+
 ## [0.10.1] – 2026-12-26
 
 For programs that build on the spaces. Nothing has to be done to upgrade: no migration, no change of configuration.
