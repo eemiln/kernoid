@@ -3,16 +3,14 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
+use kernoid_runtime::error::{self, Context};
 use kernoid_server::stores::Stores;
 use uuid::Uuid;
 
 use super::{OPERATOR, read_input};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum MailCommand {
         /// An account's mailboxes with their counts.
         Mailboxes { account: Uuid },
@@ -70,7 +68,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum SieveCommand {
         /// An account's scripts; `*` marks the active one.
         List {

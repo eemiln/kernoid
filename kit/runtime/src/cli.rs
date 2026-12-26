@@ -9,7 +9,7 @@
 //! ```
 //! use std::path::PathBuf;
 //!
-//! kernoid_core::commands! {
+//! kernoid_runtime::commands! {
 //!     /// Keeps notes.
 //!     pub struct Notes {
 //!         /// The settings file.
@@ -20,7 +20,7 @@
 //!     }
 //! }
 //!
-//! kernoid_core::commands! {
+//! kernoid_runtime::commands! {
 //!     pub enum Command {
 //!         /// Add a note.
 //!         Add {
@@ -37,7 +37,7 @@
 //!     }
 //! }
 //!
-//! let notes: Notes = kernoid_core::cli::read("notes", "1.0", ["add", "milk", "--tag=shop"], |_| None).unwrap();
+//! let notes: Notes = kernoid_runtime::cli::read("notes", "1.0", ["add", "milk", "--tag=shop"], |_| None).unwrap();
 //! assert!(matches!(notes.command, Command::Add { ref tags, .. } if tags == &["shop"]));
 //! ```
 //!

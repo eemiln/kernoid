@@ -5,12 +5,13 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use kernoid_accounts::DnsResolver;
-use kernoid_config::error::{self, Context};
-use kernoid_config::{Config, Http, Role, format_err};
+use kernoid_config::{Config, Http, Role};
 use kernoid_mail::proxy::Proxies;
 use kernoid_modules::{Context as ModuleContext, Registry};
 use kernoid_passport::Oidc;
 use kernoid_platform::notify::Notify;
+use kernoid_runtime::error::{self, Context};
+use kernoid_runtime::format_err;
 use kernoid_server::{AppState, ResolvesServerCert, acme, certificate_files::FileCertificates, stores::Stores};
 use kernoid_store::feed::Feed;
 use tokio::{net::TcpListener, task::JoinSet};
@@ -118,7 +119,7 @@ pub(crate) async fn run(config: Arc<Config>) -> error::Result<()> {
     tokio::spawn({
         let shutdown = process.shutdown.clone();
         async move {
-            kernoid_config::serve::shutdown_signal().await;
+            kernoid_runtime::serve::shutdown_signal().await;
             shutdown.cancel();
         }
     });

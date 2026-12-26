@@ -45,7 +45,7 @@ RFC 8174) when, and only when, they appear in all capitals.
 
 | Layer | What | Licence | Where |
 |---|---|---|---|
-| **Kit** | what apps use: the Rust, TypeScript and Flutter SDKs, end-to-end encryption, the foundation's device side, mail and calendar formats, building blocks for programs, Flutter packages | MIT | `kit/` |
+| **Kit** | what apps use: the Rust, TypeScript and Flutter SDKs, end-to-end encryption, the foundation's device side, mail and calendar formats, building blocks for programs, what programs need to run (`kernoid-runtime`), Flutter packages | MIT | `kit/` |
 | **Server crates** | identity, OpenID Connect, mail, calendars and contacts, files, the relay, protocols, modules, platform blocks, the server | AGPL | `crates/` |
 | **kernoid's programs** | the binary with its roles, the Kubernetes operator, the terminal app, the web app and login UI | AGPL | `crates/kernoid`, `operator/`, `tui/`, `web/` |
 | **Other programs** | software built on kernoid's crates | their own | their own repositories |
@@ -149,7 +149,7 @@ kernoid requires only PostgreSQL and, where content is kept, S3-compatible objec
 | API descriptions (`docs/_data/openapi.json`, `docs/api/`) | MIT |
 | documentation text and KPRs | CC BY 4.0 |
 
-MIT is used only for what an app under MIT uses, and as little as possible. Code taken over from others keeps its
+MIT is used only for what an app or program under MIT uses, and as little as possible. Code taken over from others keeps its
 licence.
 
 **Checks** (CI): the kit's `cargo deny` allows only permissive licences and no crate of `crates/`; every file of

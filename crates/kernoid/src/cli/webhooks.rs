@@ -8,16 +8,14 @@ use kernoid_accounts::{
     page::Page,
     webhooks::{TYPES, WebhookOwner, WebhookSettings, WebhookUpdate, chosen_secret},
 };
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
 use kernoid_platform::webhooks::{DeliveryState, Endpoint};
+use kernoid_runtime::error::{self, Context};
 use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc, read_password};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum WebhooksCommand {
         /// The types of events webhooks are sent.
         Types,
@@ -204,7 +202,7 @@ async fn owner_of(identity: &Identity, id: Uuid) -> error::Result<WebhookOwner> 
         Err(error) => return Err(error.into()),
     }
     let instance = identity.instances().await?.into_iter().any(|instance| instance.id == id);
-    kernoid_config::ensure!(instance, "there is no tenant and no instance {id}");
+    kernoid_runtime::ensure!(instance, "there is no tenant and no instance {id}");
     Ok(WebhookOwner::Instance(id))
 }
 

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+//! What every program needs to run, each part a feature and none on by default: its command line, its settings, its
+//! errors, its logs, and serving HTTP. kernoid's own programs are built with it, and so may others be. Not an async
+//! runtime: `serve` runs on tokio.
+//!
+//! | Feature | Holds |
+//! |---|---|
+//! | `cli` | `cli` and `commands!`: arguments and environment variables read into the program's types, with help and exit codes |
+//! | `error` | `error`, `bail!`, `ensure!`, `format_err!`: any error, with context added on its way up |
+//! | `read` | `read`, `text_of`: settings from a TOML file and environment variables; brings `secret` |
+//! | `secret` | `Secret`: a setting that `Debug` does not print |
+//! | `logging` | `logging`: a `tracing` subscriber that writes text or JSON, with a filter of targets and levels |
+//! | `serve` | `serve`: HTTP, plain or over TLS, clients behind proxies, what one address may ask, certificates from files |
+//!
+//! The settings of `serve` ([`Tls`], [`ForwardedHeaders`]) and of `logging` ([`LogFormat`]) are there with `read`, too,
+//! so that a crate can hold them without serving or logging itself.
+
+#[cfg(feature = "cli")]
+pub mod cli;
+#[cfg(feature = "error")]
+pub mod error;
+#[cfg(feature = "logging")]
+pub mod logging;
+#[cfg(feature = "read")]
+pub mod read;
+#[cfg(feature = "secret")]
+mod secret;
+#[cfg(feature = "serve")]
+pub mod serve;
+mod settings;
+
+#[cfg(feature = "read")]
+pub use read::{read, text_of};
+#[cfg(feature = "secret")]
+pub use secret::Secret;
+#[cfg(any(feature = "read", feature = "serve"))]
+pub use settings::http::{ForwardedHeaders, Tls};
+#[cfg(any(feature = "read", feature = "logging"))]
+pub use settings::log::LogFormat;

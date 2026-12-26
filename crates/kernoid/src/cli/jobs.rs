@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `kernoid jobs`: the queue and its schedules (KPR 0018).
 
-use kernoid_config::ensure;
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
+use kernoid_runtime::ensure;
+use kernoid_runtime::error::{self, Context};
 use uuid::Uuid;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum JobsCommand {
         /// Jobs, newest first.
         List {

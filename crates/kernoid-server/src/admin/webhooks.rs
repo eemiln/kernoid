@@ -16,9 +16,9 @@ use kernoid_accounts::{
     version::Versioned,
     webhooks::{TYPES, WebhookOwner, WebhookSettings, WebhookUpdate, chosen_secret},
 };
-use kernoid_config::Secret;
 use kernoid_crypt::webhook;
 use kernoid_platform::webhooks::{Delivery, DeliveryState, Endpoint};
+use kernoid_runtime::Secret;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

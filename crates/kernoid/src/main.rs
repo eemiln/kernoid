@@ -10,9 +10,10 @@ mod worker;
 
 use std::{process::ExitCode, sync::Arc};
 
-use kernoid_config::error::{self, Context};
-use kernoid_config::{Config, bail};
+use kernoid_config::Config;
 use kernoid_modules::Module;
+use kernoid_runtime::bail;
+use kernoid_runtime::error::{self, Context};
 
 use cli::{Cli, Command};
 
@@ -26,7 +27,7 @@ async fn main() -> error::Result<ExitCode> {
     if arguments.next_if(|argument| argument == "relay-alone").is_some() {
         return Ok(kernoid_relay::program::main("kernoid relay-alone", arguments).await);
     }
-    let cli: Cli = kernoid_core::cli::parse("kernoid", env!("CARGO_PKG_VERSION"));
+    let cli: Cli = kernoid_runtime::cli::parse("kernoid", env!("CARGO_PKG_VERSION"));
     match cli.command {
         Command::Openapi => {
             println!("{}", kernoid_server::openapi().to_pretty_json()?);
@@ -52,7 +53,7 @@ async fn main() -> error::Result<ExitCode> {
 /// Logs to stdout as text or JSON; with `log.otlp_endpoint`, traces also go to an OpenTelemetry collector. The
 /// returned exporter must be shut down at exit, so that the last traces are sent.
 fn init_logging(config: &Config) -> error::Result<Option<otlp::Exporter>> {
-    use kernoid_config::log::Filter;
+    use kernoid_runtime::logging::Filter;
     let filter = Filter::from_setting_or_env(config.log.filter.as_deref()).context("log.filter")?;
     let (hook, exporter) = match &config.log.otlp_endpoint {
         Some(endpoint) => {
@@ -61,6 +62,6 @@ fn init_logging(config: &Config) -> error::Result<Option<otlp::Exporter>> {
         }
         None => (None, None),
     };
-    kernoid_config::log::init(filter, config.log.format, hook)?;
+    kernoid_runtime::logging::init(filter, config.log.format, hook)?;
     Ok(exporter)
 }

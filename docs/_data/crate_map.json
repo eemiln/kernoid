@@ -77,7 +77,6 @@
     "kernoid-accounts",
     "kernoid-codec",
     "kernoid-config",
-    "kernoid-core",
     "kernoid-dav",
     "kernoid-files",
     "kernoid-groupware",
@@ -89,6 +88,7 @@
     "kernoid-passport",
     "kernoid-platform",
     "kernoid-relay",
+    "kernoid-runtime",
     "kernoid-server",
     "kernoid-smtp",
     "kernoid-store"
@@ -626,51 +626,18 @@
    "layer": "server",
    "area": "foundation",
    "licence": "AGPL-3.0-or-later",
-   "description": "The configuration of a kernoid process, and the errors and logs of kernoid's programs",
+   "description": "The configuration of a kernoid process: its settings and what they allow",
    "path": "crates/kernoid-config",
    "default": [],
-   "features": [
-    {
-     "name": "log",
-     "enables": [],
-     "note": "The logs of kernoid's programs: kernoid's own `tracing` subscriber (`log`)."
-    },
-    {
-     "name": "serve",
-     "enables": [],
-     "note": "Serving HTTP, plain or over TLS (`serve`): the listener, clients behind proxies, certificates from files."
-    }
+   "features": [],
+   "depends": [
+    "kernoid-runtime"
    ],
-   "depends": [],
    "optional": [],
    "external": [
     {
-     "name": "axum",
-     "optional": true
-    },
-    {
-     "name": "http-body-util",
-     "optional": true
-    },
-    {
-     "name": "hyper-util",
-     "optional": true
-    },
-    {
      "name": "ipnet",
      "optional": false
-    },
-    {
-     "name": "log",
-     "optional": true
-    },
-    {
-     "name": "rustls",
-     "optional": true
-    },
-    {
-     "name": "rustls-pki-types",
-     "optional": true
     },
     {
      "name": "serde",
@@ -681,32 +648,8 @@
      "optional": false
     },
     {
-     "name": "tokio",
-     "optional": true
-    },
-    {
-     "name": "tokio-rustls",
-     "optional": true
-    },
-    {
-     "name": "tokio-util",
-     "optional": true
-    },
-    {
      "name": "toml",
      "optional": false
-    },
-    {
-     "name": "tower-http",
-     "optional": true
-    },
-    {
-     "name": "tracing",
-     "optional": true
-    },
-    {
-     "name": "tracing-core",
-     "optional": true
     }
    ],
    "kprs": [
@@ -723,11 +666,6 @@
    "path": "kit/core",
    "default": [],
    "features": [
-    {
-     "name": "cli",
-     "enables": [],
-     "note": "The arguments of a program: subcommands, options, help and errors (`cli`). Standard library only."
-    },
     {
      "name": "log",
      "enables": [],
@@ -1764,8 +1702,7 @@
    "features": [],
    "depends": [
     "kernoid-codec",
-    "kernoid-config",
-    "kernoid-core"
+    "kernoid-runtime"
    ],
    "optional": [],
    "external": [
@@ -2192,7 +2129,8 @@
    "depends": [
     "kernoid-codec",
     "kernoid-core",
-    "kernoid-crypt"
+    "kernoid-crypt",
+    "kernoid-runtime"
    ],
    "optional": [],
    "external": [
@@ -2242,7 +2180,6 @@
      "name": "program",
      "enables": [
       "sqlite",
-      "kernoid-core/cli",
       "kernoid-blob/s3",
       "kernoid-crypt/secret",
       "sqlx/tls-rustls-aws-lc-rs",
@@ -2271,6 +2208,7 @@
    "optional": [
     "kernoid-config",
     "kernoid-privacy",
+    "kernoid-runtime",
     "kernoid-spaces",
     "kernoid-store"
    ],
@@ -2343,9 +2281,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-config",
-    "kernoid-core",
-    "kernoid-http"
+    "kernoid-http",
+    "kernoid-runtime"
    ],
    "optional": [],
    "external": [
@@ -2384,6 +2321,120 @@
    ],
    "kprs": [
     "0018"
+   ]
+  },
+  {
+   "name": "kernoid-runtime",
+   "layer": "kit",
+   "area": "blocks",
+   "licence": "MIT",
+   "description": "What every program needs to run, each a feature: its command line, settings from TOML and the environment, errors with context, logs, and serving HTTP",
+   "path": "kit/runtime",
+   "default": [],
+   "features": [
+    {
+     "name": "cli",
+     "enables": [],
+     "note": "The command line: subcommands, options, help and errors (`cli`, `commands!`). Standard library only."
+    },
+    {
+     "name": "error",
+     "enables": [],
+     "note": "Any error, with context added on its way up (`error`, `bail!`, `ensure!`, `format_err!`). Standard library only."
+    },
+    {
+     "name": "logging",
+     "enables": [],
+     "note": "What a program says about itself: a `tracing` subscriber (`logging`). `log` is, in kernoid-core, the log of events."
+    },
+    {
+     "name": "read",
+     "enables": [
+      "secret"
+     ],
+     "note": "Settings from a TOML file, overridden by environment variables (`read`, `text_of`)."
+    },
+    {
+     "name": "secret",
+     "enables": [],
+     "note": "A setting that must not appear in logs (`Secret`)."
+    },
+    {
+     "name": "serve",
+     "enables": [],
+     "note": "Serving HTTP, plain or over TLS (`serve`): the listener, clients behind proxies, certificates from files."
+    }
+   ],
+   "depends": [],
+   "optional": [],
+   "external": [
+    {
+     "name": "axum",
+     "optional": true
+    },
+    {
+     "name": "http-body-util",
+     "optional": true
+    },
+    {
+     "name": "hyper-util",
+     "optional": true
+    },
+    {
+     "name": "ipnet",
+     "optional": true
+    },
+    {
+     "name": "log",
+     "optional": true
+    },
+    {
+     "name": "rustls",
+     "optional": true
+    },
+    {
+     "name": "rustls-pki-types",
+     "optional": true
+    },
+    {
+     "name": "serde",
+     "optional": true
+    },
+    {
+     "name": "thiserror",
+     "optional": true
+    },
+    {
+     "name": "tokio",
+     "optional": true
+    },
+    {
+     "name": "tokio-rustls",
+     "optional": true
+    },
+    {
+     "name": "tokio-util",
+     "optional": true
+    },
+    {
+     "name": "toml",
+     "optional": true
+    },
+    {
+     "name": "tower-http",
+     "optional": true
+    },
+    {
+     "name": "tracing",
+     "optional": true
+    },
+    {
+     "name": "tracing-core",
+     "optional": true
+    }
+   ],
+   "kprs": [
+    "0008"
    ]
   },
   {
@@ -2518,6 +2569,7 @@
     "kernoid-modules",
     "kernoid-passport",
     "kernoid-platform",
+    "kernoid-runtime",
     "kernoid-smtp",
     "kernoid-store",
     "kernoid-web"
@@ -2999,8 +3051,8 @@
    "features": [],
    "depends": [
     "kernoid-client",
-    "kernoid-core",
     "kernoid-crypt",
+    "kernoid-runtime",
     "kernoid-spaces"
    ],
    "optional": [],
@@ -3215,6 +3267,7 @@
    "crates": [
     "kernoid",
     "kernoid-config",
+    "kernoid-runtime",
     "kernoid-server",
     "kernoid-auth",
     "kernoid-platform",

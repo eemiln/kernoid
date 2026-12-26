@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The commands of the program, one file per area: an enum that describes the arguments (`kernoid_core::cli`) and the
+//! The commands of the program, one file per area: an enum that describes the arguments (`kernoid_runtime::cli`) and the
 //! function that does what they ask. A new command is a variant with its documentation, and its arm.
 
 mod account;
@@ -24,11 +24,9 @@ mod webhooks;
 use std::{io::IsTerminal, path::PathBuf, str::FromStr, sync::Arc};
 
 use kernoid_accounts::{Address, DomainName, Identity, role::Principal};
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
 use kernoid_passport::Oidc;
+use kernoid_runtime::error::{self, Context};
 use kernoid_store::{MainKeys, events::EventStore};
 use uuid::Uuid;
 
@@ -36,7 +34,7 @@ pub(crate) use tenant::mail_dns_checker;
 
 use crate::no_echo;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     /// One core for email, identity and storage.
     pub(crate) struct Cli {
         /// Configuration file (TOML); `KERNOID__…` environment variables override it.
@@ -47,7 +45,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum Command {
         /// Run the roles of this process until SIGINT or SIGTERM.
         Serve,
@@ -107,7 +105,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     /// Who holds a role: exactly one of `--account` and `--group`.
     #[one_of(account, group)]
     pub(crate) struct PrincipalArgs {

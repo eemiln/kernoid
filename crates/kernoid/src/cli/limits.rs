@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 use kernoid_accounts::limits::LimitScope;
-use kernoid_config::{Config, bail, error};
+use kernoid_config::Config;
+use kernoid_runtime::{bail, error};
 use kernoid_server::{limits::standing, stores::Stores};
 use uuid::Uuid;
 
@@ -14,7 +15,7 @@ use super::OPERATOR;
 /// Blocks read at once.
 const PAGE: u32 = 500;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum LimitsCommand {
         /// A tenant's limits and how they stand.
         List { tenant: Uuid },

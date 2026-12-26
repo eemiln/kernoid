@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Which events and spans are logged: `log.filter` or `RUST_LOG`, a comma-separated list of directives.
 //!
 //! - `level` – the level of everything no other directive names: `trace`, `debug`, `info`, `warn`, `error` or `off`

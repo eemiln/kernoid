@@ -2,14 +2,15 @@
 //! `kernoid account`: people, shared mailboxes and service accounts (KPR 0001, 0003).
 
 use kernoid_accounts::{service::SECRET_PREFIX, token::Token};
-use kernoid_config::{Config, error, format_err};
+use kernoid_config::Config;
+use kernoid_runtime::{error, format_err};
 use kernoid_server::{removal, stores::Stores};
 use std::sync::Arc;
 use uuid::Uuid;
 
 use super::{OPERATOR, Quota, address, identity, read_password};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum AccountCommand {
         /// Create an account; ADDRESS is its login name and must be on a verified domain of the tenant.
         Add {
@@ -149,7 +150,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum ServiceSecretCommand {
         /// Add a secret, at most five at a time: kernoid makes it and prints it this once.
         Add {
@@ -171,7 +172,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum AppPasswordCommand {
         /// Make an app password named NAME; it is printed this once.
         Add {

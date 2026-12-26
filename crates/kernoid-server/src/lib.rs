@@ -81,7 +81,7 @@ pub use forwarded::Client;
 pub use instance::CurrentInstance;
 #[cfg(feature = "data")]
 pub use jmap::Callers;
-pub use kernoid_config::serve::certificates as certificate_files;
+pub use kernoid_runtime::serve::certificates as certificate_files;
 pub use module_sessions::ModuleSessions;
 pub use problem::Problem;
 /// What [`mail_tls`] takes certificates from.
@@ -96,10 +96,8 @@ use axum::{
     routing::{get, post},
 };
 use kernoid_accounts::{DnsResolver, Identity};
-use kernoid_config::{
-    Http, Services,
-    serve::{forwarded, https, listener},
-};
+use kernoid_config::{Http, Services};
+use kernoid_runtime::serve::{forwarded, https, listener};
 use kernoid_store::{BlobStore, PgPool};
 use serde::Serialize;
 use tower_http::{

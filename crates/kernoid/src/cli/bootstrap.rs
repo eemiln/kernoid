@@ -14,17 +14,15 @@ use kernoid_accounts::{
     service::SECRET_PREFIX,
     token::Token,
 };
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
+use kernoid_runtime::error::{self, Context};
 use serde_json::json;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{OPERATOR, address, domain, identity, oidc, read_input};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) struct BootstrapArgs {
         /// The host the instance is reached under, e.g. login.example.org.
         #[arg(long)]

@@ -6,13 +6,6 @@
 //! where possible (`true`, `10`, `["api"]`) and taken as strings otherwise; a setting that is text gets the text of the
 //! variable either way, so that a password may consist of digits.
 
-mod env;
-pub mod error;
-#[cfg(feature = "log")]
-pub mod log;
-#[cfg(feature = "serve")]
-pub mod serve;
-
 use std::{
     collections::BTreeMap,
     fmt,
@@ -20,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use kernoid_runtime::{ForwardedHeaders, LogFormat, Secret, Tls, read, text_of};
 use serde::Deserialize;
 
 /// Prefix of environment variables that override configuration keys.
@@ -66,7 +60,8 @@ pub struct Config {
     pub ldap: Option<Ldap>,
 }
 
-/// The tables of the modules, by their names. What is a secret in them only the module knows, so `Debug` prints which
+/// The tables of the modules, by their names. The type's own name keeps numbers from the environment numbers here
+/// (`kernoid_runtime::read`). What is a secret in them only the module knows, so `Debug` prints which
 /// settings there are, and no values but `enabled`.
 #[derive(Clone, Default, Deserialize)]
 pub struct Modules(BTreeMap<String, toml::Table>);
@@ -489,27 +484,6 @@ pub struct Http {
     pub web_app: Option<std::path::PathBuf>,
 }
 
-/// The headers in which a reverse proxy names the client, the host it asked for and the scheme.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ForwardedHeaders {
-    /// `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto`, as Caddy, nginx, Traefik and HAProxy set them.
-    XForwarded,
-    /// `Forwarded` (RFC 7239).
-    Forwarded,
-}
-
-impl ForwardedHeaders {
-    /// What is read unless the configuration says otherwise.
-    pub const DEFAULT: Self = Self::XForwarded;
-}
-
-impl Default for ForwardedHeaders {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PublicScheme {
@@ -582,15 +556,6 @@ fn default_acme_listen() -> SocketAddr {
 
 fn default_renew_days() -> u32 {
     30
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Tls {
-    /// PEM file with the certificate chain, leaf first.
-    pub certificate: std::path::PathBuf,
-    /// PEM file with the private key.
-    pub key: std::path::PathBuf,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -730,7 +695,7 @@ fn default_relay_domains() -> Vec<String> {
 }
 
 /// Where kernoid keeps content: message bodies, attachments, files. A setting of a kind is text or a boolean: a number
-/// from an environment variable arrives here as its text (`env.rs`).
+/// from an environment variable arrives here as its text (`kernoid_runtime::read`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Blob {
@@ -784,7 +749,7 @@ pub struct S3 {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Log {
-    /// Filter of targets and levels (`log::Filter`), e.g. `info,kernoid=debug`; `RUST_LOG` without it.
+    /// Filter of targets and levels (`kernoid_runtime::logging::Filter`), e.g. `info,kernoid=debug`; `RUST_LOG` without it.
     pub filter: Option<String>,
     #[serde(default)]
     pub format: LogFormat,
@@ -792,47 +757,13 @@ pub struct Log {
     pub otlp_endpoint: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LogFormat {
-    #[default]
-    Text,
-    Json,
-}
-
-/// A value that must not appear in logs; `Debug` prints `***`.
-#[derive(Clone, Deserialize)]
-#[serde(transparent)]
-pub struct Secret(String);
-
-impl Secret {
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<&str> for Secret {
-    fn from(value: &str) -> Self {
-        Self(value.to_owned())
-    }
-}
-
-impl fmt::Debug for Secret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("***")
-    }
-}
-
+/// Why a configuration is refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("cannot read {path}: {source}")]
-    Read { path: String, source: std::io::Error },
-    #[error("invalid configuration: {0}")]
-    Invalid(#[from] toml::de::Error),
-    #[error("environment variable {0} does not name a key")]
-    EnvKey(String),
-    #[error("environment variable {0} overrides a key that is not a table")]
-    EnvConflict(String),
+    /// It cannot be read.
+    #[error(transparent)]
+    Read(#[from] kernoid_runtime::read::Error),
+    /// Its settings do not go together.
     #[error("invalid configuration: {0}")]
     Conflict(&'static str),
 }
@@ -893,53 +824,6 @@ impl Config {
     pub fn has_role(&self, role: Role) -> bool {
         self.roles.contains(&role)
     }
-}
-
-/// The text of a configuration file; empty without one.
-pub fn text_of(path: Option<&Path>) -> Result<String, Error> {
-    let Some(path) = path else { return Ok(String::new()) };
-    std::fs::read_to_string(path).map_err(|source| Error::Read { path: path.display().to_string(), source })
-}
-
-/// Reads a program's settings from `toml`, overridden by the variables of `env` that begin with `prefix`.
-pub fn read<T: serde::de::DeserializeOwned>(
-    toml: &str,
-    env: impl IntoIterator<Item = (String, String)>,
-    prefix: &str,
-) -> Result<T, Error> {
-    let mut table: toml::Table = toml.parse()?;
-    let mut texts = env::Texts::new();
-    for (name, value) in env {
-        let Some(key) = name.strip_prefix(prefix) else { continue };
-        let path: Vec<String> = key.split("__").map(str::to_lowercase).collect();
-        if path.iter().any(String::is_empty) {
-            return Err(Error::EnvKey(name));
-        }
-        let parsed = parse_env_value(&value);
-        let text = (!parsed.is_str()).then_some(value);
-        set(&mut table, &path, parsed).map_err(|()| Error::EnvConflict(name))?;
-        texts.remove(&path);
-        texts.extend(text.map(|text| (path, text)));
-    }
-    Ok(T::deserialize(env::Setting::root(table, &texts))?)
-}
-
-fn parse_env_value(value: &str) -> toml::Value {
-    toml::from_str::<toml::Table>(&format!("v = {value}"))
-        .ok()
-        .and_then(|mut table| table.remove("v"))
-        .unwrap_or_else(|| toml::Value::String(value.to_owned()))
-}
-
-fn set(table: &mut toml::Table, path: &[String], value: toml::Value) -> Result<(), ()> {
-    let (last, parents) = path.split_last().ok_or(())?;
-    let mut current = table;
-    for key in parents {
-        let entry = current.entry(key.clone()).or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        current = entry.as_table_mut().ok_or(())?;
-    }
-    current.insert(last.clone(), value);
-    Ok(())
 }
 
 fn default_roles() -> Vec<Role> {
@@ -1154,11 +1038,11 @@ mod tests {
     fn bad_environment_keys_are_rejected() {
         assert!(matches!(
             Config::from_sources(MINIMAL, env(&[("KERNOID__DATABASE____URL", "x")])),
-            Err(Error::EnvKey(_))
+            Err(Error::Read(kernoid_runtime::read::Error::EnvKey(_)))
         ));
         assert!(matches!(
             Config::from_sources(MINIMAL, env(&[("KERNOID__DATABASE__URL__X", "x")])),
-            Err(Error::EnvConflict(_))
+            Err(Error::Read(kernoid_runtime::read::Error::EnvConflict(_)))
         ));
     }
 }

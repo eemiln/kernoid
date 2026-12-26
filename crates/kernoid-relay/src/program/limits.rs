@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use axum::http::Method;
-use kernoid_config::serve::gate::{Bodies, Gate};
+use kernoid_runtime::serve::gate::{Bodies, Gate};
 
 use super::config;
 use crate::MAX_BODY;

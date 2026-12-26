@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 use std::{
     io,
     sync::{Arc, Mutex},
@@ -97,11 +97,11 @@ fn text_is_tracing_subscribers_full_format() {
     assert_eq!(
         buffer.lines(),
         [
-            r#" INFO request{method="GET" id=7}: kernoid_config::log::tests: listening address=[::]:8080 ready=true"#,
-            " WARN request{method=\"GET\" id=7}:query{type=\"select\"}: kernoid_config::log::tests: slow query rows=-3 ratio=0.5 name=\"a \\\"b\\\"\\n\"",
+            r#" INFO request{method="GET" id=7}: kernoid_runtime::logging::tests: listening address=[::]:8080 ready=true"#,
+            " WARN request{method=\"GET\" id=7}:query{type=\"select\"}: kernoid_runtime::logging::tests: slow query rows=-3 ratio=0.5 name=\"a \\\"b\\\"\\n\"",
             "ERROR request{method=\"GET\" id=7}:query{type=\"select\"}: sqlx::pool: pool error=cannot connect error.sources=[refused]",
-            r#" INFO request{method="GET" id=7 status=200}: kernoid_config::log::tests: recorded"#,
-            " INFO kernoid_config::log::tests: outside",
+            r#" INFO request{method="GET" id=7 status=200}: kernoid_runtime::logging::tests: recorded"#,
+            " INFO kernoid_runtime::logging::tests: outside",
         ]
         .join("\n")
         .lines()
@@ -122,7 +122,7 @@ fn colours_as_before() {
         buffer.lines(),
         [
             "\x1b[32m INFO\x1b[0m \x1b[1mjob\x1b[0m\x1b[1m{\x1b[0m\x1b[3mn\x1b[0m\x1b[2m=\x1b[0m1\x1b[1m}\x1b[0m\x1b[2m:\x1b[0m \
-          \x1b[2mkernoid_config::log::tests\x1b[0m\x1b[2m:\x1b[0m done \\x1b[31m\\u{9b} \x1b[3mkind\x1b[0m\x1b[2m=\x1b[0m\"mail\""
+          \x1b[2mkernoid_runtime::logging::tests\x1b[0m\x1b[2m:\x1b[0m done \\x1b[31m\\u{9b} \x1b[3mkind\x1b[0m\x1b[2m=\x1b[0m\"mail\""
         ]
     );
 }
@@ -138,16 +138,16 @@ fn json_is_tracing_subscribers_json_format() {
         buffer.json(),
         [
             format!(
-                r#"{{"level":"INFO","fields":{{"message":"listening","address":"[::]:8080","ready":true}},"target":"kernoid_config::log::tests","span":{request},"spans":[{request}]}}"#
+                r#"{{"level":"INFO","fields":{{"message":"listening","address":"[::]:8080","ready":true}},"target":"kernoid_runtime::logging::tests","span":{request},"spans":[{request}]}}"#
             ),
             format!(
-                r#"{{"level":"WARN","fields":{{"message":"slow query","rows":-3,"ratio":0.5,"name":"a \"b\"\n"}},"target":"kernoid_config::log::tests","span":{query},"spans":[{request},{query}]}}"#
+                r#"{{"level":"WARN","fields":{{"message":"slow query","rows":-3,"ratio":0.5,"name":"a \"b\"\n"}},"target":"kernoid_runtime::logging::tests","span":{query},"spans":[{request},{query}]}}"#
             ),
             format!(
                 r#"{{"level":"ERROR","fields":{{"message":"pool","error":"cannot connect"}},"target":"sqlx::pool","span":{query},"spans":[{request},{query}]}}"#
             ),
-            r#"{"level":"INFO","fields":{"message":"recorded"},"target":"kernoid_config::log::tests","span":{"id":7,"method":"GET","status":200,"name":"request"},"spans":[{"id":7,"method":"GET","status":200,"name":"request"}]}"#.to_owned(),
-            r#"{"level":"INFO","fields":{"message":"outside"},"target":"kernoid_config::log::tests"}"#.to_owned(),
+            r#"{"level":"INFO","fields":{"message":"recorded"},"target":"kernoid_runtime::logging::tests","span":{"id":7,"method":"GET","status":200,"name":"request"},"spans":[{"id":7,"method":"GET","status":200,"name":"request"}]}"#.to_owned(),
+            r#"{"level":"INFO","fields":{"message":"outside"},"target":"kernoid_runtime::logging::tests"}"#.to_owned(),
         ]
     );
 }

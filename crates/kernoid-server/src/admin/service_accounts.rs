@@ -13,7 +13,7 @@ use kernoid_accounts::{
     service::{ServiceAccountInfo, ServiceSecretInfo},
     version::Versioned,
 };
-use kernoid_config::Secret;
+use kernoid_runtime::Secret;
 use serde::{Deserialize, Serialize};
 
 use super::{

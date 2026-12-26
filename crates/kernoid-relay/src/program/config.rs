@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The program's configuration: a TOML file and environment variables, read as kernoid reads its own
-//! (`kernoid_config::read`). Every key has a default.
+//! (`kernoid_runtime::read`). Every key has a default.
 
 use std::{
     net::{Ipv4Addr, SocketAddr},
@@ -8,8 +8,9 @@ use std::{
 };
 
 use ipnet::IpNet;
-use kernoid_config::{
-    Blob, ForwardedHeaders, LogFormat, Secret, Tls, bail,
+use kernoid_config::Blob;
+use kernoid_runtime::{
+    ForwardedHeaders, LogFormat, Secret, Tls, bail,
     error::{self, Context},
 };
 use serde::Deserialize;
@@ -143,7 +144,7 @@ impl Default for Limits {
 
 impl Config {
     pub(super) fn load(path: Option<&Path>) -> error::Result<Self> {
-        Ok(kernoid_config::read(&kernoid_config::text_of(path)?, std::env::vars(), ENV_PREFIX)?)
+        Ok(kernoid_runtime::read(&kernoid_runtime::text_of(path)?, std::env::vars(), ENV_PREFIX)?)
     }
 
     /// The relay's file; unused with PostgreSQL.
@@ -176,7 +177,7 @@ impl Config {
         if self.limits.requests_per_second > 0 && self.limits.burst == 0 {
             bail!("limits.burst: at least 1");
         }
-        kernoid_config::log::Filter::from_setting_or_env(self.log.filter.as_deref()).context("log.filter")?;
+        kernoid_runtime::logging::Filter::from_setting_or_env(self.log.filter.as_deref()).context("log.filter")?;
         Ok(())
     }
 }
@@ -185,8 +186,8 @@ impl Config {
 mod tests {
     use super::*;
 
-    fn read(toml: &str, env: &[(&str, &str)]) -> Result<Config, kernoid_config::Error> {
-        kernoid_config::read(toml, env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())), ENV_PREFIX)
+    fn read(toml: &str, env: &[(&str, &str)]) -> Result<Config, kernoid_runtime::read::Error> {
+        kernoid_runtime::read(toml, env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())), ENV_PREFIX)
     }
 
     #[test]

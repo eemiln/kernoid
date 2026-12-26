@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Settings from environment variables. A variable has no type: `123456` may be a number or a password. It is read as
 //! TOML where it parses, and its text is kept beside, for the settings that are text: only they know.
 
@@ -7,14 +7,14 @@ use std::collections::BTreeMap;
 use serde::de::{DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, Visitor, value::StringDeserializer};
 use toml::{Value, de::Error};
 
-/// The name of the newtype whose tables have no types of their own ([`crate::Modules`]).
-pub(crate) const UNTYPED: &str = "Modules";
+/// The name of the newtype whose tables have no types of their own; see [`read`](super::read()).
+pub(super) const UNTYPED: &str = "Modules";
 
 /// The texts of the variables that parse as something else than a string, by the path of their setting.
-pub(crate) type Texts = BTreeMap<Vec<String>, String>;
+pub(super) type Texts = BTreeMap<Vec<String>, String>;
 
 /// A value of the configuration, with the texts of what variables set in it.
-pub(crate) struct Setting<'t> {
+pub(super) struct Setting<'t> {
     value: Value,
     path: Vec<String>,
     texts: &'t Texts,
@@ -22,7 +22,7 @@ pub(crate) struct Setting<'t> {
 }
 
 impl<'t> Setting<'t> {
-    pub(crate) fn root(table: toml::Table, texts: &'t Texts) -> Self {
+    pub(super) fn root(table: toml::Table, texts: &'t Texts) -> Self {
         Self { value: Value::Table(table), path: Vec::new(), texts, untyped: false }
     }
 

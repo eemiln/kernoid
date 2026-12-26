@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Who is asking: the client's address, the host it asked for and whether it came over HTTPS.
 //!
 //! Behind a reverse proxy, these come from `X-Forwarded-For/-Host/-Proto` or – if the configuration says that the proxy

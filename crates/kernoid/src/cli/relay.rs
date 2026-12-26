@@ -3,13 +3,14 @@
 
 use std::sync::Arc;
 
-use kernoid_config::{Config, bail, error};
+use kernoid_config::Config;
+use kernoid_runtime::{bail, error};
 use kernoid_server::stores::Stores;
 use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum RelayCommand {
         /// The tenant's spaces on this relay, newest first.
         Spaces { tenant: Uuid },

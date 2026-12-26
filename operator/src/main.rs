@@ -9,10 +9,10 @@ mod controller;
 mod crd;
 mod resources;
 
-use kernoid_config::error;
+use kernoid_runtime::error;
 use kube::CustomResourceExt;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     /// Runs kernoid on Kubernetes.
     struct Cli {
         #[arg(command)]
@@ -20,7 +20,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     enum Command {
         /// Keeps every `Kernoid` running as it says.
         Run {
@@ -38,15 +38,15 @@ kernoid_core::commands! {
 
 #[tokio::main]
 async fn main() -> error::Result<()> {
-    match kernoid_core::cli::parse::<Cli>("kernoid-operator", env!("CARGO_PKG_VERSION")).command {
+    match kernoid_runtime::cli::parse::<Cli>("kernoid-operator", env!("CARGO_PKG_VERSION")).command {
         Command::Crd => {
             println!("{}", serde_json::to_string_pretty(&crd::Kernoid::crd())?);
             Ok(())
         }
         Command::Run { namespace, log_format } => {
-            use kernoid_config::log::{Filter, LogFormat};
+            use kernoid_runtime::logging::{Filter, LogFormat};
             let format = if log_format == "json" { LogFormat::Json } else { LogFormat::Text };
-            kernoid_config::log::init(Filter::from_setting_or_env(None)?, format, None::<()>)?;
+            kernoid_runtime::logging::init(Filter::from_setting_or_env(None)?, format, None::<()>)?;
             let client = kube::Client::try_default().await?;
             tracing::info!(version = env!("CARGO_PKG_VERSION"), ?namespace, "starting");
             controller::run(client, namespace).await;
@@ -62,7 +62,7 @@ mod tests {
     /// Every option, default and variable is there and read as it was written down.
     #[test]
     fn reads_its_arguments() {
-        let differences = kernoid_core::cli::differences::<Cli>(
+        let differences = kernoid_runtime::cli::differences::<Cli>(
             "kernoid-operator",
             include_str!("testdata/outline.txt"),
             include_str!("testdata/cases.txt"),

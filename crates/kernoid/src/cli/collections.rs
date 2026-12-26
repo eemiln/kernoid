@@ -3,17 +3,15 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
 use kernoid_groupware::Side;
+use kernoid_runtime::error::{self, Context};
 use kernoid_server::stores::Stores;
 use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum CollectionCommand {
         /// An account's calendars, task lists and address books.
         List { account: Uuid },

@@ -8,7 +8,8 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use kernoid_config::{Blob, Http, Tls};
+use kernoid_config::{Blob, Http};
+use kernoid_runtime::Tls;
 use kernoid_store::{BlobStore, TenantKeys, crypto::Key};
 use serde_json::Value;
 use tower::ServiceExt;

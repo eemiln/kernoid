@@ -2,15 +2,13 @@
 //! `kernoid instance`: identity providers with their own domains (KPR 0001).
 
 use kernoid_accounts::role::Role as AccessRole;
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
+use kernoid_runtime::error::{self, Context};
 use uuid::Uuid;
 
 use super::{OPERATOR, PrincipalArgs, domain, identity};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum InstanceCommand {
         /// Create an instance reached under DOMAIN.
         Add {

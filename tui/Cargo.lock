@@ -1885,6 +1885,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernoid-runtime"
+version = "0.10.1"
+
+[[package]]
 name = "kernoid-spaces"
 version = "0.10.1"
 dependencies = [
@@ -1910,8 +1914,8 @@ dependencies = [
  "jiff",
  "kernoid-client",
  "kernoid-codec",
- "kernoid-core",
  "kernoid-crypt",
+ "kernoid-runtime",
  "kernoid-spaces",
  "libc",
  "ratatui",

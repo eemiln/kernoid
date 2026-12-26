@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `kernoid app`, `kernoid project`: OpenID Connect clients and the projects they belong to (KPR 0001).
 
-use kernoid_config::{Config, error};
+use kernoid_config::Config;
 use kernoid_passport::application::{ApplicationUpdate, ClientSecret, Kind as AppKind, NewApplication};
+use kernoid_runtime::error;
 use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc, read_password};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum AppCommand {
         /// Register an application in PROJECT; prints its client id and, for a confidential one, its secret – shown once.
         Add {
@@ -83,7 +84,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum ProjectCommand {
         /// Create a project in TENANT; prints its id.
         Add {

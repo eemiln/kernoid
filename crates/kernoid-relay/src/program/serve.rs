@@ -4,9 +4,9 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{Router, extract::State, http::StatusCode, middleware, routing::get};
-use kernoid_config::{
+use kernoid_runtime::{
     error::{self, Context},
-    log::{self, Filter},
+    logging::{self, Filter},
     serve::{certificates::FileCertificates, forwarded, gate, https, listener, shutdown_signal},
 };
 use tokio::net::TcpListener;
@@ -26,7 +26,7 @@ const GRACE: Duration = Duration::from_secs(30);
 const CLEAN_UP: Duration = Duration::from_secs(5 * 60);
 
 pub(super) async fn serve(config: Config) -> error::Result<()> {
-    log::init(Filter::from_setting_or_env(config.log.filter.as_deref())?, config.log.format, None::<()>)?;
+    logging::init(Filter::from_setting_or_env(config.log.filter.as_deref())?, config.log.format, None::<()>)?;
     let new = config.is_new();
     let opened = Opened::open(&config).await?;
     if new {

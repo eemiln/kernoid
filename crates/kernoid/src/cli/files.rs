@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use kernoid_accounts::account::AccountUpdate;
-use kernoid_config::{Config, error};
+use kernoid_config::Config;
+use kernoid_runtime::error;
 use kernoid_server::stores::Stores;
 use uuid::Uuid;
 
 use super::OPERATOR;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum FilesCommand {
         /// The drives of a tenant: file stores that belong to the tenant, not to a person.
         Drives { tenant: Uuid },

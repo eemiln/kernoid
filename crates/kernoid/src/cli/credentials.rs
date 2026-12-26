@@ -7,20 +7,18 @@
 use std::path::PathBuf;
 
 use kernoid_accounts::InstanceInfo;
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
 use kernoid_passport::credentials::{
     authorization::IssuerSettings,
     config::{PurposeSettings, TrustSettings, TypeSettings},
     keys::KeyPurpose,
 };
+use kernoid_runtime::error::{self, Context};
 use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum CredentialsCommand {
         /// The instance's keys: `access` signs requests to wallets, `issuing` credentials and status lists.
         Keys {

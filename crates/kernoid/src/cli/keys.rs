@@ -2,18 +2,16 @@
 //! `kernoid keys`, `signing-key`, `saml-key` and `acme`: tenant keys and the main key, the keys an instance signs
 //! with, certificates.
 
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
 use kernoid_platform::privacy::Privacy;
+use kernoid_runtime::error::{self, Context};
 use kernoid_server::rewrap;
 use kernoid_store::{MainKeys, Purpose, TenantKeys, events::EventStore, rewrap::Tally};
 use uuid::Uuid;
 
 use super::{OPERATOR, identity, main_keys, oidc};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum KeysCommand {
         /// Count everything sealed with a main key, by the key that sealed it.
         Status,
@@ -27,7 +25,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum SigningKeyCommand {
         List {
             instance: Uuid,
@@ -49,7 +47,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum SamlKeyCommand {
         List {
             instance: Uuid,
@@ -66,7 +64,7 @@ kernoid_core::commands! {
     }
 }
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum AcmeCommand {
         /// Every instance domain with its certificate's end, or why ordering one failed.
         Status,
@@ -95,7 +93,7 @@ pub(crate) async fn run(config: &Config, command: KeysCommand) -> error::Result<
             println!("\nsealed {again} again with the current main key");
             let left: u64 = tallies.iter().map(|(_, tally)| tally.unknown).sum();
             if left > 0 {
-                kernoid_config::bail!(
+                kernoid_runtime::bail!(
                     "no configured main key opens {left} of them: add the key that sealed them as a previous one"
                 );
             }

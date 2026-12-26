@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Serving a router on a TCP port, plain or over TLS: kernoid's own loop on tokio, hyper-util and tokio-rustls.
 //!
 //! - Each connection is HTTP/1.1 or HTTP/2 (by ALPN over TLS, by the preface in plain text), with upgrades

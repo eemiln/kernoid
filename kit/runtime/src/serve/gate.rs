@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! What one address may ask of a program that faces the internet: requests in a second, the size of their bodies, how
 //! long they take, and how much of all bodies is in memory at once – for programs that read a body whole before they
 //! know who sent it. Counted in the memory of one process. Connections are bounded before
@@ -6,7 +6,7 @@
 //!
 //! ```no_run
 //! use std::{sync::Arc, time::Duration};
-//! use kernoid_config::serve::gate::{self, Bodies, Gate};
+//! use kernoid_runtime::serve::gate::{self, Bodies, Gate};
 //!
 //! const MIB: usize = 1024 * 1024;
 //! let small = Bodies { most: 2 * MIB, memory: 64 * MIB, timeout: Duration::from_secs(30) };

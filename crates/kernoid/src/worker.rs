@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use kernoid_accounts::Identity;
-use kernoid_config::error::{self, Context};
-use kernoid_config::format_err;
+use kernoid_runtime::error::{self, Context};
+use kernoid_runtime::format_err;
 use kernoid_server::jobs::{self, IdentityWork};
 
 use crate::serve::Process;

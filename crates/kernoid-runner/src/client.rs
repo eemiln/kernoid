@@ -14,8 +14,8 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::Config;
-use kernoid_config::bail;
-use kernoid_config::error;
+use kernoid_runtime::bail;
+use kernoid_runtime::error;
 
 /// A job handed to this runner.
 #[derive(Clone, Deserialize)]

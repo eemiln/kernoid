@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! The lines: fields as they were recorded, written as text or JSON.
 
 use std::{

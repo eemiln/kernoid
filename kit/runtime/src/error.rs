@@ -1,16 +1,16 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-//! Errors of kernoid's programs (`kernoid`, `kernoid-runner`, `kernoid-operator`): any error, with context added on
+// SPDX-License-Identifier: MIT
+//! Errors of programs (kernoid's own and those built with this crate): any error, with context added on
 //! its way up – what a program prints when it stops. Libraries keep their own error types.
 //!
 //! - `{}` shows the outermost message, `{:#}` the whole chain joined by `: `.
 //! - `{:?}` – what `main` prints when it returns an error – shows the message and, below `Caused by:`, the chain.
 //!
 //! ```
-//! use kernoid_config::error::{Context, Error};
+//! use kernoid_runtime::error::{Context, Error};
 //!
 //! fn port(text: &str) -> Result<u16, Error> {
 //!     let port: u16 = text.parse().context("the port")?;
-//!     kernoid_config::ensure!(port != 0, "the port is 0");
+//!     kernoid_runtime::ensure!(port != 0, "the port is 0");
 //!     Ok(port)
 //! }
 //! assert_eq!(format!("{:#}", port("x").unwrap_err()), "the port: invalid digit found in string");

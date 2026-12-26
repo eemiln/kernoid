@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn only_kernoids_own_failures_are_errors() {
-        use kernoid_config::log::{Filter, LogFormat, Logger};
+        use kernoid_runtime::logging::{Filter, LogFormat, Logger};
         #[derive(Clone, Default)]
         struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
         impl std::io::Write for Lines {

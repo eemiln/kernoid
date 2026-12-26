@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-//! The logs of kernoid's programs (`kernoid`, `kernoid-runner`, `kernoid-operator`): kernoid's own `tracing`
+// SPDX-License-Identifier: MIT
+//! What a program says about itself (kernoid's programs and others): kernoid's own `tracing`
 //! subscriber – spans kept with their ids, parents and fields, a [`Filter`] of targets and levels, one line per event
 //! on standard output as text or JSON, records of the `log` crate taken in, and a [`Hook`] that sees every span and
 //! event the filter lets through (kernoid's OTLP exporter is one).

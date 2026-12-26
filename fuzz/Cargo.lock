@@ -1957,6 +1957,7 @@ name = "kernoid-config"
 version = "0.10.1"
 dependencies = [
  "ipnet",
+ "kernoid-runtime",
  "serde",
  "thiserror",
  "toml 1.1.8+spec-1.1.0",
@@ -2241,6 +2242,15 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "kernoid-runtime"
+version = "0.10.1"
+dependencies = [
+ "serde",
+ "thiserror",
+ "toml 1.1.8+spec-1.1.0",
 ]
 
 [[package]]

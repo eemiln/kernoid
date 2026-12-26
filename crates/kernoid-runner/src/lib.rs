@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use kernoid_config::error;
-use kernoid_config::{bail, format_err};
+use kernoid_runtime::error;
+use kernoid_runtime::{bail, format_err};
 use tokio_util::sync::CancellationToken;
 
 pub use client::{Client, Credentials, RunnerJob};

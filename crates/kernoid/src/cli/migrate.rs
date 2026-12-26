@@ -3,10 +3,8 @@
 
 use std::{sync::Arc, time::Duration};
 
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
+use kernoid_config::Config;
+use kernoid_runtime::error::{self, Context};
 use kernoid_server::stores::Stores;
 
 /// How long the object storage may take to start: it often does so together with this command.

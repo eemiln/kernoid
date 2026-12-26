@@ -868,7 +868,7 @@ async fn open_streams_do_not_hold_up_a_shutdown(pool: PgPool) {
     let stop = tokio_util::sync::CancellationToken::new();
     let grace = std::time::Duration::from_secs(30);
     let stopped = stop.clone().cancelled_owned();
-    let server = tokio::spawn(kernoid_config::serve::listener::serve(listener, None, app, stopped, grace));
+    let server = tokio::spawn(kernoid_runtime::serve::listener::serve(listener, None, app, stopped, grace));
 
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
     let request = format!(

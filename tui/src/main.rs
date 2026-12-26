@@ -30,7 +30,7 @@ use ratatui::crossterm::{
 
 use crate::app::{App, Background};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     /// kernoid in the terminal: mail, files, calendars, contacts and tasks.
     ///
     /// The password is an app password (made in the account settings); it comes from KERNOID_PASSWORD, from
@@ -77,7 +77,7 @@ fn main() -> ExitCode {
             Err(stop) => return stop.print(),
         }
     } else {
-        run(kernoid_core::cli::parse("kernoid-tui", env!("CARGO_PKG_VERSION")))
+        run(kernoid_runtime::cli::parse("kernoid-tui", env!("CARGO_PKG_VERSION")))
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -316,7 +316,7 @@ mod tests {
     /// Every option, default and variable that scripts rely on is there and read the same.
     #[test]
     fn the_arguments_stay() {
-        let differences = kernoid_core::cli::differences::<Args>(
+        let differences = kernoid_runtime::cli::differences::<Args>(
             "kernoid-tui",
             include_str!("testdata/outline.txt"),
             include_str!("testdata/cases.txt"),

@@ -69,6 +69,7 @@ PLACES = {
     "kernoid-mime": ("kit", "mail"),
     "kernoid-pim": ("kit", "groupware"),
     "kernoid-core": ("kit", "foundation"),
+    "kernoid-runtime": ("kit", "blocks"),
     "kernoid-codec": ("kit", "foundation"),
     "kernoid-http": ("kit", "foundation"),
     "kernoid-markup": ("kit", "foundation"),
@@ -114,6 +115,7 @@ IMPLEMENTS = {
     "0008": [
         "kernoid",
         "kernoid-config",
+        "kernoid-runtime",
         "kernoid-server",
         "kernoid-auth",
         "kernoid-platform",

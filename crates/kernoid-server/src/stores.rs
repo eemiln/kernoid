@@ -58,7 +58,7 @@ pub enum StartError {
 
 /// The main keys of the configuration: the current one and those before it.
 pub fn main_keys(config: &Config) -> Result<MainKeys, StartError> {
-    let read = |name: String, key: &kernoid_config::Secret| {
+    let read = |name: String, key: &kernoid_runtime::Secret| {
         Key::from_hex(key.expose()).map_err(|error| StartError::MainKey(name, error.to_string()))
     };
     let encryption = &config.encryption;

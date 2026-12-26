@@ -240,7 +240,7 @@ and 30 seconds there, too. Whether credentials are right only the handler knows:
 With **`[http.acme]`** kernoid orders and renews the certificates of the instances' domains and answers the CA on
 `http.acme.http_listen` (port 80). `Embedded::serve` serves with them on `http.listen`; a listener of the program's own
 takes them from `Embedded::certificates`:
-`kernoid_config::serve::https(|builder| Ok(builder.with_cert_resolver(certificates)))`.
+`kernoid_runtime::serve::https(|builder| Ok(builder.with_cert_resolver(certificates)))`.
 
 kernoid's tables go into a schema of their own in the program's database (`database.schema = "kernoid"`; create the
 schema, owned by the role of `migrate_url`, before the first start). kernoid's paths – `/login`, `/app`, `/v1`,
@@ -587,13 +587,13 @@ program's to remove. A relay the program runs beside kernoid is a store like the
 
 ### Serving on the internet
 
-`kernoid_config::serve` (feature `serve` of `kernoid-config`) is how kernoid's programs serve HTTP: `listener::serve_within` accepts
+`kernoid_runtime::serve` (feature `serve` of `kernoid-runtime`, in the kit, under MIT) is how kernoid's programs serve HTTP: `listener::serve_within` accepts
 connections, plain or over TLS, and bounds how many there are, in all and of one address (`Connections`); `forwarded::layer`
 finds the client behind trusted proxies; `certificates` reads files again when they change. **`gate`** bounds what one address
 may ask of a program that reads bodies before it knows who sent them:
 
 ```rust
-use kernoid_config::serve::gate::{self, Bodies, Gate};
+use kernoid_runtime::serve::gate::{self, Bodies, Gate};
 
 let small = Bodies { most: 2 * MIB, memory: 64 * MIB, timeout: Duration::from_secs(30) };
 let uploads = Bodies { most: 256 * MIB, memory: 1024 * MIB, timeout: Duration::from_secs(15 * 60) };
@@ -605,6 +605,9 @@ let app = app
 ```
 
 It counts in the memory of its process – `kernoid-relay` uses it –; the limits below are shared by all processes.
+
+`kernoid-runtime` has the rest of what a program needs to run, too, each part a feature: `cli` (its command line), `read` and
+`secret` (settings from a TOML file and environment variables), `error` (errors with context) and `logging` (its logs).
 
 ### Limits
 

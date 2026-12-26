@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Traces to an OpenTelemetry collector, kernoid's own: a hook of kernoid's logger (`kernoid_config::log::Hook`) that turns closed spans into OTLP spans and
+//! Traces to an OpenTelemetry collector, kernoid's own: a hook of kernoid's logger (`kernoid_runtime::logging::Hook`) that turns closed spans into OTLP spans and
 //! sends them in batches over OTLP/HTTP with binary protobuf (OpenTelemetry Protocol 1.x, `ExportTraceServiceRequest`
 //! of `opentelemetry/proto/collector/trace/v1`, written with kernoid-codec's `protobuf`) to `log.otlp_endpoint`.
 //!
@@ -20,7 +20,7 @@ use std::{
 };
 
 use kernoid_codec::protobuf::Writer;
-use kernoid_config::log::Hook;
+use kernoid_runtime::logging::Hook;
 use tracing::{
     Event,
     field::{Field, Visit},
@@ -461,7 +461,7 @@ fn encode_span(message: &mut Writer, span: &SpanData) {
 
 #[cfg(test)]
 mod tests {
-    use kernoid_config::log::{Filter, LogFormat, Logger};
+    use kernoid_runtime::logging::{Filter, LogFormat, Logger};
 
     use super::*;
 

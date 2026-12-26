@@ -17,10 +17,10 @@ bytes = "1.12.1"
 futures-util = { version = "0.3.34", default-features = false }
 getrandom = "0.4.3"
 jiff = { version = "1.0.1", features = ["serde"] }
-kernoid-core = { version = "0.10.1", path = "../../kit/core", features = ["cli"] }
-# Its error type and logger (`log`: kernoid's own `tracing` subscriber, the OTLP exporter a hook of it).
 kernoid-codec = { version = "0.10.1", path = "../../kit/codec", features = ["percent", "protobuf"] }
-kernoid-config = { version = "0.10.1", path = "../kernoid-config", features = ["log"] }
+kernoid-config = { version = "0.10.1", path = "../kernoid-config" }
+# Its arguments, error type and logger (kernoid's own `tracing` subscriber, the OTLP exporter a hook of it).
+kernoid-runtime = { version = "0.10.1", path = "../../kit/runtime", features = ["cli", "error", "logging", "serve"] }
 kernoid-accounts = { version = "0.10.1", path = "../kernoid-accounts" }
 kernoid-imap = { version = "0.10.1", path = "../kernoid-imap" }
 kernoid-dav = { version = "0.10.1", path = "../kernoid-dav" }

@@ -7,11 +7,12 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use futures_util::StreamExt;
 use jiff::Timestamp;
 use kernoid_accounts::{IdentityError, account::AccountInfo};
-use kernoid_config::{
-    Config, bail, ensure,
+use kernoid_config::Config;
+use kernoid_platform::privacy::{Covers, Hold, Kind, Privacy, Rule};
+use kernoid_runtime::{
+    bail, ensure,
     error::{self, Context},
 };
-use kernoid_platform::privacy::{Covers, Hold, Kind, Privacy, Rule};
 use kernoid_server::{privacy as rules, stores::Stores};
 use kernoid_store::events::EventStore;
 use tokio::io::AsyncWriteExt;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 
 use super::{Days, OPERATOR};
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum PrivacyCommand {
         /// The kinds of data kernoid keeps about people, why and for how long.
         Kinds,

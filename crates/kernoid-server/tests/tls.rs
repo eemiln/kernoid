@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use kernoid_config::Tls;
+use kernoid_runtime::Tls;
 use kernoid_server::certificate_files::FileCertificates;
 use rustls::{ClientConfig, ClientConnection, NamedGroup, ServerConnection, pki_types::ServerName};
 

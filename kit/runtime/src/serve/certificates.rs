@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Certificates from files that something else renews – a reverse proxy such as Caddy, or an ACME client: they are read
 //! again whenever they change, so that a renewal takes effect without a restart. A file that cannot be read keeps the
 //! certificate in use.

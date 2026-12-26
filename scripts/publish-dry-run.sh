@@ -33,8 +33,5 @@ cargo publish --workspace --dry-run --allow-dirty --config "$patches"
 echo "== tui"
 (cd tui && cargo publish --dry-run --allow-dirty --config "$patches")
 echo "== operator"
-# It takes a crate of the server's workspace, too.
-cp "$patches" target/publish-dry-run-operator.toml
-echo "kernoid-config = { path = \"$root/crates/kernoid-config\" }" >> target/publish-dry-run-operator.toml
-(cd operator && cargo publish --dry-run --allow-dirty --config "$root/target/publish-dry-run-operator.toml")
+(cd operator && cargo publish --dry-run --allow-dirty --config "$patches")
 echo "all packages built from their tarballs ($root)"

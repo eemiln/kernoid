@@ -205,7 +205,7 @@ impl Embedded {
 
     /// The certificates of the instances' domains, with `[http.acme]`: kernoid orders and renews them, and answers the
     /// CA on `http.acme.http_listen`. For a listener of the program's own –
-    /// `kernoid_config::serve::https(|builder| Ok(builder.with_cert_resolver(certificates)))`; [`serve`](Self::serve)
+    /// `kernoid_runtime::serve::https(|builder| Ok(builder.with_cert_resolver(certificates)))`; [`serve`](Self::serve)
     /// has them already. A certificate for a new domain is there within minutes, without a restart.
     pub fn certificates(&self) -> Option<Arc<acme::Certificates>> {
         self.certificates.clone()

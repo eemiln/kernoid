@@ -2,11 +2,9 @@
 //! `kernoid tenant`: organisations, their domains, policies and roles (KPR 0001).
 
 use kernoid_accounts::{CHALLENGE_LABEL, DnsResolver, role::Role as AccessRole};
-use kernoid_config::{
-    Config,
-    error::{self, Context},
-};
-use kernoid_config::{bail, format_err};
+use kernoid_config::Config;
+use kernoid_runtime::error::{self, Context};
+use kernoid_runtime::{bail, format_err};
 use kernoid_server::{removal, stores::Stores};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -14,7 +12,7 @@ use uuid::Uuid;
 use super::{Days, OPERATOR, PrincipalArgs, Quota, domain, identity, main_keys};
 use crate::MODULES;
 
-kernoid_core::commands! {
+kernoid_runtime::commands! {
     pub(crate) enum TenantCommand {
         /// Create a tenant in INSTANCE.
         Add {

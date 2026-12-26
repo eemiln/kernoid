@@ -2200,7 +2200,6 @@ dependencies = [
  "kernoid-accounts",
  "kernoid-codec",
  "kernoid-config",
- "kernoid-core",
  "kernoid-dav",
  "kernoid-files",
  "kernoid-groupware",
@@ -2212,6 +2211,7 @@ dependencies = [
  "kernoid-passport",
  "kernoid-platform",
  "kernoid-relay",
+ "kernoid-runtime",
  "kernoid-server",
  "kernoid-smtp",
  "kernoid-store",
@@ -2311,25 +2311,11 @@ dependencies = [
 name = "kernoid-config"
 version = "0.10.1"
 dependencies = [
- "axum",
- "http-body-util",
- "hyper-util",
  "ipnet",
- "kernoid-crypt",
- "log",
- "rustls",
- "rustls-pki-types",
+ "kernoid-runtime",
  "serde",
  "thiserror",
- "tokio",
- "tokio-rustls",
- "tokio-util",
  "toml 1.1.8+spec-1.1.0",
- "tower",
- "tower-http",
- "tracing",
- "tracing-core",
- "uuid",
 ]
 
 [[package]]
@@ -2714,6 +2700,7 @@ dependencies = [
  "kernoid-db",
  "kernoid-http",
  "kernoid-privacy",
+ "kernoid-runtime",
  "kernoid-spaces",
  "kernoid-store",
  "serde",
@@ -2734,10 +2721,9 @@ version = "0.10.1"
 dependencies = [
  "axum",
  "bytes",
- "kernoid-config",
- "kernoid-core",
  "kernoid-http",
  "kernoid-platform",
+ "kernoid-runtime",
  "rustix",
  "serde",
  "serde_json",
@@ -2746,6 +2732,28 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "kernoid-runtime"
+version = "0.10.1"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "hyper-util",
+ "ipnet",
+ "log",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "toml 1.1.8+spec-1.1.0",
+ "tower-http",
+ "tracing",
+ "tracing-core",
 ]
 
 [[package]]
@@ -2782,6 +2790,7 @@ dependencies = [
  "kernoid-privacy",
  "kernoid-relay",
  "kernoid-runner",
+ "kernoid-runtime",
  "kernoid-smtp",
  "kernoid-store",
  "kernoid-web",
