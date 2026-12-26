@@ -644,12 +644,12 @@ jobs:
       - name: The web build's packages are those of web/pnpm-lock.yaml
         run: nix build --no-link --print-build-logs .#kernoid-web.pnpmDeps
 
-  # The licence check (REUSE) and a sign-off (DCO) on every commit of a pull request, from falkoss/starterpack, pinned
-  # by commit.
+  # The licence check (REUSE), and a sign-off (DCO) on every commit of a pull request and of a push, from
+  # falkoss/starterpack, pinned by commit.
   licences:
-    uses: falkoss/starterpack/.github/workflows/reuse.yml@1e2fad7b6afb0f45f7d62d6a9472c97484ff4585
+    uses: falkoss/starterpack/.github/workflows/reuse.yml@7f3679ee20253e5626424af9ab27b25d383eef78
   sign-off:
-    uses: falkoss/starterpack/.github/workflows/dco.yml@1e2fad7b6afb0f45f7d62d6a9472c97484ff4585
+    uses: falkoss/starterpack/.github/workflows/dco.yml@7f3679ee20253e5626424af9ab27b25d383eef78
 
   # Builds the image for every change, for amd64 and arm64 – each on a runner of its own architecture, since
   # building Rust under emulation takes hours. From main, once every other check passed, each pushes its image by
