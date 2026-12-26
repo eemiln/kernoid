@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Format, lints, the sqlx query cache, tests against PostgreSQL and the API files of the documentation – on Linux and
-# on macOS; the kit (kit/, MIT); the web SDK, login UI and web app (types, tests, build); the terminal app (its own
-# Cargo workspace: format, lints, tests); the operator and its Helm chart; no Stalwart Enterprise License material; known
-# vulnerabilities and licences of the dependencies; the Nix flake; the container images build, start and are used
-# once, and are pushed to ghcr.io from main. Releases are release.yml's: a version tag checks nothing again, and this
-# workflow holds no permission to publish crates (no `id-token`). The licence check (REUSE) and the sign-off (DCO) come
-# from falkoss/starterpack, pinned by commit. Actions are pinned by commit, with the version as a comment.
+# on macOS; a build with the oldest Rust the crates name; the kit (kit/, MIT); the web SDK, login UI and web app
+# (types, tests, build); the terminal app (its own Cargo workspace: format, lints, tests); the operator and its Helm
+# chart; no Stalwart Enterprise License material; known vulnerabilities and licences of the dependencies; the Nix
+# flake; the container images build, start and are used once, and are pushed to ghcr.io from main. Releases are
+# release.yml's: a version tag checks nothing again, and this workflow holds no permission to publish crates (no
+# `id-token`). The licence check (REUSE) and the sign-off (DCO) come from falkoss/starterpack, pinned by commit.
+# Actions are pinned by commit, with the version as a comment.
 name: CI
 
 on:
@@ -124,6 +125,43 @@ jobs:
           ./target/debug/kernoid graphql-schema | diff - docs/api/schema.graphql
       - if: always()
         run: df -h .
+
+  # The oldest Rust the crates name (`rust-version` in their Cargo.toml): programs that build on them may be behind
+  # rust-toolchain.toml. sqlx asks for this one. Each workspace is checked, the parts behind features that take more
+  # dependencies, too; the tests run with rust-toolchain.toml's.
+  oldest-rust:
+    needs: plan
+    if: needs.plan.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: "1.94.1"
+      SQLX_OFFLINE: "true"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          workspaces: |
+            .
+            kit
+            tui
+            operator
+            kit/flutter/kernoid_bridge/rust
+      - name: The server
+        run: |
+          cargo check --locked --workspace
+          cargo check --locked -p kernoid-relay --features node,sqlite
+          cargo check --locked -p kernoid-platform --all-features
+      - name: The kit
+        working-directory: kit
+        run: |
+          cargo check --locked --workspace --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown
+          cargo check --locked -p kernoid-db --all-features
+          cargo check --locked -p kernoid-runtime --all-features
+      - name: The terminal app, the operator and the apps' bridge
+        run: |
+          for workspace in tui operator kit/flutter/kernoid_bridge/rust; do (cd "$workspace" && cargo check --locked); done
 
   # In two halves of about the same length, by crate; the second is whatever the first does not name.
   rust-test:
@@ -658,7 +696,7 @@ jobs:
   # Two images: kernoid's, and the relay's by itself (deploy/relay/Dockerfile). Each is started and used once before its
   # digest goes to `manifest` (scripts/image-check.sh).
   image:
-    needs: [docs, rust-checks, rust-test, rust-storage, rust-live, kit, flutter, flutter-sdk, macos, tui, operator, web, sdk, deps, nix, stalwart, licences]
+    needs: [docs, rust-checks, oldest-rust, rust-test, rust-storage, rust-live, kit, flutter, flutter-sdk, macos, tui, operator, web, sdk, deps, nix, stalwart, licences]
     strategy:
       matrix:
         image: [kernoid, kernoid-relay]
