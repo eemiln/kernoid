@@ -3,6 +3,9 @@
 //! (`kernoid-client`, here as `jmap`); the writing of messages (`compose`), forms and the order of tasks (`tasks`) are a
 //! library, so they can be tested apart from the screen.
 
+// The console of Windows has no safe interface (`system`).
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+
 pub mod compose;
 pub mod config;
 pub mod forms;

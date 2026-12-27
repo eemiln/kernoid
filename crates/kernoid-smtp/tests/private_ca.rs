@@ -53,10 +53,11 @@ async fn the_relay_may_have_a_private_ca_and_strangers_may_not() {
         }
     });
 
-    let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("ca.pem");
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ca-{}.pem", std::process::id()));
     std::fs::write(&file, ca.pem()).unwrap();
-    kernoid_http::tls::trust(kernoid_http::tls::roots(&file).unwrap()).unwrap();
+    let roots = kernoid_http::tls::roots(&file);
+    std::fs::remove_file(&file).unwrap();
+    kernoid_http::tls::trust(roots.unwrap()).unwrap();
     let relay = Relay { host: "localhost".into(), port: address.port(), implicit_tls: true, credentials: None };
     let message = b"From: a@x.test\r\nTo: b@y.test\r\n\r\nhello\r\n";
     submit(&relay, "x.test", "a@x.test", &["b@y.test".to_owned()], message, Duration::from_secs(5)).await.unwrap();

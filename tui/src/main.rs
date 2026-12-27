@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `kernoid-tui`: logs in with an address and an app password – or as a device, with a code entered on kernoid's
 //! login page – over JMAP and opens the app in the terminal.
+#![forbid(unsafe_code)]
 
 mod app;
 mod sync;

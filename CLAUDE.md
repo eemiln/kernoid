@@ -163,7 +163,7 @@ sharing, calendar, contacts, tasks, notices, dialogs, mouse … – has a file o
 (`kernoid_tui::RUNTIME`): the screen waits for each with `block`, the push stream and transfers run on it in the
 background. A **Cargo workspace of its own** like the kit – its dependencies are its own (and stay out of the server's
 image: `.dockerignore`), and CI checks it in a job of its own. The password comes from `KERNOID_PASSWORD`, a command or
-a prompt (read without echo, `src/system.rs`), never an argument. What it asks of the system is its own code in `src/system.rs` – the terminal's echo (termios through libc, the console's mode), the download directory; the app's only unsafe code is there (`unsafe_code` is denied elsewhere). The key store is the SDK's feature `keystore` (`kit/client/src/keystore/`), shared with kernoid's apps: the Keychain through security-framework, the Credential Manager through windows-sys – the kit's only unsafe code, `unsafe_code` is denied instead of forbidden for `kernoid-client` –, elsewhere the Secret Service through kernoid's own synchronous D-Bus client (`keystore/dbus.rs`, tested alone against GNOME Keyring with `rustc --test`). Dependencies are open ranges, pinned by `Cargo.lock`, and at least two weeks old when taken –
+a prompt (read without echo, `src/system.rs`), never an argument. What it asks of the system is its own code in `src/system.rs` – the terminal's echo (termios through rustix, on Windows the console's mode; back on after Ctrl+C and errors), the download directory; the app's only unsafe code is there, for Windows (on every other system the crate forbids it). The key store is the SDK's feature `keystore` (`kit/client/src/keystore/`), shared with kernoid's apps: the Keychain through security-framework, the Credential Manager through windows-sys – the kit's only unsafe code, `unsafe_code` is denied instead of forbidden for `kernoid-client` –, elsewhere the Secret Service through kernoid's own synchronous D-Bus client (`keystore/dbus.rs`, tested alone against GNOME Keyring with `rustc --test`). Dependencies are open ranges, pinned by `Cargo.lock`, and at least two weeks old when taken –
 `tui/scripts/check-age.py [--fix]` lists the younger ones in `Cargo.lock` (and sets them back); run it after
 changing the lock file.
 
@@ -682,4 +682,5 @@ docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint
   modules for interfaces of the system that have no safe form allow it: the Credential Manager of Windows
   (`kit/crypt/src/keystore/mod.rs`, feature `keystore`; without it the crate forbids unsafe code), AppKit and
   UserNotifications of macOS and the notification area of Windows (`kit/desktop/src/macos`, `kit/desktop/src/windows`; on
-  every other system the crate forbids unsafe code), and the terminal's echo (`tui/src/system.rs`).
+  every other system the crate forbids unsafe code), and the console's echo on Windows (`tui/src/system.rs`; on every other
+  system the crate forbids unsafe code).

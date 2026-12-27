@@ -10,12 +10,15 @@ use kernoid_runtime::Tls;
 use kernoid_server::certificate_files::FileCertificates;
 use rustls::{ClientConfig, ClientConnection, NamedGroup, ServerConnection, pki_types::ServerName};
 
-fn server() -> (Arc<rustls::ServerConfig>, rustls::RootCertStore, tempfile::TempDir) {
+#[path = "../src/tests/tempdir.rs"]
+mod tempdir;
+
+fn server() -> (Arc<rustls::ServerConfig>, rustls::RootCertStore, tempdir::Dir) {
     use kernoid_crypt::pki::issue::{Algorithm, KeyPair, Params};
     let key = KeyPair::generate(Algorithm::EcdsaP256).unwrap();
     let certificate = Params::new(["mail.example.org"]).self_signed(&key).unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let tls = Tls { certificate: directory.path().join("cert.pem"), key: directory.path().join("key.pem") };
+    let directory = tempdir::Dir::new();
+    let tls = Tls { certificate: directory.path("cert.pem"), key: directory.path("key.pem") };
     std::fs::write(&tls.certificate, certificate.pem()).unwrap();
     std::fs::write(&tls.key, key.pkcs8_pem().as_bytes()).unwrap();
     let files = FileCertificates::load(&tls.certificate, &tls.key).unwrap();

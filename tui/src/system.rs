@@ -3,9 +3,8 @@
 //! (`read_hidden`: termios on Unix, the console's mode on Windows) and the user's download directory (`download_dir`).
 //! The system's key store is the SDK's (`kernoid_client::keystore`), shared with kernoid's apps.
 //!
-//! The only unsafe code of the app is here – calls of the C interfaces of termios (libc) and of Windows (windows-sys),
-//! each with what it relies on.
-#![allow(unsafe_code, reason = "termios and the Windows API are C interfaces; each call says what it relies on")]
+//! The only unsafe code of the app is here, and only on Windows: calls of the console's C interface (windows-sys), each
+//! with what it relies on.
 
 use std::path::PathBuf;
 
@@ -16,39 +15,107 @@ pub fn read_hidden(prompt: &str) -> Result<String, String> {
 
 #[cfg(unix)]
 mod terminal {
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::fd::AsRawFd;
+    use std::fs::File;
+    use std::io::{Error, ErrorKind, Read, Result, Write};
 
-    pub fn read_hidden(prompt: &str) -> std::io::Result<String> {
+    use rustix::process::{Signal, getpid, kill_process};
+    use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr};
+
+    /// What a special character is set to so that no key is it (`_POSIX_VDISABLE`).
+    const NO_KEY: u8 = if cfg!(any(target_os = "linux", target_os = "android")) { 0 } else { 0xff };
+
+    /// What came of asking.
+    #[derive(Debug, PartialEq)]
+    pub enum Typed {
+        Line(String),
+        /// Ctrl+C or Ctrl+\, whose signal is still to be sent.
+        Stopped(Signal),
+    }
+
+    pub fn read_hidden(prompt: &str) -> Result<String> {
         // The terminal itself, also when the standard streams are redirected.
-        let mut tty = std::fs::OpenOptions::new().read(true).write(true).open("/dev/tty")?;
-        let fd = tty.as_raw_fd();
-        // SAFETY: an all-zero termios is a valid value to be overwritten; `fd` is open for the whole function.
-        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
-        // SAFETY: `fd` is an open descriptor and `settings` a valid termios to write to.
-        if unsafe { libc::tcgetattr(fd, &mut settings) } != 0 {
-            return Err(std::io::Error::last_os_error());
+        let tty = File::options().read(true).write(true).open("/dev/tty")?;
+        match ask(&tty, prompt)? {
+            Typed::Line(line) => Ok(line),
+            Typed::Stopped(signal) => {
+                // Now that the echo is on again, what the key does otherwise: it ends the program.
+                kill_process(getpid(), signal)?;
+                Err(Error::new(ErrorKind::Interrupted, "interrupted"))
+            }
         }
-        let shown = settings;
-        settings.c_lflag &= !libc::ECHO;
-        // The newline the user types is still shown.
-        settings.c_lflag |= libc::ECHONL;
+    }
+
+    /// The terminal with its echo off; as it was before when dropped, also when reading fails or panics.
+    struct Hidden<'a> {
+        tty: &'a File,
+        before: Termios,
+    }
+
+    impl<'a> Hidden<'a> {
+        /// Ctrl+C and Ctrl+\ end the line instead of the program, which could not turn the echo on again.
+        fn new(tty: &'a File) -> Result<Self> {
+            let before = tcgetattr(tty)?;
+            let mut hidden = before.clone();
+            hidden.local_modes.remove(LocalModes::ECHO);
+            // The newline the user types is still shown.
+            hidden.local_modes.insert(LocalModes::ECHONL);
+            for (key, end) in
+                [(SpecialCodeIndex::VINTR, SpecialCodeIndex::VEOL), (SpecialCodeIndex::VQUIT, SpecialCodeIndex::VEOL2)]
+            {
+                hidden.special_codes[end] = before.special_codes[key];
+                hidden.special_codes[key] = NO_KEY;
+            }
+            let guard = Self { tty, before };
+            tcsetattr(tty, OptionalActions::Now, &hidden)?;
+            Ok(guard)
+        }
+
+        /// The signal of a key that ends the line.
+        fn signal(&self, key: u8) -> Option<Signal> {
+            let is = |index| key != NO_KEY && key == self.before.special_codes[index];
+            if is(SpecialCodeIndex::VINTR) {
+                Some(Signal::INT)
+            } else {
+                is(SpecialCodeIndex::VQUIT).then_some(Signal::QUIT)
+            }
+        }
+    }
+
+    impl Drop for Hidden<'_> {
+        fn drop(&mut self) {
+            let _ = tcsetattr(self.tty, OptionalActions::Now, &self.before);
+        }
+    }
+
+    /// Reads a line of `tty` without showing it.
+    pub fn ask(mut tty: &File, prompt: &str) -> Result<Typed> {
+        let hidden = Hidden::new(tty)?;
         tty.write_all(prompt.as_bytes())?;
         tty.flush()?;
-        // SAFETY: as above; the settings are put back below on every path.
-        if unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) } != 0 {
-            return Err(std::io::Error::last_os_error());
+        let (mut line, mut piece) = (Vec::new(), [0; 1024]);
+        // The terminal hands out one line at a time.
+        loop {
+            let read = match tty.read(&mut piece) {
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                read => read?,
+            };
+            line.extend_from_slice(&piece[..read]);
+            let Some(&last) = piece[..read].last() else { break };
+            if let Some(signal) = hidden.signal(last) {
+                tty.write_all(b"\n")?;
+                return Ok(Typed::Stopped(signal));
+            }
+            if last == b'\n' {
+                break;
+            }
         }
-        let mut line = String::new();
-        let read = BufReader::new(&tty).read_line(&mut line);
-        // SAFETY: as above, with the settings read at the start.
-        unsafe { libc::tcsetattr(fd, libc::TCSANOW, &shown) };
-        read?;
-        Ok(super::without_newline(line))
+        let line = String::from_utf8(line).map_err(|error| Error::new(ErrorKind::InvalidData, error.utf8_error()))?;
+        Ok(Typed::Line(super::without_newline(line)))
     }
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code, reason = "the console's mode is a C interface; each call says what it relies on")]
 mod terminal {
     use std::io::Write;
     use windows_sys::Win32::System::Console::{
@@ -140,5 +207,92 @@ mod tests {
     fn line_ends() {
         assert_eq!(without_newline("secret\r\n".into()), "secret");
         assert_eq!(without_newline("se cret\n".into()), "se cret");
+    }
+
+    /// A terminal of the test's own: what it shows and is typed into, and the program's side.
+    #[cfg(unix)]
+    mod terminal {
+        use std::fs::File;
+        use std::io::{ErrorKind, Read, Write};
+
+        use rustix::process::Signal;
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        use rustix::termios::{LocalModes, SpecialCodeIndex, tcgetattr};
+
+        use super::super::terminal::{Typed, ask};
+
+        /// What `ask` makes of `keys` typed at its prompt, and what the terminal showed.
+        fn typed(keys: &[u8]) -> (std::io::Result<Typed>, Vec<u8>) {
+            let screen = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+            grantpt(&screen).unwrap();
+            unlockpt(&screen).unwrap();
+            let name = ptsname(&screen, Vec::new()).unwrap().into_string().unwrap();
+            let tty = File::options().read(true).write(true).open(name).unwrap();
+            let mut screen = File::from(screen);
+
+            let state = || {
+                let now = tcgetattr(&tty).unwrap();
+                let codes =
+                    [SpecialCodeIndex::VINTR, SpecialCodeIndex::VQUIT, SpecialCodeIndex::VEOL, SpecialCodeIndex::VEOL2];
+                (now.local_modes, codes.map(|code| now.special_codes[code]))
+            };
+            let before = state();
+            assert!(before.0.contains(LocalModes::ECHO));
+            let (read, shown) = std::thread::scope(|scope| {
+                let asked = scope.spawn(|| ask(&tty, "Password: "));
+                let mut shown = Vec::new();
+                while !shown.ends_with(b"Password: ") {
+                    let mut byte = [0];
+                    screen.read_exact(&mut byte).unwrap();
+                    shown.push(byte[0]);
+                }
+                assert!(!state().0.contains(LocalModes::ECHO));
+                screen.write_all(keys).unwrap();
+                (asked.join().unwrap(), shown)
+            });
+            assert_eq!(state(), before, "as it was");
+            // Shown again: what is typed from here on.
+            screen.write_all(b"after").unwrap();
+            let mut shown = shown;
+            while !shown.ends_with(b"after") {
+                let mut byte = [0];
+                screen.read_exact(&mut byte).unwrap();
+                shown.push(byte[0]);
+            }
+            (read, shown)
+        }
+
+        #[test]
+        fn a_line_is_read_and_not_shown() {
+            let (read, shown) = typed("gehe\u{7f}im\n".as_bytes());
+            assert_eq!(read.unwrap(), Typed::Line("gehim".into()));
+            assert_eq!(String::from_utf8(shown).unwrap(), "Password: \r\nafter");
+        }
+
+        #[test]
+        fn a_long_line_is_read_whole() {
+            // Below what a terminal takes in one line (macOS 1024).
+            let long = "x".repeat(1000);
+            assert_eq!(typed(format!("{long}\n").as_bytes()).0.unwrap(), Typed::Line(long));
+        }
+
+        #[test]
+        fn the_echo_is_back_after_ctrl_c() {
+            for (key, signal) in [(3, Signal::INT), (0x1c, Signal::QUIT)] {
+                let (read, shown) = typed(&[b'a', b'b', key]);
+                assert_eq!(read.unwrap(), Typed::Stopped(signal));
+                assert_eq!(String::from_utf8(shown).unwrap(), "Password: \r\nafter");
+            }
+        }
+
+        #[test]
+        fn the_echo_is_back_after_an_error() {
+            assert_eq!(typed(b"\xff\n").0.unwrap_err().kind(), ErrorKind::InvalidData);
+        }
+
+        #[test]
+        fn ctrl_d_is_an_empty_line() {
+            assert_eq!(typed(&[4]).0.unwrap(), Typed::Line(String::new()));
+        }
     }
 }
