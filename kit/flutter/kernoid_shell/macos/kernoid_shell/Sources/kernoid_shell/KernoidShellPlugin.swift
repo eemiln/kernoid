@@ -9,6 +9,7 @@ public class KernoidShellPlugin: NSObject, FlutterPlugin {
         guard let view = registrar.viewController?.view else { return }
         let channel = FlutterMethodChannel(
             name: "dev.kernoid.kernoid_shell/drop", binaryMessenger: registrar.messenger)
+        DroppedFiles.clear()
         view.addSubview(DropView(frame: view.bounds, channel: channel))
     }
 }
@@ -53,13 +54,7 @@ private final class DropView: NSView {
             return true
         }
         let promises = board.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
-        // A folder for each drop: two may promise files of the same name.
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dropped", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        guard !promises.isEmpty,
-            (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
-        else {
+        guard !promises.isEmpty, let folder = DroppedFiles.folder() else {
             draggingExited(sender)
             return false
         }
@@ -79,12 +74,15 @@ private final class DropView: NSView {
                 }
             }
         }
-        all.notify(queue: .main) { self.dropped(written, at: place) }
+        // The app answers once it has done with the files, or did not take them.
+        all.notify(queue: .main) {
+            self.dropped(written, at: place) { _ in DroppedFiles.remove(folder) }
+        }
         return true
     }
 
-    private func dropped(_ urls: [URL], at place: [String: Any]) {
-        channel.invokeMethod("dropped", arguments: place.merging(["paths": urls.map(\.path)]) { $1 })
+    private func dropped(_ urls: [URL], at place: [String: Any], done: FlutterResult? = nil) {
+        channel.invokeMethod("dropped", arguments: place.merging(["paths": urls.map(\.path)]) { $1 }, result: done)
     }
 
     /// In pixels, from the top left, as Flutter counts.

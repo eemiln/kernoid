@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -26,7 +27,8 @@ class _Drops {
         case 'left':
           target._over(null);
         case 'dropped':
-          target._dropped(_place(arguments), (arguments['paths'] as List<Object?>? ?? const []).cast<String>());
+          // The system's side removes files that were made for this drop when it hears that this is over.
+          await target._dropped(_place(arguments), (arguments['paths'] as List<Object?>? ?? const []).cast<String>());
       }
     }
   }
@@ -44,8 +46,9 @@ class KFileDrop extends StatefulWidget {
 
   final Widget child;
 
-  /// The paths of what was dropped, at least one.
-  final ValueChanged<List<String>> onDrop;
+  /// The paths of what was dropped, at least one. Files that a program made only for the drop are there until the
+  /// future it returns ends: return one that ends when they were read.
+  final FutureOr<void> Function(List<String> paths) onDrop;
 
   /// Whether files are held over it now; false before [onDrop], too.
   final ValueChanged<bool>? onHover;
@@ -93,10 +96,10 @@ class _KFileDropState extends State<KFileDrop> {
     widget.onHover?.call(hovered);
   }
 
-  void _dropped(Offset place, List<String> paths) {
+  Future<void> _dropped(Offset place, List<String> paths) async {
     final here = _isHere(place);
     _over(null);
-    if (here && paths.isNotEmpty) widget.onDrop(paths);
+    if (here && paths.isNotEmpty) await widget.onDrop(paths);
   }
 
   @override

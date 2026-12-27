@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_shell/widgets/drop.dart';
@@ -112,5 +114,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _say(tester, 'dropped', const Offset(150, 60), ['/a']);
     expect(heard, [true, false]);
+  });
+
+  testWidgets('the system hears that a drop is over when its files were read', (tester) async {
+    final read = Completer<void>();
+    await tester.pumpWidget(
+      KApp(
+        mode: KThemeMode.light,
+        onGenerateTitle: (_) => 'kernoid',
+        localizationsDelegates: const [DefaultWidgetsLocalizations.delegate],
+        supportedLocales: const [Locale('en')],
+        home: KFileDrop(onDrop: (_) => read.future, child: const SizedBox.expand()),
+      ),
+    );
+    await tester.pump();
+    var answered = false;
+    unawaited(
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'dev.kernoid.kernoid_shell/drop',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('dropped', {
+            'x': 9.0,
+            'y': 9.0,
+            'paths': ['/a'],
+          }),
+        ),
+        (_) => answered = true,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    expect(answered, isFalse);
+    read.complete();
+    await tester.pump();
+    expect(answered, isTrue);
   });
 }
