@@ -511,7 +511,7 @@ async fn one_request_of_a_kind_at_a_time(db: Db) {
 on_both!(privacy: an_export_larger_than_a_part after kernoid_store::MIGRATOR);
 async fn an_export_larger_than_a_part(db: Db) {
     let it = program(db).await;
-    it.store.large.store(10, Ordering::Relaxed);
+    it.store.large.store(12, Ordering::Relaxed);
     let request = it.ask("alice", Kind::Export).await;
     it.work(Timestamp::now()).await;
     let view = it.privacy.request_view(request).await.unwrap();
