@@ -8,3 +8,7 @@ pub mod pdf;
 pub mod program;
 pub mod provider;
 mod sealed;
+
+/// Counts what reading a PDF takes; for all else it is the system's (`pdf/watch.rs`).
+#[global_allocator]
+static ALLOCATOR: pdf::Counting = pdf::Counting;

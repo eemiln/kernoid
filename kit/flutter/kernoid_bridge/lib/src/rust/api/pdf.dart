@@ -37,6 +37,9 @@ abstract class PdfPicture implements RustOpaqueInterface {
   /// Pictures are missing: they cannot be read.
   bool get missingImages;
 
+  /// Something else is missing: it cannot be read, or would cost too much.
+  bool get missingParts;
+
   int get width;
 }
 
@@ -59,4 +62,7 @@ enum PdfError {
 
   /// It cannot be drawn.
   failed,
+
+  /// Another PDF does not come to an end; nothing begins beside it.
+  busy,
 }

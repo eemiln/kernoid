@@ -6,7 +6,7 @@ edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/LaurenzV/hayro"
-description = "The fonts of PDF files; only its Cargo.toml is changed"
+description = "Reads the fonts of PDF files, with kernoid's changes"
 publish = false
 autoexamples = false
 

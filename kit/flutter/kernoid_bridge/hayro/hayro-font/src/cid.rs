@@ -35,6 +35,7 @@ pub(crate) struct Type0Font {
     font_flags: Option<FontFlags>,
     fallback: bool,
     to_unicode_is_cid_indexed: bool,
+    numbered_as_usual: bool,
 }
 
 impl Type0Font {
@@ -124,6 +125,15 @@ impl Type0Font {
             .get::<Name<'_>>(BASE_FONT)
             .map(|n| strip_subset_prefix(n.as_str()).to_string());
 
+        // kernoid: see `usual_char`. The numbers of glyphs are only those of a TrueType font.
+        let numbered_as_usual = fallback
+            && descendant_font
+                .get::<Name<'_>>(SUBTYPE)
+                .is_some_and(|subtype| subtype.as_str() == "CIDFontType2")
+            && dict
+                .get::<Name<'_>>(BASE_FONT)
+                .is_some_and(|name| is_numbered_as_usual(name.as_str()));
+
         let font_flags = font_descriptor
             .get::<u32>(FLAGS)
             .and_then(FontFlags::from_bits);
@@ -142,6 +152,7 @@ impl Type0Font {
             font_flags,
             fallback,
             to_unicode_is_cid_indexed,
+            numbered_as_usual,
         })
     }
 
@@ -156,10 +167,18 @@ impl Type0Font {
             code.value
         };
 
-        if self.fallback
-            && let Some(glyph) = self.map_via_unicode(to_unicode_key)
-        {
-            return glyph;
+        if self.fallback {
+            if let Some(glyph) = self.map_via_unicode(to_unicode_key) {
+                return glyph;
+            }
+            if let Some(c) = self.usual_char(cid) {
+                return self.char_glyph(c).unwrap_or(GlyphId::NOTDEF);
+            }
+            // kernoid: a character the font lacks is missing. Its number in the file is one of the font that was meant,
+            // and another character in this one – unless both number them by the same collection.
+            if !self.program.is_cid_keyed() || !self.to_unicode_is_cid_indexed {
+                return GlyphId::NOTDEF;
+            }
         }
 
         match self.program.kind() {
@@ -196,14 +215,14 @@ impl Type0Font {
         })?;
 
         let string = match unicode {
-            // kernoid: a character the font lacks is missing. Its number in the file is one of the font that was meant,
-            // and another character in this one.
-            BfString::Char(c) if self.program.kind() == ProgramKind::Sfnt => {
-                return Some(self.char_glyph(c).unwrap_or(GlyphId::NOTDEF));
-            }
             BfString::Char(c) => return self.char_glyph(c),
             BfString::String(s) => s,
         };
+
+        // kernoid: letters that are drawn as one.
+        if let Some((_, ligature)) = LIGATURES.iter().find(|(letters, _)| *letters == string) {
+            return self.char_glyph(*ligature);
+        }
 
         if !self.to_unicode_is_cid_indexed || self.program.kind() != ProgramKind::Sfnt {
             return None;
@@ -221,7 +240,28 @@ impl Type0Font {
         Some(glyph.unwrap_or(GlyphId::NOTDEF))
     }
 
+    /// kernoid: the character of a glyph's number in the font that was meant, where the file tells it no other way.
+    fn usual_char(&self, cid: u32) -> Option<char> {
+        if !self.numbered_as_usual || self.to_unicode.is_some() {
+            return None;
+        }
+        let glyph = self.cid_to_gid_map.map(cid as u16).to_u32();
+        (3..=97).contains(&glyph).then(|| char::from_u32(glyph + 29))?
+    }
+
+    /// kernoid: whether a character that has no glyph would be seen, had the file brought its font.
+    pub(crate) fn lacks(&self, code: CharCode) -> bool {
+        self.fallback
+            && match self.char_code_to_unicode(code) {
+                Some(string) => crate::is_seen(&string),
+                // The first numbers are those of no character and of spaces.
+                None => self.code_to_cid(code).is_some_and(|cid| cid > 3),
+            }
+    }
+
     fn char_glyph(&self, c: char) -> Option<GlyphId> {
+        // kernoid: as wide as a space, and as empty.
+        let c = if c == '\u{a0}' { ' ' } else { c };
         match self.program.kind() {
             ProgramKind::Sfnt => self.program.cmap_glyph(c),
             ProgramKind::Cff | ProgramKind::Type1 => {
@@ -348,6 +388,23 @@ impl Type0Font {
             char::from_u32(value).map(BfString::Char)
         })
     }
+}
+
+/// kernoid: what `ToUnicode` maps write as letters, and fonts have as one character.
+const LIGATURES: [(&str, char); 5] =
+    [("ff", '\u{fb00}'), ("fi", '\u{fb01}'), ("fl", '\u{fb02}'), ("ffi", '\u{fb03}'), ("ffl", '\u{fb04}')];
+
+/// kernoid: Microsoft's Arial, Times New Roman and Courier New number the characters of ASCII in their order, the space
+/// being the third, in all versions. A part of a font (`ABCDEF+Arial`) may be numbered anew, and others of the family
+/// (Arial Black, Arial Narrow, Arial Unicode) are not known to do so.
+fn is_numbered_as_usual(name: &str) -> bool {
+    let name = name.replace(' ', "");
+    let (family, style) = name.split_once([',', '-']).unwrap_or((&name, ""));
+    matches!(
+        family,
+        "Arial" | "ArialMT" | "TimesNewRoman" | "TimesNewRomanPS" | "TimesNewRomanPSMT" | "CourierNew" | "CourierNewPS"
+            | "CourierNewPSMT"
+    ) && matches!(style.trim_end_matches("MT"), "" | "Bold" | "Italic" | "BoldItalic")
 }
 
 #[derive(Debug, Default)]

@@ -182,10 +182,13 @@ affected.
   `pdfium_dart` any more, nor their entries in `dependency_overrides`, and downloads no library when it is built.
   `PdfView` is used as before. New: form fields and annotations without an appearance of their own are drawn; text whose Chinese,
   Japanese or Korean font the file does not bring is drawn with the system's; layers follow expressions and what they are
-  for; what cannot be shown is said above the pages. A file that would take too much memory or time is stopped, without the
-  app. Pictures differ from PDFium's in edges and shades; a cut-off JBIG2 picture is missing, with a note, where
+  for. Text whose font is not there, damaged pictures and other parts that cannot be read or would cost too much are left out, and a
+  note above the pages says so; a file with a password is named as such. A page that would take too much memory or time is stopped, without
+  the app; if one cannot be stopped, no other PDF is opened until it ends or the app is started anew, and the person is told.
+  Pictures differ from PDFium's in edges and shades; a cut-off JBIG2 picture is missing, with a note, where
   PDFium showed its beginning. Four of hayro's crates are in the bridge with changes of ours
-  (`kit/flutter/kernoid_bridge/hayro/README.md`).
+  (`kit/flutter/kernoid_bridge/hayro/README.md`). The bridge has an allocator of its own for this: a program's crate
+  that builds on it cannot set another.
 - **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
   does, and may have no parameter twice (RFC 6749).
 - **kernoid-auth:** the same, also for a callback that says the login failed. A callback that named another provider was

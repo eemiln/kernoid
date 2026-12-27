@@ -1,3 +1,4 @@
+use super::jpx_cost;
 use crate::budget;
 use crate::bit_reader::BitWriter;
 use crate::filter::FilterResult;
@@ -28,6 +29,12 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         cancel: Some(hayro_jpeg2000::CancelHandle::new(|| !budget::go_on())),
     };
 
+    // kernoid: within the budget. The headers tell what the decoder will ask for before it has read anything.
+    let cost = jpx_cost::read(data)?;
+    if !budget::fits(usize::try_from(cost.records).unwrap_or(usize::MAX)) {
+        return None;
+    }
+
     let image = params
         .num_components
         .filter(|_| !params.is_indexed)
@@ -57,9 +64,9 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         },
     };
     let has_alpha = image.has_alpha();
-    // kernoid: within the budget. The decoder works on a 32-bit number for each sample.
-    let samples = usize::from(cs.num_components()) + usize::from(has_alpha);
-    if !budget::fits((width as usize).saturating_mul(height as usize).saturating_mul(samples * 5)) {
+    // kernoid: its samples, of all components, whatever the colour space makes of them.
+    let bytes = cost.records.saturating_add(cost.samples(width, height));
+    if !budget::fits(usize::try_from(bytes).unwrap_or(usize::MAX)) {
         return None;
     }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();

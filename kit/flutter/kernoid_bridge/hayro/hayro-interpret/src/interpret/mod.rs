@@ -53,10 +53,15 @@ pub struct InterpreterSettings {
     pub render_content: RenderContent,
     /// kernoid: makes up the appearance of an annotation that has none.
     pub appearance: Option<AppearanceFn>,
+    /// kernoid: whether to draw what `appearance` makes up instead of an annotation's own appearance, as a form can ask.
+    pub renew_appearance: Option<RenewAppearanceFn>,
 }
 
 /// kernoid: a callback for the annotations without an appearance.
 pub type AppearanceFn = Arc<dyn for<'a> Fn(&Dict<'a>, &'a XRef) -> Option<Appearance<'a>> + Send + Sync>;
+
+/// kernoid: a callback for the annotations with one.
+pub type RenewAppearanceFn = Arc<dyn Fn(&Dict<'_>, &XRef) -> bool + Send + Sync>;
 
 /// kernoid: what stands for the appearance of an annotation.
 pub struct Appearance<'a> {
@@ -87,6 +92,7 @@ impl Default for InterpreterSettings {
             warning_sink: Arc::new(|_| {}),
             render_content: RenderContent::all(),
             appearance: None,
+            renew_appearance: None,
         }
     }
 }
@@ -131,6 +137,11 @@ pub fn interpret_page<'a>(
         && let Some(annot_arr) = page.raw().get::<Array<'_>>(ANNOTS)
     {
         for annot in annot_arr.filter_iter::<Dict<'_>>() {
+            // kernoid: within the budget.
+            if !budget::go_on() {
+                break;
+            }
+
             interpret_annotation(&annot, resources, context, device);
         }
     }
@@ -164,8 +175,19 @@ fn draw_annotation<'a>(
     context: &mut Context<'a>,
     device: &mut impl Device<'a>,
 ) {
-    if let Some(apx) = appearance_stream(annot).and_then(|o| FormXObject::new(&o)) {
+    // kernoid: what is there, but cannot be read, is missing.
+    let own = appearance_stream(annot);
+    let readable = own.as_ref().and_then(FormXObject::new);
+    if own.is_some() && readable.is_none() || own.is_none() && has_unreadable_appearance(annot) {
+        (context.settings.warning_sink)(InterpreterWarning::UnresolvedAnnotationAppearance);
+    }
+    // kernoid: the file asks for a new one.
+    let renew = context.settings.renew_appearance.clone();
+    let readable = readable.filter(|_| !renew.is_some_and(|renew| renew(annot, context.xref)));
+
+    if let Some(apx) = readable {
         let Some(rect) = annot.get::<Rect>(RECT) else {
+            budget::leave_out();
             return;
         };
 
@@ -221,8 +243,22 @@ fn draw_annotation<'a>(
         if layer {
             device.pop_transparency_group();
         }
-    } else if annot.get::<Dict<'_>>(AP).is_some() {
-        (context.settings.warning_sink)(InterpreterWarning::UnresolvedAnnotationAppearance);
+    }
+}
+
+/// kernoid: whether an annotation has an appearance that is not one. A state may be without any: a box that is not
+/// ticked.
+fn has_unreadable_appearance(annot: &Dict<'_>) -> bool {
+    let Some(appearances) = annot.get::<Dict<'_>>(AP) else {
+        return annot.get::<Object<'_>>(AP).is_some_and(|ap| !matches!(ap, Object::Null(_)));
+    };
+    match appearances.get::<Object<'_>>(N) {
+        Some(Object::Dict(states)) => annot
+            .get::<Name<'_>>(AS)
+            .and_then(|state| states.get::<Object<'_>>(state))
+            .is_some_and(|state| !matches!(state, Object::Null(_))),
+        None | Some(Object::Null(_)) => false,
+        Some(_) => true,
     }
 }
 
@@ -246,6 +282,8 @@ pub fn interpret<'a>(
 ) {
     let num_states = context.num_states();
     let mut font_dict_cache = FxHashMap::<Name<'a>, Dict<'a>>::default();
+
+    let mut compatible = 0;
 
     context.save_state();
 
@@ -653,7 +691,7 @@ pub fn interpret<'a>(
                 let cache = context.interpreter_cache.object_cache.clone();
                 let warning_sink = context.settings.warning_sink.clone();
                 let transfer_function = context.compositing().transfer_function.clone();
-                if let Some(x_object) = resources.get_x_object(x.0).and_then(|s| {
+                let x_object = resources.get_x_object(x.0).and_then(|s| {
                     XObject::new(
                         &s,
                         |name| context.get_color_space(resources, name),
@@ -661,8 +699,12 @@ pub fn interpret<'a>(
                         &cache,
                         transfer_function.clone(),
                     )
-                }) {
+                });
+                if let Some(x_object) = x_object {
                     x_object.draw(resources, context, device);
+                } else if context.ocg_state.is_visible() {
+                    // kernoid: nothing is missing without a word.
+                    budget::leave_out();
                 }
             }
             TypedInstruction::InlineImage(i) => {
@@ -677,6 +719,8 @@ pub fn interpret<'a>(
                     transfer_function,
                 ) {
                     x_object.draw(context, device);
+                } else if context.ocg_state.is_visible() {
+                    budget::leave_out();
                 }
             }
             TypedInstruction::TextRise(t) => {
@@ -719,10 +763,17 @@ pub fn interpret<'a>(
 
                     context.pop_root_transform();
                     context.restore_state(device);
+                } else {
+                    // kernoid: nothing is missing without a word.
+                    budget::leave_out();
                 }
             }
-            TypedInstruction::BeginCompatibility(_) => {}
-            TypedInstruction::EndCompatibility(_) => {}
+            TypedInstruction::BeginCompatibility(_) => compatible += 1,
+            TypedInstruction::EndCompatibility(_) => compatible -= 1,
+            // kernoid: not an instruction, or not with these operands. In between `BX` and `EX` that is no mistake.
+            TypedInstruction::Fallback(_) if compatible <= 0 && context.ocg_state.is_visible() => {
+                budget::leave_out();
+            }
             TypedInstruction::ColorGlyph(_) => {}
             TypedInstruction::ShowTextWithParameters(t) => {
                 context.text_state_mut().word_space = t.0.as_f32();

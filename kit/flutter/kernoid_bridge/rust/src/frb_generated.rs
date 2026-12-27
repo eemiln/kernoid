@@ -43,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1786311157;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -540020247;
 
 // Section: executor
 
@@ -6639,6 +6639,45 @@ fn wire__crate__api__pdf__PdfPicture_missing_images_impl(
         },
     )
 }
+fn wire__crate__api__pdf__PdfPicture_missing_parts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "PdfPicture_missing_parts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_)
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that =
+                <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PdfPicture>>>::sse_decode(
+                    &mut deserializer,
+                );
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                    flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::pdf::PdfPicture::missing_parts(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__pdf__PdfPicture_width_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -8659,6 +8698,7 @@ impl SseDecode for crate::api::pdf::PdfError {
             3 => crate::api::pdf::PdfError::TooSlow,
             4 => crate::api::pdf::PdfError::Closed,
             5 => crate::api::pdf::PdfError::Failed,
+            6 => crate::api::pdf::PdfError::Busy,
             _ => unreachable!("Invalid variant for PdfError: {}", inner),
         };
     }
@@ -9172,18 +9212,18 @@ fn pde_ffi_dispatcher_primary_impl(
         129 => wire__crate__api__kernoid__Kernoid_watch_login_impl(port, ptr, rust_vec_len, data_len),
         132 => wire__crate__api__pdf__PdfFile_draw_impl(port, ptr, rust_vec_len, data_len),
         133 => wire__crate__api__pdf__PdfFile_open_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__tray__TrayIcon_chosen_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__tray__TrayIcon_remove_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__tray__TrayIcon_start_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__kernoid__init_app_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__key_store__key_store_delete_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__key_store__key_store_read_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__key_store__key_store_write_impl(port, ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__program__program_call_impl(port, ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__program__program_watch_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__kernoid__sync_report_default_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__windows_files__windows_files_start_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__windows_files__windows_files_stop_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__tray__TrayIcon_chosen_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__tray__TrayIcon_remove_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__tray__TrayIcon_start_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__kernoid__init_app_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__key_store__key_store_delete_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__key_store__key_store_read_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__key_store__key_store_write_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__program__program_call_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__program__program_watch_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__kernoid__sync_report_default_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__windows_files__windows_files_start_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__windows_files__windows_files_stop_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9219,11 +9259,12 @@ fn pde_ffi_dispatcher_sync_impl(
         136 => wire__crate__api__pdf__PdfPicture_height_impl(ptr, rust_vec_len, data_len),
         137 => wire__crate__api__pdf__PdfPicture_missing_fonts_impl(ptr, rust_vec_len, data_len),
         138 => wire__crate__api__pdf__PdfPicture_missing_images_impl(ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__pdf__PdfPicture_width_impl(ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__tray__TrayIcon_visible_impl(ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__windows_files__windows_files_available_impl(ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__windows_files__windows_files_configured_impl(ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__windows_files__windows_files_status_impl(ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__pdf__PdfPicture_missing_parts_impl(ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__pdf__PdfPicture_width_impl(ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__tray__TrayIcon_visible_impl(ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__windows_files__windows_files_available_impl(ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__windows_files__windows_files_configured_impl(ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__windows_files__windows_files_status_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -10021,6 +10062,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::pdf::PdfError {
             Self::TooSlow => 3.into_dart(),
             Self::Closed => 4.into_dart(),
             Self::Failed => 5.into_dart(),
+            Self::Busy => 6.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -11536,6 +11578,7 @@ impl SseEncode for crate::api::pdf::PdfError {
                 crate::api::pdf::PdfError::TooSlow => 3,
                 crate::api::pdf::PdfError::Closed => 4,
                 crate::api::pdf::PdfError::Failed => 5,
+                crate::api::pdf::PdfError::Busy => 6,
                 _ => {
                     unimplemented!("");
                 }

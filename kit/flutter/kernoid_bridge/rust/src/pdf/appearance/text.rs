@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use hayro::hayro_interpret::hayro_cmap::{CMap, CMapName, load_embedded};
+use hayro::hayro_syntax::budget;
 
 /// The fonts that made-up appearances draw with: those every PDF may count on, and one for each of the character
 /// collections of Chinese, Japanese and Korean, which the system's fonts stand in for (`super::super::fonts`).
@@ -225,6 +226,9 @@ impl Line {
         let mut line = Self { runs: Vec::new(), width: 0, incomplete: false };
         let japanese = text.chars().any(|c| matches!(c, '\u{3040}'..='\u{30ff}'));
         for c in text.chars() {
+            if !budget::go_on() {
+                break;
+            }
             let c = if c == '\t' { ' ' } else { c };
             if c.is_control() {
                 continue;
@@ -278,7 +282,7 @@ pub(super) fn wrap(text: &str, face: Face, size: f64, width: f64, most: usize) -
         let mut line = String::new();
         let mut line_width = 0.0;
         for word in paragraph.split_inclusive([' ', '\t']) {
-            if lines.len() >= most {
+            if lines.len() >= most || !budget::go_on() {
                 return lines;
             }
             let word_width = wide(word);
@@ -298,7 +302,7 @@ pub(super) fn wrap(text: &str, face: Face, size: f64, width: f64, most: usize) -
                 let char_width = wide(c.encode_utf8(&mut [0; 4]));
                 if line_width + char_width > width && !line.is_empty() {
                     lines.push(Line::new(&line, face));
-                    if lines.len() >= most {
+                    if lines.len() >= most || !budget::go_on() {
                         return lines;
                     }
                     line.clear();

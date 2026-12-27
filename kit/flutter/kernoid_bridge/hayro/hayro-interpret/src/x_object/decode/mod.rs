@@ -136,7 +136,12 @@ fn fix_image_length<T: Copy>(
     if (row_len * *height as usize) <= image.len() {
         image.truncate(row_len * *height as usize);
     } else {
-        *height = image.len().div_ceil(row_len) as u32;
+        let rows = image.len().div_ceil(row_len) as u32;
+        // kernoid: nothing is missing without a word. A last row too few is a common slip.
+        if rows + 1 < *height {
+            budget::leave_out();
+        }
+        *height = rows;
 
         if !image.len().is_multiple_of(row_len) {
             image.extend(iter::repeat_n(filler, row_len - (image.len() % row_len)));

@@ -9,7 +9,11 @@ pub(crate) mod flate {
         // Broken encoders can refer to data before the start, which should read as zeros.
         let decoded = inflate(data, false)
             .or_else(|_| inflate(data, true))
-            .unwrap_or_else(|partial| partial);
+            // kernoid: what comes after the damage is missing.
+            .unwrap_or_else(|partial| {
+                budget::leave_out();
+                partial
+            });
         predictor::apply(decoded, params)
     }
 
@@ -165,6 +169,7 @@ pub(crate) mod lzw {
                 EOD => return Some(decoded),
                 new => {
                     if new > table.size() {
+                        budget::leave_out();
                         return None;
                     }
 

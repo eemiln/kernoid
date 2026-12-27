@@ -376,6 +376,8 @@ impl<'a> TypedIter<'a> {
                 ]
                 .contains(&op.operator.0.deref())
                 {
+                    // kernoid: the rest is missing.
+                    crate::budget::leave_out();
                     None
                 } else {
                     Some(TypedInstruction::Fallback(op.operator))

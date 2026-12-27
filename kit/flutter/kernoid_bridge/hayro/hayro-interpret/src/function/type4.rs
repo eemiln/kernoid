@@ -1,4 +1,5 @@
 use hayro_postscript::{Procedure, Scanner, Token};
+use hayro_syntax::budget;
 use hayro_syntax::object::Stream;
 
 const MAX_PROCEDURE_DEPTH: usize = 256;
@@ -11,9 +12,10 @@ pub(crate) struct Type4 {
 
 impl Type4 {
     pub(crate) fn new(stream: &Stream<'_>) -> Option<Self> {
-        Some(Self {
-            code: parse_procedure(&stream.decoded_data().ok()?)?,
-        })
+        let code = parse_procedure(&stream.decoded_data().ok()?)?;
+
+        // kernoid: within the budget; the function stays.
+        budget::keep(size_of_val(&code[..])).then_some(Self { code })
     }
 
     pub(crate) fn evaluator(&self) -> impl FnMut(&[f32], &mut [f32]) -> Option<()> + '_ {
@@ -122,6 +124,11 @@ fn execute(code: &[PostScriptOp], stack: &mut Stack) -> Option<()> {
 
     while let Some(&op) = code.get(pc) {
         pc += 1;
+
+        // kernoid: within the budget.
+        if pc % 256 == 0 && !budget::go_on() {
+            return None;
+        }
 
         match op {
             Op::Number(n) => push!(n, false),
@@ -255,6 +262,13 @@ fn parse_procedure_inner(procedure: Procedure<'_>, depth: usize) -> Option<Vec<P
     let mut tokens = procedure.tokens();
 
     while !tokens.at_end() {
+        // kernoid: within the budget, also while it is translated.
+        if code.len() == code.capacity() && !budget::fits(size_of::<PostScriptOp>() * code.len() * 3)
+            || !budget::go_on()
+        {
+            return None;
+        }
+
         match tokens.parse_token().ok()? {
             Token::Number(n) => code.push(PostScriptOp::Number(n.as_f64() as f32)),
             Token::Procedure(p) if procedures.len() < 2 => {

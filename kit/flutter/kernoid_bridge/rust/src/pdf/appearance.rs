@@ -25,6 +25,9 @@ const MOST: usize = 5_000;
 /// More instructions are not written.
 const LONGEST: usize = 4 << 20;
 
+/// More bytes are not read for a text: a value or a note is no longer.
+const TEXT: usize = 4 << 20;
+
 /// How far the middle of capital letters is above the baseline, by the size.
 const MIDDLE: f64 = 0.35;
 
@@ -71,6 +74,17 @@ pub(super) fn of_annotation<'a>(annot: &Dict<'a>, xref: &'a XRef, incomplete: &A
     })
 }
 
+/// Whether an annotation's own appearance is out of date: the form asks for new ones (`/NeedAppearances`), which other
+/// viewers make for what was typed or chosen.
+pub(super) fn is_to_be_renewed(annot: &Dict<'_>, xref: &XRef) -> bool {
+    annot.get::<Name<'_>>("Subtype").is_some_and(|kind| kind.as_str() == "Widget")
+        && form(xref).and_then(|form| form.get::<bool>("NeedAppearances")).unwrap_or(false)
+        && Field::of(annot)
+            .with("FT")
+            .and_then(|field| field.get::<Name<'_>>("FT"))
+            .is_some_and(|kind| matches!(kind.as_str(), "Tx" | "Ch"))
+}
+
 /// A number in instructions.
 struct N(f64);
 
@@ -90,7 +104,11 @@ struct Sheet<'s> {
 impl Sheet<'_> {
     /// Whether there is room and time for more.
     fn go_on(&self) -> bool {
-        self.out.len() < LONGEST && budget::go_on()
+        if self.out.len() >= LONGEST {
+            budget::leave_out();
+            return false;
+        }
+        budget::go_on()
     }
 
     fn put(&mut self, instructions: impl Display) {
@@ -188,11 +206,20 @@ fn numbers(dict: &Dict<'_>, key: &str) -> Vec<f64> {
 
 fn numbers_of(array: &Array<'_>) -> Vec<f64> {
     let sound = |number: f64| if number.is_finite() { number.clamp(-1e6, 1e6) } else { 0.0 };
-    array.iter::<f64>().take(MOST * 8).map(sound).collect()
+    let mut numbers = array.iter::<f64>();
+    let read = numbers.by_ref().take(MOST * 8).map(sound).collect();
+    if numbers.next().is_some() {
+        budget::leave_out();
+    }
+    read
 }
 
 fn pairs(numbers: &[f64]) -> Vec<(f64, f64)> {
-    numbers.as_chunks::<2>().0.iter().take(MOST).map(|[x, y]| (*x, *y)).collect()
+    let pairs = numbers.as_chunks::<2>().0;
+    if pairs.len() > MOST {
+        budget::leave_out();
+    }
+    pairs.iter().take(MOST).map(|[x, y]| (*x, *y)).collect()
 }
 
 /// A colour's instruction, for lines or for areas; none if it is transparent.
@@ -522,7 +549,14 @@ fn text_of(dict: &Dict<'_>, key: &str) -> Option<String> {
     match dict.get::<Object<'_>>(key)? {
         Object::String(string) => Some(text::read(string.as_bytes())),
         Object::Name(name) => Some(name.as_str().to_owned()),
-        _ => dict.get::<Stream<'_>>(key).and_then(|stream| stream.decoded().ok()).map(|bytes| text::read(&bytes)),
+        _ => {
+            let stream = dict.get::<Stream<'_>>(key)?;
+            let bytes = budget::within(TEXT, || stream.decoded().ok()).flatten();
+            if bytes.is_none() {
+                budget::leave_out();
+            }
+            bytes.map(|bytes| text::read(&bytes))
+        }
     }
 }
 
@@ -761,7 +795,7 @@ fn field(widget: &Dict<'_>, xref: &XRef, area: Area, sheet: &mut Sheet<'_>) -> O
         }
         "Ch" if flags & COMBO != 0 => {
             let chosen = field.text("V").unwrap_or_default();
-            let shown = options(&field).into_iter().find(|(export, _)| *export == chosen).map(|(_, shown)| shown);
+            let shown = options(&field).find(|(export, _)| *export == chosen).map(|(_, shown)| shown);
             single(&shown.unwrap_or(chosen), &style, quadding, inside, sheet);
         }
         "Ch" => list(&field, &style, quadding, inside, sheet),
@@ -811,10 +845,10 @@ fn in_cells(value: &str, cells: i32, style: &Style, area: Area, sheet: &mut Shee
 }
 
 /// What can be chosen: what the form hands on, and what is shown.
-fn options(field: &Field<'_>) -> Vec<(String, String)> {
-    let Some(options) = field.with("Opt").and_then(|field| field.get::<Array<'_>>("Opt")) else { return Vec::new() };
+fn options(field: &Field<'_>) -> impl Iterator<Item = (String, String)> {
+    let options = field.with("Opt").and_then(|field| field.get::<Array<'_>>("Opt")).unwrap_or_default();
     let read = |string: &object::String<'_>| text::read(string.as_bytes());
-    let option = |option: Object<'_>| match option {
+    let option = move |option: Object<'_>| match option {
         Object::String(string) => Some((read(&string), read(&string))),
         Object::Array(pair) => {
             let mut pair = pair.iter::<object::String<'_>>();
@@ -823,13 +857,24 @@ fn options(field: &Field<'_>) -> Vec<(String, String)> {
         }
         _ => None,
     };
-    options.iter::<Object<'_>>().take(MOST).filter_map(option).collect()
+    let options: Vec<_> = options.iter::<Object<'_>>().take(MOST).collect();
+    options.into_iter().take_while(|_| budget::go_on()).filter_map(option)
 }
 
 fn list(field: &Field<'_>, style: &Style, quadding: i32, area: Area, sheet: &mut Sheet<'_>) {
     let chosen: Vec<String> = match field.with("V").and_then(|field| field.get::<Object<'_>>("V")) {
         Some(Object::Array(values)) => {
-            values.iter::<object::String<'_>>().take(MOST).map(|value| text::read(value.as_bytes())).collect()
+            let mut read = 0;
+            let short = |value: &object::String<'_>| {
+                read += value.as_bytes().len();
+                read <= TEXT
+            };
+            values
+                .iter::<object::String<'_>>()
+                .take(MOST)
+                .take_while(short)
+                .map(|value| text::read(value.as_bytes()))
+                .collect()
         }
         Some(Object::String(value)) => vec![text::read(value.as_bytes())],
         _ => Vec::new(),
@@ -837,7 +882,7 @@ fn list(field: &Field<'_>, style: &Style, quadding: i32, area: Area, sheet: &mut
     let first = field.number("TI").and_then(|index| usize::try_from(index).ok()).unwrap_or(0);
     let size = style.size.unwrap_or(12.0);
     let mut y1 = area.y1;
-    for (export, shown) in options(field).into_iter().skip(first) {
+    for (export, shown) in options(field).skip(first) {
         if y1 <= area.y0 || !sheet.go_on() {
             return;
         }

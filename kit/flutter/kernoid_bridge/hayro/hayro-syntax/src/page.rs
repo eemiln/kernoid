@@ -190,7 +190,7 @@ pub struct Page<'a> {
     media_box: Rect,
     crop_box: Rect,
     rotation: Rotation,
-    page_streams: OnceLock<Option<Box<[u8]>>>,
+    page_streams: OnceLock<(Option<Box<[u8]>>, bool)>,
     resources: Resources<'a>,
     ctx: ReaderContext<'a>,
 }
@@ -251,39 +251,52 @@ impl<'a> Page<'a> {
 
     /// Return the decoded content stream of the page.
     pub fn page_stream(&self) -> Option<&[u8]> {
-        let convert_single = |s: Stream<'_>| {
-            let data = s.decoded_data().ok()?;
-            Some(data.into_owned())
-        };
-
-        self.page_streams
-            .get_or_init(|| {
-                if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
-                    convert_single(stream)
-                } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
-                    let streams = array.filter_iter::<Stream<'_>>().flat_map(convert_single);
-
-                    let mut collected = vec![];
-
-                    for stream in streams {
-                        // kernoid: within the budget; the same stream can be named again and again.
-                        if !budget::fits(collected.len() * 2 + stream.len()) {
-                            return None;
-                        }
-                        collected.extend(stream);
-                        // Streams must have at least one whitespace in-between.
-                        collected.push(b' ');
-                    }
-
-                    Some(collected)
-                } else {
+        // kernoid: whether all of it is there is remembered with it.
+        let (stream, is_complete) = self.page_streams.get_or_init(|| {
+            let mut is_complete = true;
+            let mut convert_single = |s: Stream<'_>| match s.decoded_data() {
+                Ok(data) => Some(data.into_owned()),
+                Err(_) => {
+                    is_complete = false;
                     None
                 }
-                .map(Vec::into_boxed_slice)
-                // kernoid: the document keeps it.
-                .filter(|stream| budget::keep(stream.len()))
-            })
-            .as_deref()
+            };
+
+            let stream = if let Some(stream) = self.inner.get::<Stream<'_>>(CONTENTS) {
+                convert_single(stream)
+            } else if let Some(array) = self.inner.get::<Array<'_>>(CONTENTS) {
+                let streams = array.filter_iter::<Stream<'_>>().flat_map(convert_single);
+
+                let mut collected = vec![];
+
+                for stream in streams {
+                    // kernoid: within the budget; the same stream can be named again and again.
+                    if !budget::fits(collected.len() * 2 + stream.len()) {
+                        break;
+                    }
+                    collected.extend(stream);
+                    // Streams must have at least one whitespace in-between.
+                    collected.push(b' ');
+                }
+
+                Some(collected)
+            } else {
+                // Without any it is an empty page.
+                is_complete = self.inner.get_ref(CONTENTS).is_none();
+                None
+            }
+            .map(Vec::into_boxed_slice)
+            // kernoid: the document keeps it.
+            .filter(|stream| budget::keep(stream.len()));
+
+            (stream, is_complete)
+        });
+
+        if !is_complete {
+            budget::leave_out();
+        }
+
+        stream.as_deref()
     }
 
     /// Get the resources of the page.

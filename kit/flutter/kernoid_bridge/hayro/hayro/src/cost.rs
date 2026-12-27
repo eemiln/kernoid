@@ -33,6 +33,7 @@ impl Renderer<'_> {
             pieces += (3.0 * bend).sqrt();
         });
         if !(pieces <= MOST_PIECES) {
+            budget::leave_out();
             return false;
         }
         let bounds = transform.transform_rect_bbox(path.control_box()).intersect(target);
@@ -45,7 +46,11 @@ impl Renderer<'_> {
     pub(crate) fn too_many_dashes(&self, path: &BezPath, period: f64) -> bool {
         let mut length = 0.0;
         walk(path, Affine::IDENTITY, |segment, _| length += segment);
-        !(length / period <= MOST_DASHES)
+        let too_many = !(length / period <= MOST_DASHES);
+        if too_many {
+            budget::leave_out();
+        }
+        too_many
     }
 
     /// Counts a layer that is about to be pushed.

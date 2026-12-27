@@ -518,6 +518,11 @@ impl XRef {
             return None;
         };
 
+        // kernoid: within the budget, whoever follows references.
+        if !budget::go_on() {
+            return None;
+        }
+
         // The flag must describe the map this entry came from.
         let (entry, was_repaired) = {
             let locked = repr.map.get();

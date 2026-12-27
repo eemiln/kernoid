@@ -12,6 +12,14 @@ thread of its own and within limits: one page at a time, 1 GiB of memory (512 Mi
 pixels. `rust/src/pdf/appearance.rs` draws form fields and annotations that bring no appearance, `rust/src/pdf/fonts.rs` finds the system's
 fonts for Chinese, Japanese and Korean, which hayro does not bring.
 
+**Its limits hold twice.** The drawing asks a budget wherever it loops or takes memory by what a file says, and ends by itself.
+Should a place not ask, the allocator of this crate (`rust/src/pdf/watch.rs`) notices: it counts what that one thread holds,
+and puts it to sleep for good at 1¼ times the memory, or a minute after its time. Such a thread keeps its memory until the
+app ends, and as long as one has not ended no other PDF is begun (`PdfError.busy`): never is there more than one. What neither asks nor
+allocates cannot be stopped; it takes one core until it ends. The allocator is that of the whole library, so a program's crate
+that builds on this one cannot have another `#[global_allocator]`. For all other threads it only passes on; on Apple's systems pieces from
+1 MiB on come from the kernel and go back to it, as Apple's own allocator keeps them.
+
 - `PdfFile.open` reads a file, `draw` gives a page as a `PdfPicture`, `close` stops what is being drawn. What does not work is a
   `PdfError`, a panic included.
 - **Whose memory it is:** the pixels belong to the `PdfPicture` on the Rust side, from being drawn until `dispose`, and nothing
@@ -19,7 +27,7 @@ fonts for Chinese, Japanese and Korean, which hayro does not bring.
   disposes of the picture before it returns, also if it fails. A picture nobody asks for an image is freed by its finalizer.
 - C libraries keep freed memory: `returnLargeMemoryAtOnce` (glibc), before the first page is drawn, and `returnFreedMemory`
   (macOS), when a file is closed, hand it back to the system. `PdfView` calls both.
-- `missingFonts` and `missingImages` say that something on the page is not shown; `PdfView` in `kernoid_files` tells the person.
+- `missingFonts`, `missingImages` and `missingParts` say that something on the page is not shown; `PdfView` in `kernoid_files` tells the person.
 
 **OPEN:** iOS has Chinese only in PingFang, whose outlines are of Apple's own kind (`hvgl`), which hayro does not read. For a file that
 does not bring its Chinese font the Japanese one stands in: characters it lacks are boxes, and the person is told. CoreText could

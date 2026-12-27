@@ -8,6 +8,8 @@ mod dct;
 mod jbig2;
 #[cfg(feature = "images")]
 mod jpx;
+#[cfg(feature = "images")]
+mod jpx_cost;
 mod lzw_flate;
 mod png;
 mod predictor;

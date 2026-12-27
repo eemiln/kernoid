@@ -136,6 +136,17 @@ impl<'a> Font<'a> {
         }
     }
 
+    /// kernoid: whether a character without a glyph is missing: its font is not in the file, and the one that stands in
+    /// for it lacks the character.
+    pub fn lacks(&self, code: CharCode) -> bool {
+        match &self.0 {
+            FontType::Type1(t) => t.lacks(code.as_u8()),
+            FontType::TrueType(t) => t.lacks(code.as_u8()),
+            FontType::Type0(t) => t.lacks(code),
+            FontType::Type3(_) => false,
+        }
+    }
+
     /// Return the glyph that a glyph ID refers to.
     pub fn glyph(&self, glyph: GlyphId, char_code: CharCode) -> FontGlyph<'a> {
         let font = match &self.0 {
@@ -603,6 +614,20 @@ impl ProgramLoader<'_> {
         self.cache.borrow_mut().insert(key, program.clone());
 
         program
+    }
+}
+
+/// kernoid: whether there is something to see in a text.
+fn is_seen(text: &BfString) -> bool {
+    let seen = |c: char| {
+        !(c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202f}' | '\u{2060}'..='\u{206f}')
+            || matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{feff}'))
+    };
+    match text {
+        BfString::Char(c) => seen(*c),
+        BfString::String(string) => string.chars().any(seen),
     }
 }
 

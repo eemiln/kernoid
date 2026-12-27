@@ -20,6 +20,8 @@ pub enum PdfError {
     Closed,
     /// It cannot be drawn.
     Failed,
+    /// Another PDF does not come to an end; nothing begins beside it.
+    Busy,
 }
 
 impl From<Error> for PdfError {
@@ -31,6 +33,7 @@ impl From<Error> for PdfError {
             Error::TooSlow => Self::TooSlow,
             Error::Closed => Self::Closed,
             Error::Failed => Self::Failed,
+            Error::Busy => Self::Busy,
         }
     }
 }
@@ -62,6 +65,12 @@ impl PdfPicture {
     #[frb(sync, getter)]
     pub fn missing_images(&self) -> bool {
         self.0.missing.images
+    }
+
+    /// Something else is missing: it cannot be read, or would cost too much.
+    #[frb(sync, getter)]
+    pub fn missing_parts(&self) -> bool {
+        self.0.missing.parts
     }
 
     /// Where the pixels lie, `width × height × 4` bytes, until this picture is disposed of. Only for `toImage`.

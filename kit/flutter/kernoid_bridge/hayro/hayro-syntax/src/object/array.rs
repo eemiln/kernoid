@@ -1,5 +1,6 @@
 //! Arrays.
 
+use crate::budget;
 use crate::object::macros::object;
 use crate::object::r#ref::MaybeRef;
 use crate::object::{FromBytes, Object, ObjectLike};
@@ -163,7 +164,8 @@ impl<'a> Iterator for ArrayIter<'a> {
     fn next(&mut self) -> Option<Self::Item> {
         self.reader.skip_white_spaces_and_comments();
 
-        if self.reader.at_end() {
+        // kernoid: within the budget, whoever walks through the array.
+        if self.reader.at_end() || !budget::go_on() {
             return None;
         }
 
@@ -222,7 +224,8 @@ impl<'a> FlexArrayIter<'a> {
     pub fn next<T: ObjectLike<'a>>(&mut self) -> Option<T> {
         self.reader.skip_white_spaces_and_comments();
 
-        if !self.reader.at_end() {
+        // kernoid: within the budget, whoever walks through the array.
+        if !self.reader.at_end() && budget::go_on() {
             return match self.reader.read_with_context::<MaybeRef<T>>(&self.ctx)? {
                 MaybeRef::Ref(r) => self.ctx.xref().get_with::<T>(r.into(), &self.ctx),
                 MaybeRef::NotRef(i) => Some(i),

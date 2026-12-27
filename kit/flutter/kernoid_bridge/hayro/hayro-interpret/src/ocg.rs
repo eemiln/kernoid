@@ -187,6 +187,8 @@ fn apply_usage(config: &Dict<'_>, inactive: &mut HashSet<ObjectIdentifier>) {
         };
         let states = categories
             .filter_iter::<Name<'_>>()
+            // kernoid: within the budget.
+            .take_while(|_| budget::go_on())
             .filter_map(|category| match category.as_ref() {
                 b"View" => Some(("View", "ViewState")),
                 b"Print" => Some(("Print", "PrintState")),

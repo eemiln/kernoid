@@ -7,6 +7,7 @@ use crate::function::type0::Type0;
 use crate::function::type2::Type2;
 use crate::function::type3::Type3;
 use crate::function::type4::Type4;
+use hayro_syntax::budget;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::dict::keys::{DOMAIN, FUNCTION_TYPE, RANGE};
 use hayro_syntax::object::{Object, dict_or_stream};
@@ -82,6 +83,11 @@ impl Function {
         let function_type = dict.get::<u8>(FUNCTION_TYPE)?;
         let domain = read_intervals(dict, DOMAIN)?;
         let range = read_intervals(dict, RANGE);
+
+        // kernoid: within the budget; the function stays. Functions can be made of the same functions again and again.
+        if !budget::keep(size_of::<Repr>() + size_of::<Interval>() * domain.len()) {
+            return None;
+        }
 
         if domain.is_empty() || domain.len() > MAX_COMPONENTS {
             return None;
@@ -182,6 +188,11 @@ impl Function {
         {
             for ((clamped, value), domain) in clamped.iter_mut().zip(input).zip(&repr.domain) {
                 *clamped = domain.clamp(*value);
+            }
+
+            // kernoid: within the budget.
+            if !budget::go_on() {
+                return None;
             }
 
             eval(clamped, output)?;

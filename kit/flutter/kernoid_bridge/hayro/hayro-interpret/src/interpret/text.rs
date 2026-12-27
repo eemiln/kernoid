@@ -1,8 +1,9 @@
 use crate::context::Context;
 use crate::device::Device;
 use crate::font::{Glyph, GlyphRun, PositionedGlyph, UNITS_PER_EM, get_glyph};
+use crate::font::GlyphId;
 use crate::interpret::state::TextStateFont;
-use crate::{DrawMode, FillRule};
+use crate::{DrawMode, FillRule, InterpreterWarning};
 use hayro_cmap::WritingMode;
 use hayro_syntax::object;
 use hayro_syntax::page::Resources;
@@ -37,6 +38,12 @@ pub(crate) fn append_text_string<'a>(
     let show_glyphs = matches!(font, TextStateFont::Font(_))
         || (matches!(font, TextStateFont::Fallback(_)) && bytes.is_ascii());
 
+    // kernoid: nothing is missing without a word. The text behind a scanned page is not to be seen.
+    let is_seen = !matches!(ctx.text_state().render_mode, TextRenderingMode::Invisible);
+    if !show_glyphs && is_seen && ctx.ocg_state.is_visible() {
+        (ctx.settings.warning_sink)(InterpreterWarning::UnsupportedFont);
+    }
+
     let mut cur_idx = 0;
     while cur_idx < bytes.len() {
         let code = font.read_code(bytes, cur_idx);
@@ -45,6 +52,10 @@ pub(crate) fn append_text_string<'a>(
         if show_glyphs && ctx.ocg_state.is_visible() {
             let origin_displacement = font.origin_displacement(code);
             let glyph_id = font.map_code(code);
+            // kernoid: nothing is missing without a word.
+            if is_seen && glyph_id == GlyphId::NOTDEF && font.lacks(code) {
+                (ctx.settings.warning_sink)(InterpreterWarning::UnsupportedFont);
+            }
             let transform = ctx.text_state().full_transform()
                 * Affine::scale(1.0 / UNITS_PER_EM as f64)
                 * Affine::translate(origin_displacement)

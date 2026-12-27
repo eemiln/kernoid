@@ -144,6 +144,17 @@ impl TrueTypeFont {
         }
     }
 
+    /// kernoid: whether a character without a glyph would be seen, had the file brought its font.
+    pub(crate) fn lacks(&self, code: u8) -> bool {
+        let Kind::Standard(standard) = &self.kind else {
+            return false;
+        };
+        match self.char_code_to_unicode(u32::from(code)) {
+            Some(string) => crate::is_seen(&string),
+            None => standard.has_name(code),
+        }
+    }
+
     pub(crate) fn glyph_width(&self, code: u8) -> f32 {
         match &self.kind {
             Kind::Embedded(e) => e.glyph_width(code),

@@ -14,12 +14,12 @@ hayro does not have; all others come from crates.io as they are.
 
 ## The changes
 
-Each place has a comment that begins with `kernoid:`. `./update.sh diff` shows all of them. They are tested in
-`../rust/src/pdf/tests.rs`.
+`./update.sh diff` shows all of them. A comment that begins with `kernoid:` says why, at most places but not at every one:
+checks of the budget that need no explanation have none. They are tested in `../rust/src/pdf/tests.rs`.
 
 | Topic | Files | At hayro |
 |---|---|---|
-| **Limits:** time, memory and cancelling. A budget for the thread that draws, asked before memory is taken and between steps; what drawing costs in the end is estimated before it begins | new: `hayro-syntax/src/budget.rs`, `hayro/src/cost.rs`; checks in `hayro-syntax` (`filter/*`, `page.rs`, `xref.rs`, `object/array.rs`), `hayro-interpret` (`encode.rs`, `function/type0.rs`, `function_shading.rs`, `mesh.rs`, `shading.rs`, `pattern.rs`, `font/type3.rs`, `interpret/mod.rs`, `x_object/decode/mod.rs`, `x_object/form.rs`) and `hayro` (`glyph.rs`, `image.rs`, `lib.rs`, `mask.rs`, `paint.rs`, `path.rs`, `tiling.rs`) | – |
+| **Limits:** time, memory and cancelling. A budget for the thread that draws, asked before memory is taken and between steps; what drawing costs in the end is estimated before it begins, as is what JPEG 2000 takes for its records. Below these checks the allocator watches (`../rust/src/pdf/watch.rs`) | new: `hayro-syntax/src/budget.rs`, `hayro-syntax/src/filter/jpx_cost.rs`, `hayro/src/cost.rs`; checks in `hayro-syntax` (`filter/*`, `page.rs`, `xref.rs`, `object/array.rs`), `hayro-interpret` (`encode.rs`, `function/*`, `function_shading.rs`, `ocg.rs`, `mesh.rs`, `shading.rs`, `pattern.rs`, `font/type3.rs`, `interpret/mod.rs`, `x_object/decode/mod.rs`, `x_object/form.rs`) and `hayro` (`glyph.rs`, `image.rs`, `lib.rs`, `mask.rs`, `paint.rs`, `path.rs`, `tiling.rs`) | – |
 | **Pixels into memory that is there:** `render_to` | `hayro/src/lib.rs` | – |
 | **Large scans** (CCITT, from 64 million pixels) are read at twice the size that is needed, each pixel the mean of its area | `hayro-syntax/src/filter/ccitt.rs` | issue [1925](https://github.com/LaurenzV/hayro/issues/1925) is about the same memory |
 | **Sizes** that are over a whole number only by a rounding error are not rounded up | `hayro/src/image.rs` (`draw_image`) | – |
@@ -27,7 +27,9 @@ Each place has a comment that begins with `kernoid:`. `./update.sh diff` shows a
 | **Layers by expression** (`VE`), membership dictionaries in place, layers of annotations | `hayro-interpret/src/ocg.rs`, `hayro-interpret/src/interpret/mod.rs` | PRs [1691](https://github.com/LaurenzV/hayro/pull/1691) and [1740](https://github.com/LaurenzV/hayro/pull/1740) |
 | **Layers by usage** (`AS`): on only if all categories in all dictionaries say so (ISO 32000-1, 8.11.4.4) | `hayro-interpret/src/ocg.rs` (`apply_usage`) | – |
 | **Annotations without an appearance:** a callback that makes one up; what it draws is in `../rust/src/pdf/appearance.rs` | `hayro-interpret/src/interpret/mod.rs` | – |
-| **Characters that a font standing in lacks** are missing, not other ones | `hayro-font/src/cid.rs` | – |
+| **An appearance that the file calls old** (`NeedAppearances`) is made up anew | `hayro-interpret/src/interpret/mod.rs` | – |
+| **Characters that a font standing in lacks** are missing, not other ones, and told. For Arial, Times New Roman and Courier New the number of a glyph tells its character | `hayro-font/src/cid.rs`, `lib.rs`, `type1.rs`, `true_type.rs`, `standard_font.rs`; `hayro-interpret/src/interpret/text.rs` | – |
+| **Whatever is left out is told:** what cannot be read, and what would cost too much (`budget::leave_out`) | `hayro-syntax` (`content/mod.rs`, `filter/lzw_flate.rs`, `page.rs`), `hayro-interpret` (`interpret/mod.rs`, `x_object/decode/mod.rs`), `hayro/src/cost.rs` | – |
 | **A clip without an area** hides everything instead of upsetting the order of clips | `hayro/src/clip.rs` | – |
 
 ## A new version of hayro

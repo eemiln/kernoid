@@ -63,6 +63,17 @@ impl Type1Font {
         }
     }
 
+    /// kernoid: whether a character without a glyph would be seen, had the file brought its font.
+    pub(crate) fn lacks(&self, code: u8) -> bool {
+        let Kind::Standard(standard) = &self.0 else {
+            return false;
+        };
+        match self.char_code_to_unicode(u32::from(code)) {
+            Some(string) => crate::is_seen(&string),
+            None => standard.has_name(code),
+        }
+    }
+
     pub(crate) fn program(&self) -> FontProgram {
         match &self.0 {
             Kind::Standard(s) => s.program.clone(),

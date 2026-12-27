@@ -1,5 +1,6 @@
 use crate::function::{Interval, MAX_COMPONENTS, read_intervals};
 use hayro_syntax::bit_reader::BitReader;
+use hayro_syntax::budget;
 use hayro_syntax::object::Array;
 use hayro_syntax::object::Stream;
 use hayro_syntax::object::dict::keys::{BITS_PER_SAMPLE, DECODE, ENCODE, SIZE};
@@ -92,7 +93,7 @@ impl Type0 {
         }
 
         // kernoid: within the budget; the function stays.
-        if !hayro_syntax::budget::keep(stride.saturating_mul(4)) {
+        if !budget::keep(stride.saturating_mul(4)) {
             return None;
         }
 
@@ -131,6 +132,11 @@ impl Type0 {
         output.fill(0.0);
 
         for corner in 0..1_usize << fractions.len() {
+            // kernoid: within the budget; 16 inputs have 65,536 corners.
+            if corner % 256 == 255 && !budget::go_on() {
+                return;
+            }
+
             let mut weight = 1.0;
             let mut corner_offset = offset;
 

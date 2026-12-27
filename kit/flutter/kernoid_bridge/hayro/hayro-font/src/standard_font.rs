@@ -231,6 +231,11 @@ impl StandardKind {
             })
     }
 
+    /// kernoid: whether the file says that there is a character.
+    pub(crate) fn has_name(&self, code: u8) -> bool {
+        self.code_to_ps_name(code).is_some_and(|name| name != ".notdef")
+    }
+
     pub(crate) fn map_code(&self, code: u8) -> GlyphId {
         self.code_to_glyph[code as usize]
     }

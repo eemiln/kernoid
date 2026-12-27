@@ -1,4 +1,5 @@
 use crate::function::{Function, Interval, interpolate, read_intervals};
+use hayro_syntax::budget;
 use hayro_syntax::object::Array;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::Object;
@@ -35,6 +36,12 @@ impl Type3 {
         let encode = read_intervals(dict, ENCODE)?;
 
         if inner_bounds.len() != functions.len() - 1 || encode.len() != functions.len() {
+            return None;
+        }
+
+        // kernoid: within the budget; the function stays.
+        let each = size_of::<Function>() + size_of::<f32>() + size_of::<Interval>();
+        if !budget::keep(functions.len() * each) {
             return None;
         }
 
@@ -76,6 +83,8 @@ impl Type3 {
     pub(crate) fn stitching_bounds(&self) -> Vec<f32> {
         let mut stitching_bounds = self.bounds[1..self.bounds.len() - 1].to_vec();
 
+        let mut counted = 0;
+
         for (index, function) in self.functions.iter().enumerate() {
             let (bounds_i_minus_1, bounds_i) = (self.bounds[index], self.bounds[index + 1]);
             let Interval {
@@ -86,6 +95,12 @@ impl Type3 {
             if (encode_max - encode_min).abs() <= f32::EPSILON {
                 continue;
             }
+
+            // kernoid: within the budget.
+            if !budget::keep(stitching_bounds.len().saturating_sub(counted) * size_of::<f32>() * 2) {
+                break;
+            }
+            counted = stitching_bounds.len();
 
             for child_bound in function.stitching_bounds() {
                 let bound = interpolate(
