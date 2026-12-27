@@ -609,13 +609,23 @@ fn what_cannot_be_read_is_told() {
 
 #[test]
 fn a_letter_whose_outline_is_broken_is_told() {
-    let told = |break_it: bool| {
+    let told = |change: &str| {
         let mut font = include_bytes!("../../../../kernoid_ui/assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
         let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().expect("four bytes")) as usize;
         let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"glyf").expect("outlines");
         let outlines = number(table + 8)..number(table + 8) + number(table + 12);
-        if break_it {
-            font[outlines].fill(0xff);
+        let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"loca").expect("their places");
+        let places = number(table + 8)..number(table + 8) + number(table + 12);
+        match change {
+            "broken" => font[outlines].fill(0xff),
+            // Each has ten bytes, all zero: no contours, and not how long its instructions are.
+            "empty" => {
+                font[outlines].fill(0);
+                for (index, place) in font[places].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    *place = (index as u32 * 10).to_be_bytes();
+                }
+            }
+            _ => {}
         }
         let data = stream("", &font.iter().map(|byte| char::from(*byte)).collect::<String>());
         let font = "<< /Type /Font /Subtype /TrueType /BaseFont /Own /Encoding /WinAnsiEncoding /FirstChar 65 \
@@ -624,7 +634,9 @@ fn a_letter_whose_outline_is_broken_is_told() {
         let picture = with_resources("/Font << /F 5 0 R >>", content, &[font, &data]).expect("a page");
         (drawn(&picture, 0..100, 0..100) > 0, picture.missing.parts)
     };
-    assert_eq!((told(false), told(true)), ((true, false), (false, true)));
+    assert_eq!((told(""), told("broken")), ((true, false), (false, true)));
+    // As ConTeXt writes a space.
+    assert_eq!(told("empty"), (false, false));
 }
 
 #[test]

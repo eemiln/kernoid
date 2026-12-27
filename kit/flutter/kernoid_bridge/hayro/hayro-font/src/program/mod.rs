@@ -223,11 +223,24 @@ impl FontProgram {
             .outline(glyph.to_skrifa())
             .is_some_and(|outline| outline.draw(DrawMemory::Scratch, &mut path).is_ok());
         // kernoid: nothing is missing without a word.
-        if !drawn {
+        if !drawn && !self.has_no_contours(glyph) {
             hayro_syntax::budget::leave_out();
         }
 
         path.take()
+    }
+
+    /// kernoid: whether a glyph says itself that it is empty. ConTeXt writes such ones without the length of their
+    /// instructions, which skrifa takes for broken.
+    fn has_no_contours(&self, glyph: GlyphId) -> bool {
+        let contours = || {
+            let font = FontRef::from_index(self.data().as_ref().as_ref(), 0).ok()?;
+            let start = font.loca(None).ok()?.get_raw(glyph.to_u32() as usize)? as usize;
+            let glyf = font.glyf().ok()?;
+            glyf.offset_data().as_bytes().get(start..)?.first_chunk::<2>().copied()
+        };
+
+        contours() == Some([0, 0])
     }
 
     fn font(&self) -> &Font {
