@@ -26,12 +26,17 @@ int _time(void Function() work) {
   return best;
 }
 
-/// Eight times the input takes about eight times as long, not sixty-four times.
+/// Eight times the input takes about eight times as long, not sixty-four times. A machine that is busy may get in the
+/// way of one measurement, not of all of them.
 void _expectLinear(String name, void Function(int size) work) {
   const size = 4000;
   work(size);
-  final small = max(_time(() => work(size)), 200);
-  expect(_time(() => work(size * 8)) / small, lessThan(24), reason: name);
+  var factor = double.infinity;
+  for (var i = 0; i < 6 && factor >= 24; i++) {
+    final small = max(_time(() => work(size)), 200);
+    factor = min(factor, _time(() => work(size * 8)) / small);
+  }
+  expect(factor, lessThan(24), reason: name);
 }
 
 void main() {
