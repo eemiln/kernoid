@@ -34,7 +34,6 @@ pub mod uploads;
 use std::{
     collections::BTreeMap,
     fmt,
-    net::{IpAddr, Ipv4Addr},
     pin::Pin,
     task::{Context, Poll},
     time::Duration,
@@ -312,16 +311,11 @@ fn problem_detail(body: &str) -> Option<String> {
 
 /// An HTTP client (kernoid-http): TLS on AWS-LC with the system's trust store, post-quantum key exchange preferred;
 /// redirects followed up to five times – without the credentials to another origin.
-fn http(origin: &str, user_agent: &str, timeout: Option<Duration>) -> Result<kernoid_http::Client> {
+fn http(user_agent: &str, timeout: Option<Duration>) -> Result<kernoid_http::Client> {
     let mut builder =
         kernoid_http::Client::builder().redirects(5).connect_timeout(Duration::from_secs(15)).user_agent(user_agent);
     if let Some(timeout) = timeout {
         builder = builder.timeout(timeout);
-    }
-    // `*.localhost` is this machine (RFC 6761), but not every system's resolver knows it.
-    let name = host(origin);
-    if name.ends_with(".localhost") {
-        builder = builder.resolve(name, IpAddr::V4(Ipv4Addr::LOCALHOST));
     }
     Ok(builder.build()?)
 }
@@ -364,8 +358,8 @@ impl Client {
             return Err(Error::Protocol(format!("{origin} is not HTTPS; the password would travel readable")));
         }
         let mut client = Self {
-            http: http(&origin, &options.user_agent, Some(Duration::from_secs(120)))?,
-            streaming: http(&origin, &options.user_agent, None)?,
+            http: http(&options.user_agent, Some(Duration::from_secs(120)))?,
+            streaming: http(&options.user_agent, None)?,
             authorization: std::sync::Arc::new(std::sync::RwLock::new(authorization)),
             origin,
             session_url: session_url.to_owned(),

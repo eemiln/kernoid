@@ -130,9 +130,10 @@ async fn ask(server: IpAddr, question: &[u8], id: u16) -> Result<Vec<Target>, St
 /// is not who it should be: whoever answers in its place may answer for DNS too, so a password must not go on to the
 /// servers [`lookup`] finds. A host that is not there, or serves no JMAP, is no such sign.
 pub async fn is_tls_refused(session_url: &str, options: &Options) -> crate::Result<bool> {
-    let (origin, _) =
-        crate::split_origin(session_url).ok_or_else(|| crate::Error::Protocol(format!("not a URL: {session_url}")))?;
-    let client = crate::http(origin, &options.user_agent, Some(Duration::from_secs(20)))?;
+    if crate::split_origin(session_url).is_none() {
+        return Err(crate::Error::Protocol(format!("not a URL: {session_url}")));
+    }
+    let client = crate::http(&options.user_agent, Some(Duration::from_secs(20)))?;
     Ok(matches!(client.get(session_url).send().await, Err(error) if error.kind() == kernoid_http::Kind::Tls))
 }
 

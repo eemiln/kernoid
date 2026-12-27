@@ -764,9 +764,10 @@ async fn redirects() {
 
 #[tokio::test]
 async fn the_next_address_is_tried() {
-    // `localhost` is ::1 and 127.0.0.1; the server listens on the second.
+    // `localhost` and the names below it are ::1 and 127.0.0.1; the server listens on the second.
     let port = numbering().await.port();
     assert_eq!(text(&plain(), &format!("http://localhost:{port}/")).await.unwrap(), "0");
+    assert!(text(&plain(), &format!("http://some.name.localhost:{port}/")).await.is_ok());
     let nowhere = text(&plain(), "http://127.0.0.1:1/").await.unwrap_err();
     assert_eq!(nowhere.kind(), Kind::Connect);
     let unknown = text(&plain(), "http://no-such-name.invalid/").await.unwrap_err();

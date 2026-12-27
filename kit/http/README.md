@@ -32,6 +32,7 @@ println!("{}: {} bytes", answer.status(), answer.bytes(1 << 20).await?.len());
 - **Time limits** for connecting, for silence, and for the whole exchange with its body – none unless set.
 - **Redirects** are followed only when asked for, up to a number: never from HTTPS to HTTP, never with a body to another
   origin, and without any field that could be a credential there.
+- **`localhost`** and every name below it are this machine (RFC 6761), without asking the system's resolver.
 - **Public addresses only** (`public_only`), for requests to where someone else says (server-side request forgery):
   HTTPS, and no address that is private, local, reserved or hides another – checked in the URL, in what the name
   resolves to, on the connection made, and again for every redirect. `is_public` is that rule alone.

@@ -66,6 +66,12 @@ pub(crate) fn is_localhost(name: &str) -> bool {
     last.eq_ignore_ascii_case("localhost")
 }
 
+/// This machine's addresses, for a host name that stands for it: not every system's resolver knows the names below
+/// `localhost`, and none is to be asked for them (RFC 6761, 6.3).
+pub(crate) fn loopback(name: &str) -> Option<[IpAddr; 2]> {
+    is_localhost(name).then_some([IpAddr::V6(Ipv6Addr::LOCALHOST), IpAddr::V4(Ipv4Addr::LOCALHOST)])
+}
+
 /// Why a URL may not be requested by a client for public addresses only: it must be HTTPS, and its host neither
 /// this machine nor an address that is not public. What a name resolves to is checked when connecting.
 pub fn check_public_url(url: &Url) -> Result<(), String> {
@@ -85,6 +91,19 @@ pub fn check_public_url(url: &Url) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localhost_is_this_machine() {
+        for name in ["localhost", "LOCALHOST", "localhost.", "a.localhost", "a.b.Localhost."] {
+            let found = loopback(name).unwrap_or_else(|| panic!("{name}"));
+            assert!(found.iter().all(IpAddr::is_loopback), "{name}");
+        }
+        for name in
+            ["localhost.example.org", "notlocalhost", "a.notlocalhost", "localhost.localdomain", "example.org", ""]
+        {
+            assert_eq!(loopback(name), None, "{name}");
+        }
+    }
 
     #[test]
     fn addresses() {

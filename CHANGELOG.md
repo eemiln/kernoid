@@ -98,6 +98,9 @@ affected.
   place of cargokit and its platform folders, and is a dynamic library on every system. A program's app with a plugin
   like `kernoid_native`: put the one-line hook in its place (`docs/app-kit.md`) and take the platform folders out; an
   app's debug build has the optimised library, too.
+- **kernoid-http:** `localhost` and every name below it are this machine (RFC 6761), without asking the system's resolver.
+  `kernoid-client` had that for its own server alone. An entry of the hosts file or of a container network that gives such
+  a name to another machine no longer counts; `ClientBuilder::resolve` still does.
 - **HTML mails in the apps are drawn by the kit itself** (`kernoid_mail`), in place of `flutter_widget_from_html_core`:
   tables with columns as wide as they ask for, the mail's own background, text that can be read in the dark, quotations
   with a line beside them. As before nothing is loaded before the person says so, nothing of a mail runs, and a link
@@ -136,6 +139,8 @@ affected.
 
 ### Fixed
 
+- **kernoid-spaces**, and vaults in the apps: a relay at a name below `localhost` is reached on systems whose resolver does
+  not know such names.
 - The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
   it on the terminal itself (`/dev/tty`), also when standard error leads elsewhere. Where standard input is a terminal but
   `/dev/tty` cannot be opened, it used to read from standard input; now it says that there is no terminal to ask on, and

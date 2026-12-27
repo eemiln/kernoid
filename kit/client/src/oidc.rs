@@ -209,7 +209,7 @@ fn http(origin: &str, options: &Options) -> Result<kernoid_http::Client> {
     if !origin.starts_with("https://") && !(options.allow_http && origin.starts_with("http://")) && !is_local(origin) {
         return Err(Error::Protocol(format!("{origin} is not HTTPS")));
     }
-    crate::http(origin, &options.user_agent, Some(std::time::Duration::from_secs(60)))
+    crate::http(&options.user_agent, Some(std::time::Duration::from_secs(60)))
 }
 
 /// The origin of a server as the user gives it: `https://host`, a URL of it, or the host alone.

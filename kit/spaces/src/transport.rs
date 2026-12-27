@@ -182,6 +182,15 @@ mod tests {
     }
 
     #[test]
+    fn a_relay_at_a_name_below_localhost() {
+        let (url, server) = serve_once(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+        let https = Https::new(std::time::Duration::from_secs(10));
+        let url = url.replace("127.0.0.1", "some.relay.localhost");
+        assert_eq!(https.send("POST", &url, &[], Some(b"ping".to_vec())).unwrap(), (200, b"ok".to_vec()));
+        server.join().unwrap();
+    }
+
+    #[test]
     fn nothing_listening_is_an_error() {
         let https = Https::new(std::time::Duration::from_secs(5));
         assert!(https.send("GET", "http://127.0.0.1:9/", &[], None).is_err());

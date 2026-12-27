@@ -25,7 +25,7 @@ use tokio_rustls::TlsConnector;
 use url::Host;
 
 use crate::{
-    address::is_public,
+    address::{is_public, loopback},
     error::{Error, Kind, Result},
     message::Method,
     proxy::Proxy,
@@ -141,10 +141,13 @@ impl Connector {
             Host::Ipv6(address) => vec![SocketAddr::new((*address).into(), port)],
             Host::Domain(name) => match self.resolve.get(&name.to_ascii_lowercase()) {
                 Some(address) => vec![SocketAddr::new(*address, port)],
-                None => tokio::net::lookup_host((name.as_str(), port))
-                    .await
-                    .map_err(|error| Error::new(Kind::Connect, format!("the name is not found: {error}")))?
-                    .collect(),
+                None => match loopback(name) {
+                    Some(here) => here.map(|address| SocketAddr::new(address, port)).to_vec(),
+                    None => tokio::net::lookup_host((name.as_str(), port))
+                        .await
+                        .map_err(|error| Error::new(Kind::Connect, format!("the name is not found: {error}")))?
+                        .collect(),
+                },
             },
         };
         if found.is_empty() {
