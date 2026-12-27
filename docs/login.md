@@ -341,6 +341,9 @@ They also end:
 - when an administrator resets the account's second factors;
 - when the account is **deactivated** – for good: reactivating it brings none of them back.
 
+App passwords are different: while the account is deactivated they let nobody in, but they stay, and count again once it is
+reactivated. To lock somebody out who may know one, set a new password or remove the app passwords.
+
 An operator ends all logins of an application, kernoid's own apps if none is named, in an instance or one tenant with
 [`kernoid app end-logins`]({{ '/cli/' | relative_url }}), or with `--on-device` those of all applications that are
 answered on the person's device – **required once after updating from 0.11 or earlier**, which did not ask the person

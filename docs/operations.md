@@ -282,7 +282,8 @@ go on until they are ended. So after this update, or a later one that skipped it
    shows how many and asks first; `--dry-run` only counts. People log in to these apps again. If it is interrupted, run
    it again.
 3. If accounts were deactivated to lock somebody out and activated again later, end their logins, too: before this update
-   they came back with the account. `kernoid account end-app-login <ACCOUNT> all`.
+   they came back with the account. `kernoid account end-app-login <ACCOUNT> all`. App passwords still come back with it: to
+   lock somebody out, set a new password or remove them (`kernoid account app-password remove`).
 
 Refresh tokens and kernoid's own access tokens are refused at once. An access token in the **JWT format** (an
 application's option) stays good for up to an hour with programs that check only its signature; keep such a program from
@@ -301,11 +302,35 @@ end with the login:
 | an OpenPGP key that others encrypt to | Encryption on the account page |
 | which notifications go where | the notification settings |
 | mail sent, drafts, invitations and events in the calendar | the mailboxes and calendars |
+| members of an encrypted vault: see below | whom the vault is shared with, in the web app; `kernoid files access <ACCOUNT>` |
+| encrypted spaces of its own, and vaults on them | `kernoid relay spaces <TENANT>`: the spaces with the account that founded each, and when it was last written to |
+| entries in encrypted calendars and address books, made up, replaced or removed | the calendar or address book; entries are not signed |
+| keys that no longer open: protected copies of the OpenPGP key replaced, wrapped keys of vaults and encrypted calendars and address books replaced or removed | whether they still open on a device that has no copy yet; the events `account.openpgp_key_*` for the OpenPGP key – changes of wrapped keys are not in the audit log |
 
 Such a login could **not** make app passwords, set filters or forwarding (Sieve), or change the password, second factors, passkeys,
 linked providers, consents or anything in the administration: these need a session. A look at the app passwords (`kernoid account
 app-password list <ACCOUNT>`) and filters (`kernoid mail sieve list <ACCOUNT>`) is worth it all the same if somebody may
 have had the person's browser or password. Subscriptions to push messages end with the login they were made with.
+
+**Encrypted vaults and spaces.** The login alone opens none of them and adds no device or member to one: the relay takes a
+change of who is in a space only signed by a device that is in it, and what the server keeps for the account – recovery codes
+of vaults, protected copies of the OpenPGP key – is encrypted. But it could prepare that others' apps let somebody in, and what comes
+of it **outlives the login**, because a device that is in a vault has keys of its own:
+
+- It could share a vault's folder with another account. The next time a device that may add members opens the vault, its app
+  makes that account a member. The same goes for encrypted calendars and address books once their sharing is saved again in the app.
+- It could put an OpenPGP key of its own in place of the account's. A vault, calendar or address book that others share with the account
+  after that has its key encrypted to the wrong one, and whoever holds that comes in as this account.
+- It could found spaces and show one as a vault of the account. What the person puts there, whoever founded it can read.
+- It could remove a vault: its space is removed from the relay with everything in it.
+
+So look first at the OpenPGP key and at whom vaults are shared with, before anybody opens a vault. If a foreign key or
+member was there, take the member out of the vault, which changes its keys for what is written from then on; what was in it has been
+readable.
+
+**OPEN:** the apps show the members of a vault, not the devices each came in with; and there is no command that compares the wrapped
+keys with the OpenPGP keys they should be for. The copies of encrypted codes and keys such a login could read are worth something only to
+who gets a passkey or recovery code of the person as well; a way to make all of them anew at once is missing.
 
 ## Health, metrics, logs
 
