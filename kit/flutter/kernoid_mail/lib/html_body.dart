@@ -116,7 +116,11 @@ class _HtmlBodyState extends State<HtmlBody> {
               ),
             ),
           ),
-        HtmlView(tree: _tree, remote: _remote, onLink: _tap),
+        // In a frame: what a mail draws may look like the app, and is seen to be the mail's.
+        KCard(
+          padding: const EdgeInsets.all(12),
+          child: HtmlView(tree: _tree, remote: _remote, onLink: _tap),
+        ),
       ],
     );
   }

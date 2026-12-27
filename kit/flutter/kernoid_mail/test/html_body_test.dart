@@ -5,8 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
-import 'package:kernoid_ui/ui.dart' show KApp, KThemeMode, KScaffold;
+import 'package:kernoid_ui/ui.dart' show KApp, KCard, KThemeMode, KScaffold;
 import 'package:kernoid_mail/html/pictures.dart';
+import 'package:kernoid_mail/html/view.dart';
 import 'package:kernoid_mail/html_body.dart';
 
 Widget _app(Widget child) => KApp(
@@ -17,7 +18,10 @@ Widget _app(Widget child) => KApp(
   home: KScaffold(body: SingleChildScrollView(child: child)),
 );
 
-/// The mail alone, `width` wide.
+/// What the frame takes on both sides together.
+const _frame = 26.0;
+
+/// The mail alone, `width` wide within its frame.
 Widget _mail(String html, {double width = 400, KThemeMode mode = KThemeMode.light, void Function(String)? onMailto}) =>
     KApp(
       mode: mode,
@@ -29,7 +33,7 @@ Widget _mail(String html, {double width = 400, KThemeMode mode = KThemeMode.ligh
           alignment: Alignment.topLeft,
           child: SingleChildScrollView(
             child: SizedBox(
-              width: width,
+              width: width + _frame,
               child: HtmlBody(html: html, onMailto: onMailto),
             ),
           ),
@@ -43,8 +47,9 @@ Future<void> _show(WidgetTester tester, Widget mail) async {
   await tester.pump();
 }
 
-/// Where a piece of text is drawn.
-Rect _at(WidgetTester tester, String text) => tester.getRect(find.text(text, findRichText: true));
+/// Where a piece of text is drawn in the mail.
+Rect _at(WidgetTester tester, String text) =>
+    tester.getRect(find.text(text, findRichText: true)).shift(-tester.getTopLeft(find.byType(HtmlView)));
 
 /// The colour a piece of text is drawn in.
 Color? _colour(WidgetTester tester, String text) {
@@ -63,6 +68,20 @@ Iterable<ImageProvider> _images(WidgetTester tester) =>
     tester.widgetList<Image>(find.byType(Image)).map((i) => i.image);
 
 void main() {
+  testWidgets('a mail stands in a frame: nothing in it looks like a part of the app', (tester) async {
+    await tester.pumpWidget(_app(const HtmlBody(html: '<p>in the mail</p><img src="https://x.example/a.png">')));
+    await tester.pump();
+    final frame = find.ancestor(
+      of: find.byType(HtmlView),
+      matching: find.descendant(of: find.byType(HtmlBody), matching: find.byType(KCard)),
+    );
+    expect(frame, findsOneWidget);
+    // What the app says of the mail stands outside.
+    expect(find.descendant(of: frame, matching: find.byKey(const ValueKey('load-images'))), findsNothing);
+    final (outer, inner) = (tester.getRect(frame), tester.getRect(find.byType(HtmlView)));
+    expect(outer.deflate(1).contains(inner.topLeft) && outer.deflate(1).contains(inner.bottomRight), isTrue);
+  });
+
   const pixel =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   const html =
@@ -193,7 +212,7 @@ void main() {
     expect(_at(tester, 'c').left, 300);
     expect(_at(tester, 'd').right, 300);
     expect(_at(tester, 'e').bottom, greaterThan(_at(tester, 'g').bottom));
-    expect(tester.getSize(find.byType(HtmlBody)).height, greaterThan(120));
+    expect(tester.getSize(find.byType(HtmlView)).height, greaterThan(120));
   });
 
   testWidgets('a table made for a page shrinks to a phone; one that cannot is pushed sideways', (tester) async {
@@ -213,7 +232,7 @@ void main() {
 
     await _show(tester, _mail('<table><tr>${'<td>${'x' * 30}</td>' * 5}</tr></table><p>after</p>', width: 320));
     expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(HtmlBody)).width, 320);
+    expect(tester.getSize(find.byType(HtmlView)).width, 320);
     final sideways = tester.state<ScrollableState>(
       find.descendant(of: find.byType(HtmlBody), matching: find.byType(Scrollable)),
     );

@@ -8,7 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
-import 'package:kernoid_mail/html_body.dart';
+import 'package:kernoid_mail/html/reader.dart';
+import 'package:kernoid_mail/html/view.dart';
 import 'package:kernoid_ui/ui.dart' show KApp, KThemeMode, KScaffold, KTooltip;
 
 const _around = Color(0xFF00FF00);
@@ -31,7 +32,12 @@ Widget _app(GlobalKey shot, String html) => KApp(
             ColoredBox(
               key: _mail,
               color: const Color(0xFFFFFFFF),
-              child: HtmlBody(html: html),
+              // Without its frame: nothing is painted onto that, either.
+              child: HtmlView(
+                tree: readHtml(html, nodes: maxNodes, text: maxText),
+                remote: false,
+                onLink: (_) {},
+              ),
             ),
           ],
         ),
