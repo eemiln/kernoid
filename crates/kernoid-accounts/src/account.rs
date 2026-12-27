@@ -1591,7 +1591,7 @@ impl Identity {
             return Err(IdentityError::Refused("the tenant does not use usernames".into()).at("username"));
         }
         if let Some((email, true)) = new.email
-            && self.contact_holder(instance, email.as_str()).await?.is_some()
+            && self.contact_taken(instance, email.as_str(), None).await?
         {
             return Err(IdentityError::Exists("an account with this address").at("email"));
         }

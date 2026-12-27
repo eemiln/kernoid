@@ -320,7 +320,7 @@ pub(crate) async fn set_password(
 /// `accounts.manage` and every permission the account holds). An earlier one ends; the password stays until then.
 #[utoipa::path(post, path = "/v1/accounts/{id}/password-link", tag = "accounts", params(TenantHeader), responses(
     (status = 202, description = "the link is on its way"),
-    (status = 400, description = "no confirmed contact address, or this kernoid sends no mail", body = Problem),
+    (status = 400, description = "no confirmed contact address, one whose mail the account reads itself, or this kernoid sends no mail", body = Problem),
     (status = 403, body = Problem),
 ))]
 pub(crate) async fn send_password_link(

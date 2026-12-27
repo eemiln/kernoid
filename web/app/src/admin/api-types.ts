@@ -12176,7 +12176,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no confirmed contact address, or this kernoid sends no mail */
+            /** @description no confirmed contact address, one whose mail the account reads itself, or this kernoid sends no mail */
             400: {
                 headers: {
                     [name: string]: unknown;

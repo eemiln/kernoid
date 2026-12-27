@@ -59,6 +59,12 @@ affected.
   off, and mail was stored readable without the person noticing. An app can still
   make an account's first key. The audit log says what a key was added or retired and the encryption of mail switched with. How to find such a key and get back to one's own is in
   [Operations](https://kernoid.dev/operations/#an-openpgp-key-that-is-not-the-persons).
+- **No password link goes to a mailbox the account reads itself.** A contact address may be the account's own address in
+  kernoid. Where a tenant lets people ask for a new password by email (off by default), or an administrator sent a link,
+  it then arrived in the very mailbox that apps with access to the mail read: such an app could set the password and, without a
+  second factor, log in. Now no link goes to the account's own addresses and aliases, to groups it is in or to mailboxes shared with it
+  ([Login](https://kernoid.dev/login/#no-link-to-oneself)). **After the update**, these accounts need a contact address elsewhere to
+  set a forgotten password themselves.
 - **Submission and POP3 end with the login they were opened with.** A connection that was open went on after a new password, a
   removed app password or an ended app login, for as long as it was kept open: it could send mail as the account, read
   the inbox and delete from it. So did one with an app's token after its account was deactivated and activated again.
@@ -207,6 +213,7 @@ affected.
 
 ### Fixed
 
+- A group's address as somebody's confirmed contact address, or at registration, was answered with an internal error; it is refused as taken.
 - The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
   it on the terminal itself (`/dev/tty`), also when standard error leads elsewhere. Where standard input is a terminal but
   `/dev/tty` cannot be opened, it used to read from standard input; now it says that there is no terminal to ask on, and
