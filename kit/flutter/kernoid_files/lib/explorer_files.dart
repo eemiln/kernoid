@@ -48,13 +48,8 @@ class ExplorerFiles extends ChangeNotifier {
 
   /// Sets the shell up with a login made for it just now and hands it over: `shell` is disposed, so that only the
   /// shell renews it from here on.
-  Future<void> setUp(Kernoid shell) async {
-    await handVaultsToShell(account, shell);
-    final kept = shell.keptLogin();
-    shell.dispose();
-    if (kept == null) return;
-    await _run(kept);
-  }
+  /// It has to be a login of [account].
+  Future<void> setUp(Kernoid shell) async => _run(await loginForShell(account, shell));
 
   /// The shell of this app's last session on its way down; nothing is unregistered before.
   static Future<void> _stopping = Future.value();
