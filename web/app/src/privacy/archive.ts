@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Saving the archive of an export. kernoid gives it only to a login of the last 15 minutes (KPR 0020, 4.2).
 
-import { relogin } from "../account/account.js";
+import { askForFactor, client, relogin } from "../account/account.js";
 import { send, tenant } from "../admin/api.svelte.js";
 
 /** A minute less than kernoid asks for, so that the login does not grow too old on the way. */
@@ -17,6 +17,15 @@ export async function recentLogin(hash: string): Promise<boolean> {
     if (now - Date.parse(since) < RECENT) return true;
   }
   await relogin(hash);
+  return false;
+}
+
+/** The same for what also takes the second factor, where the account has one. */
+export async function factorLogin(hash: string): Promise<boolean> {
+  if (!(await recentLogin(hash))) return false;
+  const factors = await client.secondFactors();
+  if (!factors.can_add || (!factors.totp && factors.passkeys === 0)) return true;
+  askForFactor(hash);
   return false;
 }
 

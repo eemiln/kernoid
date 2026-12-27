@@ -131,7 +131,7 @@ async fn the_tenant_sets_its_policy_and_recovery_key(pool: PgPool) {
     let copy =
         |label: &str, protected: &[u8]| KeyCopy { label: label.into(), protected: protected.to_vec(), salt: None };
     let copies = vec![copy("recovery", b"by code"), copy("tenant", b"to the recovery key")];
-    identity.add_openpgp_key(bob, &key.public().to_bytes().unwrap(), copies, "test").await.unwrap();
+    identity.add_openpgp_key(bob, &key.public().to_bytes().unwrap(), copies, None, "test").await.unwrap();
     let (status, found) = api(&app, &token, "GET", &path, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
@@ -149,7 +149,7 @@ async fn the_web_key_directory_serves_keys_in_use(pool: PgPool) {
     let (app, identity, bob) = setup(&pool).await;
     let key = SecretKey::generate(Kind::Compatible, &["bob@firma.de"]).unwrap().public().to_bytes().unwrap();
     let copy = KeyCopy { label: "recovery".into(), protected: b"protected".to_vec(), salt: None };
-    identity.add_openpgp_key(bob, &key, vec![copy], "test").await.unwrap();
+    identity.add_openpgp_key(bob, &key, vec![copy], None, "test").await.unwrap();
     let hash = wkd_hash("bob");
 
     let (status, kind, body) = wkd(&app, "firma.de", &format!("/.well-known/openpgpkey/hu/{hash}?l=bob")).await;

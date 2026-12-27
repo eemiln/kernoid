@@ -115,7 +115,7 @@ impl Identity {
         if !secret::eq(&row.code_hash, &code_hash(code)) {
             return Err(IdentityError::InvalidCode);
         }
-        if self.contact_holder(instance, &row.email).await?.is_some_and(|holder| holder != account.id) {
+        if self.contact_taken(instance, &row.email, Some(account.id)).await? {
             return Err(IdentityError::Exists("an account with this address").at("email"));
         }
         let creator = format!("account:{}", account.id);

@@ -43,7 +43,12 @@ On the account page (End-to-end encryption) the app makes the account's OpenPGP 
 with older mail programs – in the browser and shows a recovery code once; kernoid keeps only copies of the secret key
 the browser protected ([KPR 0006](https://github.com/kernoid/kernoid/blob/main/kpr/0006-end-to-end-encryption.md),
 see [Mail]({{ '/mail/' | relative_url }})). The key is unlocked per page – with a passkey that can (its PRF extension;
-"Unlock with a passkey from now on" adds one) or with the recovery code – and is gone when the page closes. Unlocked:
+"Unlock with a passkey from now on" adds one) or with the recovery code – and is gone when the page closes. *Replace my key* makes
+a new one after a recent login. The new recovery code is shown first, and nothing changes before it is kept. It then opens the earlier key, too, if
+that was unlocked; an earlier key that was not unlocked keeps its old code and its passkeys. Keep old codes, too: they may open earlier keys. A passkey
+taken away here, or removed from the account, unlocks none of the keys, earlier ones included; the app says before which keys only the recovery
+code opens then. Mail can be encrypted as it arrives only once the key is unlocked,
+so that it is one the person can open. Unlocked:
 
 - Encrypted emails show their subject and preview in the list and read as usual; their text and attachments are
   decrypted and read in the browser, never sent back. Attachments are saved, not opened in the app.

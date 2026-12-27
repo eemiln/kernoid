@@ -299,7 +299,8 @@ end with the login:
 | public links to files | the event `account.file_link_added` in the audit log; in the web app, Link at the file or folder |
 | the vacation response, which can answer everyone who writes | the account page |
 | the address new mail comes from, and the names given to mailboxes | the mail settings on the account page |
-| an OpenPGP key that others encrypt to | Encryption on the account page |
+| encryption of mail on arrival, switched on or off | Encryption on the account page; the event `account.mail_e2e_set` |
+| an OpenPGP key that others encrypt to | Encryption on the account page; the events `account.openpgp_key_added` and `…_retired`; [below](#an-openpgp-key-that-is-not-the-persons) |
 | which notifications go where | the notification settings |
 | mail sent, drafts, invitations and events in the calendar | the mailboxes and calendars |
 | members of an encrypted vault: see below | whom the vault is shared with, in the web app; `kernoid files access <ACCOUNT>` |
@@ -319,8 +320,11 @@ of it **outlives the login**, because a device that is in a vault has keys of it
 
 - It could share a vault's folder with another account. The next time a device that may add members opens the vault, its app
   makes that account a member. The same goes for encrypted calendars and address books once their sharing is saved again in the app.
-- It could put an OpenPGP key of its own in place of the account's. A vault, calendar or address book that others share with the account
-  after that has its key encrypted to the wrong one, and whoever holds that comes in as this account.
+- It could put an OpenPGP key of its own in place of the account's; an **app password** could do the same. A vault, calendar
+  or address book that others share with the account after that has its key encrypted to the wrong one. Whoever holds the
+  secret of that one can open it, but only together with a login that gets at the wrapped key: a valid one of an account
+  that has access (`VaultKey/get`, `CollectionKey/get`). So ending the logins ends this way in, too – until there is another
+  login. Now replacing a key takes more than an app's login ([below](#an-openpgp-key-that-is-not-the-persons)).
 - It could found spaces and show one as a vault of the account. What the person puts there, whoever founded it can read.
 - It could remove a vault: its space is removed from the relay with everything in it.
 
@@ -331,6 +335,48 @@ readable.
 **OPEN:** the apps show the members of a vault, not the devices each came in with; and there is no command that compares the wrapped
 keys with the OpenPGP keys they should be for. The copies of encrypted codes and keys such a login could read are worth something only to
 who gets a passkey or recovery code of the person as well; a way to make all of them anew at once is missing.
+
+### An OpenPGP key that is not the person's
+
+Once an account had an OpenPGP key, only the person logged in with the browser replaces or retires it: with a login of the last 15
+minutes, and with the second factor if the account has one. What opens the key – its protected copies – is changed only in
+a session of the browser, too. Apps and app passwords get `forbidden`. The same goes for switching encryption of mail on arrival on or off.
+
+**What an app can still do:** make the **first** key of an account that never had one. Others then encrypt to a key whose
+secret the person may not have. The app cannot switch encryption of incoming mail on with it, but the person can, on the account page, and
+would not be able to read what comes in from then on. So a key on the account page of somebody who made none is a sign: they
+replace it, as below, before they switch anything on. There is no earlier key to open then.
+
+A key that was replaced before the update stays replaced. The person notices when their recovery code or passkey does not
+unlock the key; the web app says so if the code or passkey opens an earlier key. The audit log has the event
+`account.openpgp_key_added` with the fingerprint and, for keys made since the update, under `login` what whoever made it was logged in
+with: `session`, `app` with its application, `app_password` with its id, or `password`. `account.mail_e2e_set` says the same of
+encryption of mail switched on or off; before the update an app's login could do that, too.
+
+The way back, by the person:
+
+1. End the logins and set a new password first (above), or the key can be read or replaced again.
+2. Log in and at once, on the account page under *End-to-end encryption*, enter the **old recovery code** or
+   use a passkey of the earlier key. It opens the earlier key on that page.
+3. In the same place, without closing the page, *Replace my key*. If the login has grown older than 15 minutes, the app sends the
+   person to log in again; then the old code is entered once more. The app shows a new recovery code first and changes nothing
+   before the person says that they have kept it. From then on the new code opens the new key and the earlier ones that were open. Keep the
+   old code as well, also after an error; then load the page again to see which key is in use. An earlier key that was not open keeps its old code. If the app says that the new code does not open an
+   earlier key yet, *Try again*. Then add the passkeys again: each opens the new key and the earlier ones
+   open at that moment.
+4. Let those who shared an encrypted vault, calendar or address book since the replacement take the account out and share it again:
+   what they gave was encrypted to the foreign key.
+
+What can be read afterwards:
+
+- **What was encrypted to the earlier key: yes.** kernoid never destroys a retired key; it is no longer used to encrypt, but it opens what was
+  encrypted to it, with its recovery code or a passkey for it. Without either of them it stays closed. If the tenant recovers keys,
+  its administrators can recover only the key in use, not an earlier one
+  ([KPR 0006](https://github.com/kernoid/kernoid/blob/main/kpr/0006-end-to-end-encryption.md), 8.2).
+- **What was encrypted to the foreign key: no.** That is mail others encrypted to it and, if the account encrypts its mail
+  as it arrives, all mail that came in meanwhile. Only whoever made that key can open it; ask the senders to send it again.
+
+**OPEN:** a retired key cannot be taken into use again; the person makes a new one.
 
 ## Health, metrics, logs
 

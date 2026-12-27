@@ -11,7 +11,7 @@
   import Failure from "../Failure.svelte";
   import { locale, t } from "../i18n.js";
   import { sure } from "../ui/sure.svelte.js";
-  import { recentLogin, saveArchive } from "./archive.js";
+  import { factorLogin, recentLogin, saveArchive } from "./archive.js";
   import { type Request, type RequestKind, canWithdrawOwn, dataText, inLanguage, isOpen, isReady, kindText, stateText } from "./model.js";
 
   let { account }: { account: { id: string; address: string; display_name: string } } = $props();
@@ -61,9 +61,7 @@
 
   async function erase(): Promise<void> {
     // Before the question, not after it.
-    if (!(await recentLogin(HERE))) return;
-    const factors = await client.secondFactors();
-    if (factors.can_add && (factors.totp || factors.passkeys > 0)) return askForFactor(HERE);
+    if (!(await factorLogin(HERE))) return;
     const days = may.value?.grace_days ?? 0;
     const yes = await sure(
       days > 0

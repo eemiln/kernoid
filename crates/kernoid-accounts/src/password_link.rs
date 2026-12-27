@@ -10,6 +10,9 @@
 //!   the same and comes before anything is looked up; the caller runs [`Identity::request_password_link`] after
 //!   answering. Only accounts of people that have a password already get one, so it adds no new way in.
 //!
+//! No link is sent to an address whose mail the account itself reads in kernoid – its own addresses, lists it is on,
+//! mailboxes shared with it: an app that may read the account's mail would set its password.
+//!
 //! An account has at most one of each; a new one takes the place of the earlier one of its kind, so that asking, which
 //! anybody can do, ends no issued link. Every link ends with a change of the password or the contact address and when
 //! the account is deactivated. Using one logs nobody in: every session of the account ends, and a second factor stays
@@ -158,10 +161,36 @@ impl Identity {
         let Some(email) = self.contact_email(account).await? else {
             return Err(IdentityError::Refused("the account has no confirmed contact address".into()));
         };
+        if self.reads_mail_of(account, &email).await? {
+            let refused = "the contact address is a mailbox the account reads itself: a link sent there would let any \
+                           program that reads its mail set the password; confirm an address elsewhere";
+            return Err(IdentityError::Refused(refused.into()));
+        }
         let link = identity.make_password_link(account, &admin.creator()).await?;
         let (_, tenant) = self.account_owner(account).await?;
         let (_, language) = self.account_language(account).await?;
         Ok(LinkToSend { account, tenant, email, language, link })
+    }
+
+    /// Whether mail to `email` arrives where the account reads it: at an address of its own, at a group it is a member
+    /// of, or in a mailbox it has a grant for. What other servers or filters send on is not known here.
+    async fn reads_mail_of(&self, account: Uuid, email: &str) -> Result<bool> {
+        Ok(sqlx::query_scalar!(
+            // Mail to `alice+news@…` arrives at `alice@…`.
+            r#"SELECT EXISTS (
+                 SELECT 1 FROM addresses ad
+                 WHERE ad.address = regexp_replace(lower(trim($2)), '^([^+@]+)\+[^@]*@', '\1@')
+                   AND (ad.account_id = $1
+                     OR ad.group_id IN (SELECT group_id FROM group_members WHERE account_id = $1)
+                     OR EXISTS (SELECT 1 FROM mail_access ma WHERE ma.owner_id = ad.account_id
+                         AND (ma.grantee_account = $1 OR ma.grantee_group IN
+                             (SELECT group_id FROM group_members WHERE account_id = $1))))
+               ) AS "reads!""#,
+            account,
+            email,
+        )
+        .fetch_one(self.pool())
+        .await?)
     }
 
     /// Whether some tenant of the instance lets people ask for a link – all the login UI may know before it knows who
@@ -197,6 +226,9 @@ impl Identity {
         .fetch_optional(self.pool())
         .await?;
         let Some(row) = row else { return Ok(None) };
+        if self.reads_mail_of(account, &row.email).await? {
+            return Ok(None);
+        }
         // For the account, whichever of its names was used.
         let key = format!("password-link-request:{}", name_key(&account.to_string()));
         match self.count_request(instance, &key, PER_ACCOUNT).await {
