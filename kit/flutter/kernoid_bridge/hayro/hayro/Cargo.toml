@@ -1,0 +1,24 @@
+# hayro's hayro 0.10.0, changed: see ../README.md.
+[package]
+name = "hayro"
+version = "0.10.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/LaurenzV/hayro"
+description = "A rasterizer for PDF files, with kernoid's changes"
+publish = false
+autoexamples = false
+
+[dependencies]
+ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
+bytemuck = { version = "1", features = ["bytemuck_derive"] }
+fearless_simd = "1.0.0"
+hayro-interpret = { path = "../hayro-interpret" }
+kurbo = "0.13.0"
+pic-scale = { version = "0.7.12", default-features = false, features = ["avx", "neon", "sse"] }
+rustc-hash = "2"
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
+
+[lints.rust]
+unsafe_code = "forbid"
