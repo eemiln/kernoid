@@ -16,6 +16,7 @@ interface Asked {
   prompt?: string[];
   session?: boolean;
   consent?: boolean;
+  scopes?: string[];
 }
 
 interface Props {
@@ -48,7 +49,7 @@ function kernoid(asked: Asked) {
     if (path === "/v1/sessions/current") return session ? answer(SESSION) : problem("unauthenticated", 401);
     if (path === "/v1/account/factors") return answer({ setup_due: null });
     if (path === "/v1/auth-requests/ar1.x" && method === "GET") {
-      return answer({ id: "ar1.x", application: "Notes", scopes: ["openid"], prompt, max_age: null, expires_at: SESSION.expires_at, device: false, confirmation: asked.confirmation });
+      return answer({ id: "ar1.x", application: "Notes", scopes: asked.scopes ?? ["openid"], prompt, max_age: null, expires_at: SESSION.expires_at, device: false, confirmation: asked.confirmation });
     }
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     sent.push({ path, body });
@@ -116,10 +117,26 @@ describe("a login whose answer goes to a program on this device", () => {
     expect(page.props().notice?.text).toContain("nur fort, wenn Sie diese Anmeldung selbst begonnen haben");
   });
 
+  it("says what the program gets, and that it stays, on every page it goes on from", async () => {
+    const own = ["openid", "profile", "email", "offline_access", "urn:kernoid:data"];
+    const lasting = "Notes on this device gets lasting access to your mail, calendars, contacts and files. This server cannot check whether the program really is Notes.";
+    expect((await open({ confirmation: true, scopes: own })).props().notice?.text).toContain(lasting);
+    expect((await open({ confirmation: true, scopes: own, consent: true })).props().notice?.text).toContain(lasting);
+    expect((await open({ confirmation: true, scopes: own, session: false })).props().options?.confirmation).toContain(lasting);
+    const german = (await open({ confirmation: true, scopes: own }, "de")).props().notice?.text;
+    expect(german).toContain("Notes auf diesem Gerät erhält dauerhaft Zugriff auf Ihre E-Mails, Kalender, Kontakte und Dateien.");
+    expect(german).toContain("Dieser Server kann nicht prüfen, ob das Programm wirklich Notes ist.");
+    // Without lasting access it does not claim it, and a scope the page has no words for is not kept back.
+    const some = (await open({ confirmation: true, scopes: ["openid", "mail", "urn:kernoid:data:tasks", "x:all", "urn:kernoid:tenant:id:1"] })).props().notice?.text;
+    expect(some).toContain("Notes on this device gets access to your mail, your tasks, x:all.");
+  });
+
   it("is confirmed by logging in for it, where the page names the application", async () => {
     const page = await open({ confirmation: true, session: false });
     expect(page.props().options?.notice).toContain("Log in to continue to Notes.");
-    expect(page.props().options?.confirmation).toBe("Notes on this device wants to use your account. Only continue if you started this login yourself.");
+    expect(page.props().options?.confirmation).toBe(
+      "Notes on this device gets access to your name and email address. This server cannot check whether the program really is Notes. Only continue if you started this login yourself.",
+    );
     await page.props().done?.();
     expect(left).toEqual([`${LOOPBACK}?code=c`]);
   });
