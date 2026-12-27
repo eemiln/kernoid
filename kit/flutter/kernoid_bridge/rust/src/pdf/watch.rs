@@ -10,11 +10,13 @@
 //! This one holds none: it sleeps before the system's allocator is asked, not while it panics (what is printed then is
 //! locked), and not in [`calm`]. What it held stays taken until the app ends, and no other PDF is read meanwhile.
 //!
+//! Time is that of [`Clock`], which stands still while the program does.
+//!
 //! What it cannot do: a loop that neither asks nor allocates goes on until it ends by itself – on this one thread.
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,6 +26,35 @@ use hayro::hayro_syntax::budget::Stop;
 #[derive(Clone, Copy, Debug)]
 pub struct Counting;
 
+/// How long the program has run while a PDF was worked on, in microseconds.
+static RUN: AtomicU64 = AtomicU64::new(0);
+
+/// Counts the time a PDF takes. A phone stops an app that is not in sight, a computer sleeps, and one that is
+/// overloaded lets nobody run: by the time of day a harmless page would be too slow after that. So whoever waits for
+/// the thread counts it, round by round, and a round counts no more than it was to take.
+pub(super) struct Clock(Instant);
+
+impl Clock {
+    /// How long a round takes.
+    pub(super) const ROUND: Duration = Duration::from_millis(50);
+
+    pub(super) fn start() -> Self {
+        Self(Instant::now())
+    }
+
+    /// A round is over. The system may wake a thread somewhat late.
+    pub(super) fn round(&mut self) {
+        let now = Instant::now();
+        let took = now.duration_since(self.0).min(Self::ROUND * 2);
+        self.0 = now;
+        RUN.fetch_add(took.as_micros() as u64, Ordering::Relaxed);
+    }
+
+    pub(super) fn now() -> Duration {
+        Duration::from_micros(RUN.load(Ordering::Relaxed))
+    }
+}
+
 /// What a watched thread has allocated, less what it has freed. Without anything to drop, so that it is there from a
 /// thread's first allocation to its last.
 struct Watch {
@@ -32,8 +63,8 @@ struct Watch {
     held: Cell<isize>,
     over: Cell<bool>,
     calm: Cell<bool>,
-    asked: Cell<u32>,
-    end: Cell<Option<Instant>>,
+    /// When its time is over, and when it is put to sleep, by [`Clock`].
+    time: Cell<(Duration, Duration)>,
 }
 
 thread_local! {
@@ -43,8 +74,7 @@ thread_local! {
             held: Cell::new(0),
             over: Cell::new(false),
             calm: Cell::new(false),
-            asked: Cell::new(0),
-            end: Cell::new(None),
+            time: Cell::new((Duration::MAX, Duration::MAX)),
         }
     };
 }
@@ -56,27 +86,30 @@ pub(super) fn asleep() -> bool {
     ASLEEP.load(Ordering::Acquire)
 }
 
-/// From here on this thread may hold so many bytes more, and may allocate until `end`.
-pub(super) fn watch(limit: usize, end: Instant) {
+/// From here on this thread may hold so many bytes more. By `end` it is to end, and from `last` on it may not allocate.
+pub(super) fn watch(limit: usize, end: Duration, last: Duration) {
     WATCH.with(|watch| {
         watch.held.set(0);
-        watch.end.set(Some(end));
+        watch.time.set((end, last));
         watch.limit.set(limit);
     });
 }
 
-/// Ends it, and tells how many bytes more than at first this thread holds. What it does from here on is ours: it hands
-/// over what came of its work, which can take a lock.
-pub(super) fn over() -> usize {
-    WATCH.with(|watch| {
-        watch.limit.set(0);
-        usize::try_from(watch.held.get()).unwrap_or(0)
-    })
+/// Ends it. What the thread does from here on is ours: it hands over what came of its work, which can take a lock.
+pub(super) fn over() {
+    WATCH.with(|watch| watch.limit.set(0));
 }
 
-/// For the budget: whether the limit is reached.
+/// How many bytes more than at first this thread holds.
+pub(super) fn held() -> usize {
+    WATCH.with(|watch| usize::try_from(watch.held.get()).unwrap_or(0))
+}
+
+/// For the budget: whether the limit is reached, or the time over.
 pub(super) fn stop() -> Option<Stop> {
-    WATCH.with(|watch| watch.over.get().then_some(Stop::Memory))
+    WATCH.with(|watch| {
+        if watch.over.get() { Some(Stop::Memory) } else { (Clock::now() >= watch.time.get().0).then_some(Stop::Time) }
+    })
 }
 
 /// Runs `f`, which takes little whatever the file and may hold locks, without sending the thread to sleep.
@@ -98,11 +131,8 @@ impl Watch {
         if held > limit.cast_signed() {
             self.over.set(true);
         }
-        // The clock only now and then.
-        let asked = self.asked.get().wrapping_add(1);
-        self.asked.set(asked);
-        let late = || asked.is_multiple_of(4096) && self.end.get().is_some_and(|end| Instant::now() >= end);
-        if (held > most.cast_signed() || late()) && !self.calm.get() && !thread::panicking() {
+        let late = Clock::now() >= self.time.get().1;
+        if (held > most.cast_signed() || late) && !self.calm.get() && !thread::panicking() {
             ASLEEP.store(true, Ordering::Release);
             loop {
                 thread::sleep(Duration::from_secs(3600));

@@ -184,7 +184,7 @@ affected.
   Japanese or Korean font the file does not bring is drawn with the system's; layers follow expressions and what they are
   for. Text whose font is not there, damaged pictures and other parts that cannot be read or would cost too much are left out, and a
   note above the pages says so; a file with a password is named as such. A page that would take too much memory or time is stopped, without
-  the app; if one cannot be stopped, no other PDF is opened until it ends or the app is started anew, and the person is told.
+  the app – time in which the device stopped the app does not count – and one that took too long can be tried again; if one cannot be stopped, no other PDF is opened until it ends or the app is started anew, and the person is told.
   Pictures differ from PDFium's in edges and shades; a cut-off JBIG2 picture is missing, with a note, where
   PDFium showed its beginning. Four of hayro's crates are in the bridge with changes of ours
   (`kit/flutter/kernoid_bridge/hayro/README.md`). The bridge has an allocator of its own for this: a program's crate

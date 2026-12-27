@@ -549,6 +549,36 @@ fn what_goes_on_after_its_time_is_put_to_sleep_or_ends_before_another_begins() {
     no_other_is_begun();
 }
 
+#[test]
+#[cfg(unix)]
+fn while_the_program_is_stopped_no_time_passes() {
+    if !alone("while_the_program_is_stopped_no_time_passes") {
+        return;
+    }
+    // As a phone does with an app that is not in sight, for longer than a drawing may take in all.
+    let begun = Instant::now();
+    let pause = TIME + GRACE + LAST;
+    let own = std::process::id();
+    let mut other = std::process::Command::new("sh")
+        .args(["-c", &format!("sleep 1; kill -STOP {own}; sleep {}; kill -CONT {own}", pause.as_secs())])
+        .spawn()
+        .expect("a shell");
+    let drawn = guarded(&Arc::default(), || {
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(50));
+            drop(std::hint::black_box(vec![0_u8; 100]));
+            if !budget::go_on() {
+                break;
+            }
+        }
+        Ok(())
+    });
+    other.wait().expect("it ends");
+    assert!(begun.elapsed() > pause, "it was not stopped");
+    assert_eq!(drawn, Ok(((), false)));
+    assert_eq!(draw_beside(), Ok(Missing::default()));
+}
+
 // Nothing is missing without a word, and none is said where nothing is missing.
 
 #[test]

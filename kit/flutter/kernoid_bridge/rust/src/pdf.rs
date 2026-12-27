@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hayro::hayro_interpret::font::FontQuery;
 use hayro::hayro_interpret::{InterpreterSettings, InterpreterWarning};
@@ -25,6 +25,7 @@ mod fonts;
 mod tests;
 mod watch;
 
+use watch::Clock;
 pub use watch::Counting;
 
 /// What a phone gives an app before it ends it is far less than what a computer has.
@@ -34,9 +35,7 @@ const TIME: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 20 });
 const GRACE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 5 });
 /// How long after its time a thread that still allocates is put to sleep. Until then it may end by itself.
 const LAST: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 60 });
-/// How often somebody who waits looks whether that is still of use.
-const LOOK: Duration = Duration::from_millis(50);
-/// A file that keeps more than this of what it decoded is opened anew.
+/// A file that keeps more than this of what it decoded is let go, and read anew for the next page: several may be open.
 const KEPT: usize = 64 << 20;
 /// hayro's functions call themselves for what is nested; the threads of an app have 512 KiB to 2 MiB.
 const STACK: usize = 16 << 20;
@@ -114,8 +113,9 @@ pub struct Missing {
 /// A file that is open.
 pub struct Document {
     bytes: Arc<Vec<u8>>,
-    /// The file as hayro has read it, and how many bytes that keeps.
-    opened: Mutex<(Arc<Pdf>, usize)>,
+    /// The file as hayro has read it, and how many bytes that keeps, unless it is to be read anew. Whoever has the turn
+    /// takes it.
+    opened: Arc<Mutex<Option<(Pdf, usize)>>>,
     /// Each page's width and height.
     sizes: Vec<(f32, f32)>,
     closed: Arc<AtomicBool>,
@@ -162,17 +162,25 @@ impl Turn {
             if turns.given_up {
                 return Err(Error::Busy);
             }
-            turns = OVER.wait_timeout(turns, LOOK).unwrap_or_else(PoisonError::into_inner).0;
+            turns = OVER.wait_timeout(turns, Clock::ROUND).unwrap_or_else(PoisonError::into_inner).0;
         }
     }
 
-    /// Nobody waits for the thread any more. It keeps the turn if it still has it.
+    /// Nobody waits for the thread any more. It keeps the turn if it still has it, and its time goes on.
     fn give_up(own: u64) {
         #[cfg(test)]
         tests::GIVEN_UP.fetch_add(1, Ordering::Relaxed);
         let mut turns = lock(&TURNS);
         if turns.now == Some(own) {
             turns.given_up = true;
+            // Without it the thread is not put to sleep, that is all.
+            let _ = thread::Builder::new().name("pdf clock".to_owned()).spawn(move || {
+                let mut clock = Clock::start();
+                while !watch::asleep() && lock(&TURNS).now == Some(own) {
+                    thread::sleep(Clock::ROUND);
+                    clock.round();
+                }
+            });
         }
         OVER.notify_all();
     }
@@ -185,45 +193,39 @@ impl Drop for Turn {
     }
 }
 
-/// What came of something, and what a thread kept of it.
-struct Done<T> {
-    result: T,
-    /// The bytes that are still held.
-    kept: usize,
-    /// Something was left out.
-    incomplete: bool,
-}
-
-/// Runs `f` on a thread of its own within a budget.
+/// Runs `f` on a thread of its own within a budget. With what comes of it: whether something was left out.
 fn guarded<T: Send + 'static>(
     closed: &Arc<AtomicBool>,
     f: impl FnOnce() -> Result<T, Error> + Send + 'static,
-) -> Result<Done<T>, Error> {
+) -> Result<(T, bool), Error> {
     let turn = Turn::take(closed)?;
     let own = turn.0;
 
-    let until = Instant::now() + TIME;
-    let budget = Budget { until: Some(until), cancelled: closed.clone(), memory: MEMORY, watch: Some(watch::stop) };
+    let end = Clock::now() + TIME;
+    let budget = Budget { until: None, cancelled: closed.clone(), memory: MEMORY, watch: Some(watch::stop) };
     let (sender, receiver) = sync_channel(1);
     let thread = thread::Builder::new().name("pdf".to_owned()).stack_size(STACK).spawn(move || {
         // Dropped last, after a panic, too.
         let _turn = turn;
-        watch::watch(MEMORY, until + LAST);
+        watch::watch(MEMORY, end, end + LAST);
         let (result, report) = budget::run(budget, f);
+        watch::over();
         // If nobody listens any more it is dropped here, before the turn is over.
-        let _ = sender.send((result, report, watch::over()));
+        let _ = sender.send((result, report));
     });
     thread.map_err(|_| Error::Failed)?;
 
-    let mut given_up = until + GRACE;
-    let (result, report, held) = loop {
-        match receiver.recv_timeout(LOOK) {
+    let mut clock = Clock::start();
+    let mut given_up = end + GRACE;
+    let (result, report) = loop {
+        match receiver.recv_timeout(Clock::ROUND) {
             Ok(done) => break done,
             // The thread panicked.
             Err(RecvTimeoutError::Disconnected) => return Err(Error::Failed),
             Err(RecvTimeoutError::Timeout) => {}
         }
-        let now = Instant::now();
+        clock.round();
+        let now = Clock::now();
         let is_closed = closed.load(Ordering::Relaxed);
         if is_closed {
             given_up = given_up.min(now + GRACE);
@@ -243,7 +245,7 @@ fn guarded<T: Send + 'static>(
         Some(Stop::Memory) => Err(Error::TooLarge),
         Some(Stop::Time) => Err(Error::TooSlow),
         Some(Stop::Cancelled) => Err(Error::Closed),
-        None => Ok(Done { result: result?, kept: report.kept.max(held), incomplete: report.incomplete }),
+        None => Ok((result?, report.incomplete)),
     }
 }
 
@@ -252,6 +254,11 @@ fn read(bytes: &Arc<Vec<u8>>) -> Result<Pdf, Error> {
         LoadPdfError::Decryption(_) => Error::Password,
         LoadPdfError::Invalid => Error::Unreadable,
     })
+}
+
+/// The file for the next page, unless it keeps too much.
+fn keep(pdf: Pdf, kept: usize) -> Option<(Pdf, usize)> {
+    (kept <= KEPT).then_some((pdf, kept))
 }
 
 impl Document {
@@ -265,13 +272,13 @@ impl Document {
         let bytes = Arc::new(bytes);
         let closed = Arc::default();
         let own = bytes.clone();
-        let Done { result: (pdf, sizes), kept, .. } = guarded(&closed, move || {
+        let ((opened, sizes), _) = guarded(&closed, move || {
             let pdf = read(&own)?;
             let size = |(width, height): (f32, f32)| (width.clamp(1.0, 1e6), height.clamp(1.0, 1e6));
             let sizes = pdf.pages().iter().map(|page| size(page.render_dimensions())).collect::<Vec<_>>();
-            if sizes.is_empty() { Err(Error::Unreadable) } else { Ok((pdf, sizes)) }
+            if sizes.is_empty() { Err(Error::Unreadable) } else { Ok((keep(pdf, watch::held()), sizes)) }
         })?;
-        Ok(Self { bytes, opened: Mutex::new((Arc::new(pdf), kept)), sizes, closed })
+        Ok(Self { bytes, opened: Arc::new(Mutex::new(opened)), sizes, closed })
     }
 
     /// The width and height of each page, in points.
@@ -290,28 +297,21 @@ impl Document {
         let side = |length: f64| (length * scale).round().max(1.0) as u16;
         let (width, height) = (side(across), side(down));
 
-        let (pdf, kept) = lock(&self.opened).clone();
-        let anew = (kept > KEPT).then(|| self.bytes.clone());
+        let (bytes, opened) = (self.bytes.clone(), self.opened.clone());
         let drawn = guarded(&self.closed, move || {
-            let pdf = match anew {
-                Some(bytes) => Arc::new(read(&bytes)?),
-                None => pdf,
+            // It is put back only if nothing went wrong: what was stopped may have read a part, and remembers that.
+            let taken = lock(&opened).take();
+            let (pdf, before) = match taken {
+                Some(kept) => kept,
+                None => (read(&bytes)?, 0),
             };
             let picture = picture(&pdf, page, width, height)?;
-            Ok((picture, pdf))
+            let kept = before + watch::held().saturating_sub(picture.pixels.len());
+            Ok((picture, keep(pdf, kept)))
         });
-        let Done { result: (mut picture, pdf), kept: kept_now, incomplete } = match drawn {
-            Ok(done) => done,
-            Err(error) => {
-                // What was read by then may be incomplete, and the file remembers it: opened anew next time.
-                lock(&self.opened).1 = usize::MAX;
-                return Err(error);
-            }
-        };
+        let ((mut picture, opened), incomplete) = drawn?;
         picture.missing.parts |= incomplete;
-        let kept_now = kept_now.saturating_sub(picture.pixels.len());
-        let kept = if kept > KEPT { kept_now } else { kept + kept_now };
-        *lock(&self.opened) = (pdf, kept);
+        *lock(&self.opened) = opened;
         Ok(picture)
     }
 
