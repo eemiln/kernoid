@@ -3,7 +3,7 @@
 The version is kernoid's: use the one that goes with the kernoid your app talks to. What changes in kernoid itself is in
 [its changelog](https://github.com/kernoid/kernoid/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.12.0 – 2026-12-27
 
 - `package:kernoid_sdk/browser_login.dart`: `BrowserLogin`, the browser's part of a login alone, for apps whose login
   protocol runs elsewhere. Takes only the answer to its own login and ends after ten minutes.

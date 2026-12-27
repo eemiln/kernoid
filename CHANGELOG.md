@@ -7,6 +7,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+## [0.12.0] – 2026-12-27
+
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
 an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
@@ -42,6 +44,9 @@ meant to lock somebody out. What somebody with such a login can have left behind
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
 apps' included – are refused. Web sites with `https` redirect URIs, device logins and logins that stand are not
 affected.
+
+**Not tried yet (OPEN):** the PDF view on real iPhones, iPads and Android devices, on Windows and on Linux with x86-64 –
+it was on macOS, in the iOS simulator and on Linux with ARM64.
 
 ### Security
 
@@ -1885,7 +1890,8 @@ Marked `OPEN` in the documentation, among them: public links to files, resumable
 OAUTHBEARER and LDAP, IMAP `SORT` and `THREAD`, a week and a day view, an audit log in the web app, a Kubernetes
 operator – planned for 0.2.
 
-[Unreleased]: https://github.com/kernoid/kernoid/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/kernoid/kernoid/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/kernoid/kernoid/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kernoid/kernoid/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/kernoid/kernoid/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/kernoid/kernoid/compare/v0.9.1...v0.10.0
