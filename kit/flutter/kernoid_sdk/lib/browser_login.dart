@@ -67,9 +67,10 @@ class BrowserLogin {
       const other = BrowserLoginException('something else than this login came back');
       final Uri? callback;
       try {
-        callback = await _window
-            .open(url)
-            .timeout(timeLimit, onTimeout: () => throw TimeoutException('the login took too long', timeLimit));
+        callback = await withoutAddress(
+          () => _window.open(url),
+          instead: const BrowserLoginException('the browser could not be opened'),
+        ).timeout(timeLimit, onTimeout: () => throw TimeoutException('the login took too long', timeLimit));
       } on FormatException {
         throw other;
       }

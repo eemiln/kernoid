@@ -26,7 +26,10 @@ Future<Kernoid> signInWithBrowser(String server, String? address) async {
   final browser = await BrowserLogin.prepare(_redirect);
   try {
     final login = await Kernoid.beginLogin(server: server, redirectUri: '${browser.redirectUri}', address: address);
-    final callback = await browser.open(Uri.parse(login.url));
+    // An address that cannot be read is not quoted: it carries the login's secrets.
+    final page =
+        Uri.tryParse(login.url) ?? (throw PlatformException(code: 'LOGIN', message: 'not a page to log in at'));
+    final callback = await browser.open(page);
     if (callback == null) throw PlatformException(code: 'CANCELED');
     await bringToFront();
     return await Kernoid.finishLogin(login: login, callback: '$callback');

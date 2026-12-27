@@ -188,6 +188,21 @@ void main() {
       expect(everywhere.loggedIn, isFalse);
     });
 
+    test('what goes wrong with the browser is said without the address', () async {
+      final login = await loggedIn();
+      system.browser = (url) => throw ProcessException('open', ['$url'], 'no browser');
+      for (final open in [login.login, login.logout]) {
+        Object? thrown;
+        try {
+          await open();
+        } catch (error) {
+          thrown = error;
+        }
+        expect('$thrown', contains('could not be opened'));
+        expect('$thrown', isNot(anyOf(contains('state='), contains('id_token_hint='))));
+      }
+    });
+
     test('takes only a scheme that is its own', () {
       for (final scheme in ['https', 'todo', 'Org.example', 'org.example/x', '']) {
         expect(

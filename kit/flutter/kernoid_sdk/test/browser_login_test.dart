@@ -131,6 +131,25 @@ void main() {
       await expectLater(_get(none.redirectUri), throwsA(isA<SocketException>()));
     });
 
+    test('what goes wrong with the browser is said without the address, whoever says it', () async {
+      for (final error in <Object Function(Uri)>[
+        (url) => ProcessException('xdg-open', ['$url'], 'no browser was opened', 3),
+        (url) => FormatException('no address', '$url'),
+        (url) => PlatformException(code: 'open', message: 'failed', details: '$url'),
+        (url) => StateError('${_accepted(url)}'),
+      ]) {
+        final login = await BrowserLogin.prepare(address, openBrowser: (url) async => throw error(url));
+        Object? thrown;
+        try {
+          await login.open(_page(login.redirectUri));
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown, isA<BrowserLoginException>());
+        expect('$thrown', allOf(contains('could not be opened'), isNot(contains('s3cret'))));
+      }
+    });
+
     test('a request that is broken is refused, and the login goes on', () async {
       final errors = <Object>[];
       await runZonedGuarded(() async {
