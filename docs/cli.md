@@ -162,7 +162,9 @@ docker compose run --rm -v "$PWD/setup:/setup" kernoid bootstrap --host login.ex
 | `kernoid account deactivate <ACCOUNT>` / `reactivate` | |
 | `kernoid account remove <ACCOUNT>` | deletes a deactivated account for good – a person's, a shared mailbox, a service account; **cannot be undone** |
 | `kernoid account check-login <INSTANCE> <ADDRESS>` | checks a password read from standard input |
-| `kernoid account reset-second-factors <ACCOUNT>` | removes all TOTP, passkeys, recovery codes and app passwords |
+| `kernoid account reset-second-factors <ACCOUNT>` | removes all TOTP, passkeys, recovery codes and app passwords; ends its sessions and logins of apps |
+| `kernoid account app-logins <ACCOUNT>` | the account's [logins of apps]({{ '/login/' | relative_url }}#logins-of-apps) that are still good |
+| `kernoid account end-app-login <ACCOUNT> <LOGIN\|all>` | ends one of them, or all |
 | `kernoid account mail-quota <ACCOUNT> <BYTES>` | how many bytes the account's emails may take; `none` for the tenant's default |
 | `kernoid account files-quota <ACCOUNT> <BYTES>` | how many bytes the account's files may take; `none` for the tenant's default |
 | `kernoid account app-password add <ACCOUNT> <NAME>` | makes an app password for a mail program and prints it, once |
@@ -270,6 +272,7 @@ How much tenants and accounts may send ([Limits]({{ '/administration/' | relativ
 | `kernoid app set-post-logout-redirect-uris <APPLICATION> [--post-logout-redirect-uri <URI>…]` | |
 | `kernoid app new-secret <APPLICATION> [--secret-stdin]` | replaces the secret of a confidential application; prints it once |
 | `kernoid app remove <APPLICATION>` | removes an application with its secret, its tokens and the consents to it |
+| `kernoid app end-logins <INSTANCE> [--tenant <TENANT>] [--application <APPLICATION>] [--dry-run] [--yes]` | ends every login of kernoid's own apps, or of the application named, in the instance or one tenant: their tokens are gone at once, people log in again. Shows how many and asks first; `--dry-run` only counts, `--yes` does not ask (needed without a terminal) |
 | `kernoid app deactivate <APPLICATION>` / `reactivate` | |
 | `kernoid app require-mfa <APPLICATION> --required <true\|false>` | |
 | `kernoid app set-options <APPLICATION> [--jwt] [--offline-access] [--consent-required] [--backchannel-logout-uri URI] [--frontchannel-logout-uri URI]` | what is not given is off |

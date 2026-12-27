@@ -9,7 +9,13 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
-an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`.
+an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
+kernoid-accounts takes whether the logins of apps are kept,
+`Identity::active_service` when the token was issued.
+
+**After the update,** `kernoid app end-logins <INSTANCE>` ends the logins of kernoid's own apps made before it, whoever holds
+their tokens (see Security); `--dry-run` only counts them. The update itself ends none, except those of accounts that are
+deactivated.
 
 **Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
@@ -26,6 +32,13 @@ affected.
   request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
   ask, too. Logins with `https` redirect URIs of web sites, renewals and device logins stay as they were. All earlier versions are
   affected – kernoid's own apps since 0.2.0 –: update.
+- **A new password ends the logins of apps**, too – kernoid's own and registered applications' –, where only the account's
+  sessions ended before; so does resetting its second factors. Who changes their own password can keep them
+  (`keep_app_logins`); after a forgotten password, or with one set by an administrator, all end.
+- **Deactivating an account ends its logins of apps for good.** Their tokens were refused only while the account was
+  inactive, and good again once it was reactivated. The same goes for a service account's tokens and a wallet's for
+  credentials to be issued.
+- A token renewed at the moment its login or consent was withdrawn could outlive that. No longer.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
   not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
   the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
@@ -36,6 +49,12 @@ affected.
 
 ### Added
 
+- **Logins of apps**: the account page lists the logins of applications that keep their tokens – with the device, when they
+  were made and last used, and what they reach –, to end one or all; administrators have the same for an account. In the
+  API `/v1/account/app-logins` and `/v1/accounts/{id}/app-logins`, in GraphQL `myAppLogins` and `accountAppLogins`, in
+  `@kernoid/sdk` `appLogins`, `endAppLogin` and `endAppLogins`, on the command line `kernoid account app-logins` and
+  `end-app-login`; `kernoid app end-logins` ends those of an application in an instance or a tenant. The audit log has
+  `account.app_logins_ended`.
 - **`kernoid-embed`** (kit, MIT): a folder – a built web app – in the program, in place of `rust-embed`: the build script
   names it (`kernoid_embed::build::folder`), `kernoid_embed::folder!` has its files, and with the feature `axum` `Web`
   answers requests: media types, `ETag` and `304`, assets kept for a year, `index.html` for the app's own paths, 404 for an

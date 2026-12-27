@@ -104,6 +104,40 @@ type AccountServiceList {
 	next: String
 }
 
+type AppLogin {
+	id: String!
+	application: String!
+	applicationName: String!
+	"""
+	What the application may reach, as it asked for it.
+	"""
+	scopes: [String!]!
+	"""
+	What the login was made with, as it calls itself: the browser, or a device that asked with a code. Not checked.
+	"""
+	userAgent: String
+	createdAt: DateTime!
+	"""
+	When the application last renewed its tokens; it can work for an hour without.
+	"""
+	lastUsedAt: DateTime!
+	"""
+	When the login ends unless it is used before.
+	"""
+	expiresAt: DateTime!
+}
+
+"""
+A page of a list: the objects, and the `cursor` of the next page – null at the end.
+"""
+type AppLoginList {
+	items: [AppLogin!]!
+	"""
+	Ask with it as `cursor` for the objects after these; null: there are none.
+	"""
+	next: String
+}
+
 type Application {
 	"""
 	The `client_id`.
@@ -1543,9 +1577,17 @@ type MutationRoot {
 	terminateMySession(id: String!): Boolean!
 	"""
 	Changes the own password: needs a recent session – with a second factor, if the account has one –
-	and the current password; other sessions end.
+	and the current password; other sessions end, and the logins of apps unless they are kept.
 	"""
-	changePassword(currentPassword: String!, newPassword: String!): Boolean!
+	changePassword(currentPassword: String!, newPassword: String!, keepAppLogins: Boolean! = false): Boolean!
+	"""
+	Ends a login of an app of one's own account.
+	"""
+	endMyAppLogin(id: String!): Boolean!
+	"""
+	Ends all logins of apps of one's own account; its sessions stay.
+	"""
+	endMyAppLogins: Boolean!
 	"""
 	Changes the own display name.
 	"""
@@ -1608,6 +1650,14 @@ type MutationRoot {
 	Ends a session of an account (needs `accounts.manage` and every permission it holds).
 	"""
 	terminateAccountSession(account: String!, session: String!): Boolean!
+	"""
+	Ends a login of an account's app (needs `accounts.manage` and every permission the account holds).
+	"""
+	endAccountAppLogin(account: String!, login: String!): Boolean!
+	"""
+	Ends all logins of an account's apps; its sessions stay (needs `accounts.manage` and every permission it holds).
+	"""
+	endAccountAppLogins(account: String!): Boolean!
 	"""
 	Withdraws an account's consent to an application, and the application's tokens for it (needs
 	`accounts.manage` and every permission the account holds).
@@ -2907,6 +2957,10 @@ type QueryRoot {
 	"""
 	myConsents: [Consent!]!
 	"""
+	The logins of apps of one's own account, newest first.
+	"""
+	myAppLogins: [AppLogin!]!
+	"""
 	The valid sessions of the bearer token's account, newest first.
 	"""
 	mySessions: [SessionSummary!]!
@@ -2926,6 +2980,10 @@ type QueryRoot {
 	An account's valid sessions (needs `accounts.manage`).
 	"""
 	accountSessions(account: String!, limit: Int, cursor: String): SessionSummaryList!
+	"""
+	The logins of an account's apps that are still good (needs `accounts.manage`).
+	"""
+	accountAppLogins(account: String!, limit: Int, cursor: String): AppLoginList!
 	"""
 	The applications an account agreed to (needs `accounts.manage`).
 	"""

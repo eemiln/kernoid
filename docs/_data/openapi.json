@@ -139,6 +139,180 @@
         ]
       }
     },
+    "/v1/account/app-logins": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The logins of apps of one's own account that are still good, newest first.",
+        "operationId": "get_v1_account_app_logins",
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppLoginView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "no valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Ends all logins of apps of one's own account: their tokens are gone at once. Its sessions stay.",
+        "operationId": "delete_v1_account_app_logins",
+        "responses": {
+          "204": {
+            "description": "ended"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "no valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/v1/account/app-logins/{id}": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Ends a login of an app of one's own account – e.g. on a device that is gone: its tokens are gone at once.",
+        "operationId": "delete_v1_account_app_logins_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "ended"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "no valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "no such login of this account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
     "/v1/account/app-passwords": {
       "get": {
         "tags": [
@@ -2883,7 +3057,7 @@
         "tags": [
           "account"
         ],
-        "summary": "Changes the password of one's own account: needs a recent session – with a second factor, if the\naccount has one – and the current password. Every other session\nof the account ends.",
+        "summary": "Changes the password of one's own account: needs a recent session – with a second factor, if the\naccount has one – and the current password. Every other session\nof the account ends, and with them the logins of its apps, unless they are kept.",
         "operationId": "put_v1_account_password",
         "requestBody": {
           "content": {
@@ -4255,6 +4429,236 @@
           },
           {
             "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is done."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/v1/accounts/{id}/app-logins": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The logins of an account's apps that are still good (needs `accounts.manage`).",
+        "operationId": "get_v1_accounts_id_app_logins",
+        "parameters": [
+          {
+            "name": "kernoid-tenant",
+            "in": "header",
+            "description": "The tenant to act on – for instance administrators; the caller's own tenant if left out.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many objects: 1 to 500, 100 if left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next` of the page before; opaque.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_AppLoginView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ends all logins of an account's apps: their tokens are gone at once. Its sessions stay (needs `accounts.manage` and\nevery permission the account holds).",
+        "operationId": "delete_v1_accounts_id_app_logins",
+        "parameters": [
+          {
+            "name": "kernoid-tenant",
+            "in": "header",
+            "description": "The tenant to act on – for instance administrators; the caller's own tenant if left out.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is done."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "408": {
+            "$ref": "#/components/responses/RequestTimeout"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": [],
+            "csrf": []
+          }
+        ]
+      }
+    },
+    "/v1/accounts/{id}/app-logins/{login}": {
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ends one login of an account's app (needs `accounts.manage` and every permission the account holds).",
+        "operationId": "delete_v1_accounts_id_app_logins_login",
+        "parameters": [
+          {
+            "name": "kernoid-tenant",
+            "in": "header",
+            "description": "The tenant to act on – for instance administrators; the caller's own tenant if left out.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "login",
             "in": "path",
             "required": true,
             "schema": {
@@ -29748,7 +30152,7 @@
               "string",
               "null"
             ],
-            "description": "A new password; it ends the account's sessions."
+            "description": "A new password; it ends the account's sessions and the logins of its apps."
           },
           "primary_address": {
             "type": [
@@ -29896,6 +30300,54 @@
           }
         },
         "additionalProperties": false
+      },
+      "AppLoginView": {
+        "type": "object",
+        "required": [
+          "id",
+          "application",
+          "application_name",
+          "scopes",
+          "created_at",
+          "last_used_at",
+          "expires_at"
+        ],
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "application_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/DateTime"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/DateTime",
+            "description": "When the login ends unless it is used before."
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "$ref": "#/components/schemas/DateTime",
+            "description": "When the application last renewed its tokens; it can work for an hour without."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the application may reach, as it asked for it."
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the login was made with, as it calls itself: the browser, or a device that asked with a code. Not checked."
+          }
+        }
       },
       "AppPasswordCreated": {
         "type": "object",
@@ -32278,6 +32730,73 @@
                 "primary": {
                   "type": "boolean",
                   "description": "The primary address – the login name; the others are aliases."
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ask with it as `cursor` for the objects after these; null: there are none."
+          }
+        }
+      },
+      "List_AppLoginView": {
+        "type": "object",
+        "description": "A page of a list: the objects, and the `cursor` of the next page – null at the end.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "application",
+                "application_name",
+                "scopes",
+                "created_at",
+                "last_used_at",
+                "expires_at"
+              ],
+              "properties": {
+                "application": {
+                  "type": "string"
+                },
+                "application_name": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/DateTime"
+                },
+                "expires_at": {
+                  "$ref": "#/components/schemas/DateTime",
+                  "description": "When the login ends unless it is used before."
+                },
+                "id": {
+                  "type": "string"
+                },
+                "last_used_at": {
+                  "$ref": "#/components/schemas/DateTime",
+                  "description": "When the application last renewed its tokens; it can work for an hour without."
+                },
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What the application may reach, as it asked for it."
+                },
+                "user_agent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the login was made with, as it calls itself: the browser, or a device that asked with a code. Not checked."
                 }
               }
             }
@@ -36487,6 +37006,10 @@
         "properties": {
           "current_password": {
             "type": "string"
+          },
+          "keep_app_logins": {
+            "type": "boolean",
+            "description": "Leave the apps logged in (`/v1/account/app-logins`); without it their logins end, too."
           },
           "new_password": {
             "type": "string"

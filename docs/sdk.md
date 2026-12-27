@@ -398,7 +398,8 @@ to go on only with a login one started oneself, then `finishAuthRequest(id, { co
 [Logging in]({{ '/login/' | relative_url }}#logins-of-programs-on-a-device)),
 `unauthenticated`, `forbidden`, `not-found`, `conflict`, `too-many-attempts` (with `retryAfter`), `bad-request`,
 `unavailable`. The account methods – `secondFactors`, `startTotp`/`confirmTotp`, `registerPasskey`,
-`generateRecoveryCodes`, `changePassword`, `consents`/`revokeConsent`, `sessions`, `endSession` – follow the
+`generateRecoveryCodes`, `changePassword`, `consents`/`revokeConsent`, `appLogins`/`endAppLogin`/`endAppLogins`,
+`sessions`, `endSession` – follow the
 [API]({{ '/api/' | relative_url }}).
 
 - **Cookies:** with `cookies: true`, logins ask for the session in kernoid's HttpOnly cookie, requests carry it and

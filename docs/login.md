@@ -22,8 +22,8 @@ kernoid brings its own login UI, served at `https://<instance domain>/login`:
   the person's device goes on only once they say so, every time (see [below](#logins-of-programs-on-a-device)).
 - **The account page** is a section of the [web app]({{ '/app/' | relative_url }}) (`/app/#/account`): display name,
   appearance (light, dark or as the system), password, authenticator app, passkeys, recovery codes, app passwords for
-  mail programs and file managers with their settings, applications allowed (consents, to withdraw), sessions on
-  other devices, and the services to log in with (linking and unlinking providers, after a recent login, with a second factor if the account has one; the last way
+  mail programs and file managers with their settings, applications allowed (consents, to withdraw), logins of apps
+  (see [below](#logins-of-apps)), sessions on other devices, and the services to log in with (linking and unlinking providers, after a recent login, with a second factor if the account has one; the last way
   to log in stays). `/login/account` logs in if needed and leads there.
 - **Registering** at `/login/register`, where the instance allows it (see [Accounts and logins](#accounts-and-logins)).
 - **Linking:** a login at a provider that finds an account with the same verified address proposes linking it – the
@@ -106,8 +106,8 @@ on another site uses bearer tokens instead.
 ### A forgotten password
 
 Where a tenant allows it, people set a new password themselves: “Forgot your password?” on the login page sends a link to
-the account's **verified contact address**; it is good once and for 30 minutes. The new password ends every session, a
-second factor is asked for as before, and the account is told. The page says the same whether or not an account exists.
+the account's **verified contact address**; it is good once and for 30 minutes. The new password ends every session and every
+[login of an app](#logins-of-apps), a second factor is asked for as before, and the account is told. The page says the same whether or not an account exists.
 
 It is off by default, because whoever reads that mailbox can then set the password: `PUT /v1/tenant/login-policy` with
 `password_reset`, GraphQL `setLoginPolicy(passwordReset: true)`, `kernoid tenant login-policy … --password-reset true`,
@@ -284,9 +284,37 @@ account (an event, `account.consent_granted`) and covers the scopes agreed to �
 **Offline access** gives refresh tokens that outlive the session: logging out leaves them, they last 30 days from
 their last use. They end when the account withdraws its consent (on the account page, `DELETE
 /v1/account/consents/<application>`, or an administrator with `DELETE /v1/accounts/<id>/consents/<application>`), when
-the application may no longer ask for offline access, or when the account or its tenant is deactivated. Withdrawing a
-consent also withdraws every token the application holds for the account. A new password ends the account's sessions, not its
-offline grants – withdraw those on the account page, too.
+the application may no longer ask for offline access, with [their login](#logins-of-apps), or when the account is
+deactivated. While its tenant is deactivated they are not good. Withdrawing a
+consent also withdraws every token the application holds for the account.
+
+### Logins of apps
+
+Every login of an application that keeps a refresh token – kernoid's own apps and registered ones – is listed on the
+account page, and for administrators with the account: the application's name, what it was made with as that calls itself
+(the browser, or a device that asked with a code), when it was made and last used, and what it may reach. "Last used" is
+when the application last renewed its tokens; it can work for an hour without. Each can be ended, or all at once:
+
+| | Own account | An administrator with `accounts.manage` |
+|---|---|---|
+| list | `GET /v1/account/app-logins` | `GET /v1/accounts/<id>/app-logins` |
+| end one | `DELETE /v1/account/app-logins/<login>` | `DELETE /v1/accounts/<id>/app-logins/<login>` |
+| end all | `DELETE /v1/account/app-logins` | `DELETE /v1/accounts/<id>/app-logins` |
+
+Ending a login removes its refresh token and its access tokens at once. An access token in the JWT format that an API
+checks by its signature alone stays good there until it expires, an hour at most; introspection reports it inactive at once.
+The consent stays: the application may ask for a new login.
+
+They also end:
+
+- with a **new password**. Who changes their own can keep them (`keep_app_logins`, a box on the account page); after a
+  forgotten password, and when an administrator sets one, all end;
+- when an administrator resets the account's second factors;
+- when the account is **deactivated** – for good: reactivating it brings none of them back.
+
+An operator ends all logins of an application, kernoid's own apps if none is named, in an instance or one tenant with
+[`kernoid app end-logins`]({{ '/cli/' | relative_url }}). The audit log records each time an account's logins of an
+application ended, with their number (`account.app_logins_ended`).
 
 ### Logins of programs on a device
 
