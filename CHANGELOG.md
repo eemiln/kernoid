@@ -62,6 +62,7 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   of a mail is drawn outside its own area.
 - Apps: a long text without breaks no longer holds the app up, and a link to a site whose name has signs in it that no
   name can have – or that are not seen – is not opened.
+- Apps: what stands above a mail about its pictures, or its size, can be read in full in a narrow window.
 - Apps on Android: a callback that is not the waiting login's own no longer ends it, and the login opens in a browser
   only, not in any app that says it has tabs. No error of a login shows its address.
 - Apps: setting up Explorer or Android's Files app ends a login of another account, which the browser may give, before any
