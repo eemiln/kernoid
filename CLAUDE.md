@@ -256,7 +256,10 @@ macOS wants). Linux over kernoid-dbus (`linux/`: StatusNotifierItem and dbusmenu
 message, on objc2) and Windows (the shell's notification area, windows-sys) are the private modules `macos/` and `windows/`,
 the only unsafe code, every block with what it relies on; they offer safe functions alone. Tests: on a
 session bus with a panel that is played (`tests/session_bus.rs`, `KERNOID_TEST_SESSION_BUS=1`), in the real menu bar of a Mac
-(`tests/menu_bar.rs`, `KERNOID_TEST_DESKTOP=1`); CI only compiles the Windows part.
+(`tests/menu_bar.rs`, `KERNOID_TEST_DESKTOP=1`); CI only compiles the Windows part. The apps
+have it through the bridge (`kernoid_bridge`, `api/tray.rs`), without `run`: Flutter has the main thread's loop, which the
+icon joins. The window hidden behind it is `AppWindow` in `kernoid_shell`; on macOS it hides the app, since taking the last
+window off the screen ends one.
 
 `kit/http` (MIT) is `kernoid-http`, kernoid's one HTTP client, written from RFC 9110 and RFC 9112 on tokio and rustls:
 HTTP/1.1 only, strict framing (`wire.rs`, sans I/O), bodies streamed both ways, a watched keep-alive pool, time limits,

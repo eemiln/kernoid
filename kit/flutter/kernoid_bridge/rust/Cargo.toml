@@ -31,6 +31,8 @@ kernoid-client = { version = "0.11.0", features = ["credentials", "keystore", "s
 kernoid-credentials = { version = "0.11.0", features = ["mdoc"] }
 kernoid-core = "0.11.0"
 kernoid-crypt = { version = "0.11.0", features = ["openpgp"] }
+# The icon in the menu bar (`src/api/tray.rs`); on phones it has nothing to show and brings no dependency.
+kernoid-desktop = "0.11.0"
 # Vaults on spaces for the shells: their sealed store and the codes the app hands them.
 kernoid-spaces = { version = "0.11.0", features = ["vault"] }
 # Named only for its feature: prefer the post-quantum key exchange X25519MLKEM768, as kernoid does (KPR 0006, 2).
@@ -72,6 +74,7 @@ kernoid-client = { path = "../../../client" }
 kernoid-codec = { path = "../../../codec" }
 kernoid-credentials = { path = "../../../credentials" }
 kernoid-crypt = { path = "../../../crypt" }
+kernoid-desktop = { path = "../../../desktop" }
 kernoid-http = { path = "../../../http" }
 kernoid-mime = { path = "../../../mime" }
 kernoid-pim = { path = "../../../pim" }

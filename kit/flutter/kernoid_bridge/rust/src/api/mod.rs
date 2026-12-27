@@ -7,4 +7,5 @@ pub mod key_store;
 pub mod notifications;
 pub mod program;
 pub mod tasks;
+pub mod tray;
 pub mod windows_files;
