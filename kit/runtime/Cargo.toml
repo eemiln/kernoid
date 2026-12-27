@@ -22,6 +22,8 @@ workspace = true
 cli = []
 # Any error, with context added on its way up (`error`, `bail!`, `ensure!`, `format_err!`). Standard library only.
 error = []
+# Waiting for a future where there is no async runtime (`block_on`). Standard library only.
+block-on = []
 # Networks of addresses (`IpNet`), as settings name them.
 net = ["dep:serde"]
 # The folders of the user and the computer's name (`system`).

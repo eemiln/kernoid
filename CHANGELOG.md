@@ -16,6 +16,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **kernoid-runtime:** the feature `system` – the user's folders (`system::{home_dir, data_dir, config_dir, cache_dir}`,
   the same as the crate `dirs` gives) and `system::host_name` – and the feature `net` with `IpNet`, a network such as
   `10.0.0.0/8` or `fd00::/8`.
+- **kernoid-runtime:** the feature `block-on` with `block_on`, which waits for a future on a thread without an async
+  runtime.
 
 ### Changed
 

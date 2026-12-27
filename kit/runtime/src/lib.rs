@@ -12,11 +12,14 @@
 //! | `logging` | `logging`: a `tracing` subscriber that writes text or JSON, with a filter of targets and levels |
 //! | `net` | [`IpNet`]: a network of IPv4 or IPv6 addresses, read from settings and asked for an address |
 //! | `system` | [`system`]: the user's folders for data, settings and caches, the computer's name |
+//! | `block-on` | [`block_on`]: waits for a future without an async runtime |
 //! | `serve` | `serve`: HTTP, plain or over TLS, clients behind proxies, what one address may ask, certificates from files |
 //!
 //! The settings of `serve` ([`Tls`], [`ForwardedHeaders`]) and of `logging` ([`LogFormat`]) are there with `read`, too,
 //! so that a crate can hold them without serving or logging itself.
 
+#[cfg(feature = "block-on")]
+mod block_on;
 #[cfg(feature = "cli")]
 pub mod cli;
 #[cfg(feature = "error")]
@@ -35,6 +38,8 @@ mod settings;
 #[cfg(feature = "system")]
 pub mod system;
 
+#[cfg(feature = "block-on")]
+pub use block_on::block_on;
 #[cfg(feature = "net")]
 pub use net::{IpNet, IpNetError};
 #[cfg(feature = "read")]

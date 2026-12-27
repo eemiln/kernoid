@@ -228,7 +228,7 @@ in place of anyhow. `read`: settings from TOML and the environment, any prefix (
 (`secret`) and the settings `Tls`, `ForwardedHeaders` and `LogFormat`. `serve`: the HTTP listener, `Client` behind
 proxies – which believes one family of headers, `http.forwarded_headers` –, certificates from files, and `gate`, what one
 address may ask. `net`: `IpNet`, the one type for networks in settings (IPv4 in IPv6 counts as IPv4). `system`: the
-user's folders, where the crate `dirs` has them, and the computer's name. `logging`: kernoid's own `tracing` subscriber – spans with ids, the filter of `log.filter`/`RUST_LOG`
+user's folders, where the crate `dirs` has them, and the computer's name. `block-on`: `block_on`, for futures that need no runtime. `logging`: kernoid's own `tracing` subscriber – spans with ids, the filter of `log.filter`/`RUST_LOG`
 (targets and levels), lines as text or JSON in tracing-subscriber's former format with terminal controls escaped,
 records of the `log` crate, and a `Hook` for exporters (kernoid's OTLP). `log` as a feature is `kernoid-core`'s log of
 events, never this.
