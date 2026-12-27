@@ -53,8 +53,8 @@
 </script>
 
 <Card title={t("Log in")}>
-  {#if options.notice}
-    <Message text={options.notice} kind="info" />
+  {#if options.notice || options.confirmation}
+    <Message text={[options.notice, options.confirmation].filter(Boolean).join(" ")} kind="info" />
   {/if}
   <Form label={t("Continue")} submit={next}>
     <Field label={t("Email address or username")} name="address" autocomplete="username webauthn" required value={options.address} spellcheck="false" />

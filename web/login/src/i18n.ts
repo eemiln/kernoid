@@ -177,6 +177,8 @@ const de = {
   "Continue to {application}": "Weiter zu {application}",
   "You are logged in as {name} ({address}).": "Sie sind angemeldet als {name} ({address}).",
   "Continue as {name}": "Weiter als {name}",
+  "{application} on this device wants to use your account.": "{application} auf diesem Gerät möchte Ihr Konto verwenden.",
+  "Only continue if you started this login yourself.": "Fahren Sie nur fort, wenn Sie diese Anmeldung selbst begonnen haben.",
   "Use another account": "Anderes Konto verwenden",
   "Know who you are": "Wissen, wer Sie sind",
   "See your name": "Ihren Namen sehen",

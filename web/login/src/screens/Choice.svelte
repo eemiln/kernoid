@@ -21,6 +21,7 @@
     note,
     link,
     actions = [],
+    deliberate = false,
   }: {
     title: string;
     notice?: { text: string; kind?: "error" | "info" } | undefined;
@@ -29,6 +30,9 @@
     note?: string | undefined;
     link?: { href: string; text: string } | undefined;
     actions?: Choose[];
+    /** Another program may have opened this page at a moment of its choosing: no button has the focus (App.svelte), and
+     * the first one takes no click meant for what was there before. */
+    deliberate?: boolean;
   } = $props();
 </script>
 
@@ -53,6 +57,6 @@
     <p><a href={link.href}>{link.text}</a></p>
   {/if}
   {#each actions as action, index (index)}
-    <Action label={action.label} run={action.run} kind={action.kind ?? "secondary"} />
+    <Action label={action.label} run={action.run} kind={action.kind ?? "secondary"} wait={deliberate && index === 0} />
   {/each}
 </Card>
