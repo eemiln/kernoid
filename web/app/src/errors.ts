@@ -140,6 +140,9 @@ const REFUSALS: Record<string, Meaning> = {
   requestTooLarge: TOO_LARGE,
   rateLimit: ["This is more than is allowed in this time. Try again later.", "more"],
   serverFail: FAILED,
+  // Of what takes a recent login with the second factor (KPR 0006, 4.3).
+  loginRequired: PROBLEMS["login-required"]!,
+  mfaRequired: PROBLEMS["mfa-required"]!,
   // Of what still holds something.
   mailboxHasEmail: ["The folder still has mail in it."],
   mailboxHasChild: ["The folder still has folders in it."],
