@@ -22,13 +22,15 @@
   import Connect from "./Connect.svelte";
   import MailSettings from "./MailSettings.svelte";
   import Encryption from "./Encryption.svelte";
+  import { beforeRemoval } from "../e2e/ways.js";
   import Vacation from "./Vacation.svelte";
   import Preferences from "../notifications/Preferences.svelte";
   import Privacy from "../privacy/Privacy.svelte";
   import { hasJmap, services } from "../services.svelte.js";
   import { MAIL } from "../jmap.js";
 
-  const hasMail = hasJmap() && Boolean(useJmap().session.primaryAccounts[MAIL]);
+  const jmap = hasJmap() ? useJmap() : undefined;
+  const hasMail = Boolean(jmap?.session.primaryAccounts[MAIL]);
   const session = loaded(() => client.session());
   const contact = loaded(() => client.contact());
   const emailLanguage = loaded(() => client.emailLanguage());
@@ -114,6 +116,17 @@
   function codesKept(): void {
     codes = undefined;
     void factors.refetch();
+  }
+
+  /** A passkey may unlock the keys for end-to-end encryption, too: said before, and its copies of them go with it. */
+  async function dropPasskey(passkey: { id: string; name: string }): Promise<string | undefined> {
+    const keys = jmap && (await beforeRemoval(jmap));
+    if (!(await sure(t("Remove the passkey “{name}”? You can then no longer log in with it.", { name: passkey.name }), t("Remove"), { details: keys?.details ?? [] }))) return undefined;
+    await client.removePasskey(passkey.id);
+    // Without the passkey they open nothing; where they stay it is no harm.
+    await keys?.after().catch(() => undefined);
+    await passkeys.refetch();
+    return t("The passkey was removed.");
   }
 
   /** Whether there are app passwords, or it is not known. */
@@ -420,11 +433,7 @@
               class="quiet danger"
               disabled={busy}
               onclick={() =>
-                run(async () => {
-                  await client.removePasskey(passkey.id);
-                  await passkeys.refetch();
-                  return t("The passkey was removed.");
-                })}
+                run(() => dropPasskey(passkey))}
             >
               {t("Remove")}
             </button>
