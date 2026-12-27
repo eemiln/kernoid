@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `kernoid collections`: calendars, task lists and address books (KPR 0004).
 
-use std::{path::PathBuf, sync::Arc};
+use std::{io::IsTerminal, path::PathBuf, sync::Arc};
 
 use kernoid_config::Config;
 use kernoid_groupware::Side;
@@ -9,7 +9,7 @@ use kernoid_runtime::error::{self, Context};
 use kernoid_server::stores::Stores;
 use uuid::Uuid;
 
-use super::OPERATOR;
+use super::{OPERATOR, out};
 
 kernoid_runtime::commands! {
     pub(crate) enum CollectionCommand {
@@ -78,7 +78,7 @@ pub(crate) async fn run(config: &Arc<Config>, command: CollectionCommand) -> err
             } else {
                 groupware.export_addressbook(account, collection, contents).await?
             };
-            print!("{text}");
+            print!("{}", out::data(&text, std::io::stdout().is_terminal()));
         }
         CollectionCommand::Import { account, collection, file } => {
             let text = if file.as_os_str() == "-" {

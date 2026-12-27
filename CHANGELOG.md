@@ -55,6 +55,8 @@ affected.
   the inbox and delete from it. So did one with an app's token after its account was deactivated and activated again.
   Now submission looks at each sender and recipient and before it takes a message, also one that began before
   (`530 5.7.0`; the client may log in again), and POP3 at every command, `QUIT` with its deletions included.
+- `kernoid collections export` wrote control characters in names and texts to the terminal as they are. On a terminal they
+  are now shown as numbers; a file or a pipe gets the data unchanged.
 - An app password asked for in a session that ended at the same moment was made all the same. No longer.
 - **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
   deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
