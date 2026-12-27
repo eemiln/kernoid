@@ -6,6 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use hayro::hayro_syntax::object::stream::ImageDecodeParams;
+use hayro::hayro_syntax::object::{ObjectIdentifier, Stream};
+
 use super::*;
 
 /// A file of one page of 100 × 100 points; its objects are numbered from 5 on.
@@ -310,6 +313,80 @@ fn a_panic_is_an_error_and_the_next_file_is_drawn() {
     let failed = guarded(&Arc::default(), || -> Result<(), Error> { panic!("on purpose") });
     assert_eq!(failed.expect_err("it panicked"), Error::Failed);
     assert!(draw(file("", "", "", &[])).is_ok());
+}
+
+// Large scans are read smaller, without moving or losing anything at their edges.
+
+#[test]
+fn a_reduced_picture_covers_the_same_area() {
+    const COLUMNS: usize = 8009;
+    const ROWS: usize = 8387;
+    // White, with one column of black at the right and one row of black at the bottom.
+    let mut bits = String::from("001"); // Horizontal:
+    bits += &"000000011111".repeat(3); // white 3 * 2560
+    bits += "0011011010011"; // + 320 + 8,
+    bits += "010"; // black 1.
+    bits += &"11".repeat(ROWS - 2); // As the row above.
+    bits += "00100110101"; // Horizontal: white 0,
+    bits += &"000000011111".repeat(3); // black 3 * 2560
+    bits += "000000110011000100"; // + 320 + 9.
+    bits += "000000000001000000000001"; // The end.
+    let data: String = bits
+        .as_bytes()
+        .chunks(8)
+        .map(|byte| (0..8).fold(0, |sum, i| sum << 1 | u8::from(byte.get(i) == Some(&b'1'))))
+        .map(char::from)
+        .collect();
+
+    for (black_is_1, target) in [(false, (1000, 1000)), (true, (1000, 1000)), (false, (3000, 4193))] {
+        let entries = format!(
+            "/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns {COLUMNS} /Rows {ROWS} /BlackIs1 {black_is_1} >>"
+        );
+        let pdf = Pdf::new(file("", "", "", &[&stream(&entries, &data)])).expect("a file");
+        let scan = pdf.xref().get::<Stream<'_>>(ObjectIdentifier::new(5, 0)).expect("the scan");
+        let image_params = ImageDecodeParams {
+            width: COLUMNS as u32,
+            height: ROWS as u32,
+            target_dimension: Some(target),
+            ..Default::default()
+        };
+        let decoded = scan.decoded_image(&image_params).expect("a picture");
+        let image = decoded.image_data.expect("its size");
+        let (width, height) = (image.width as usize, image.height as usize);
+        assert_eq!(image.width, (target.0 * 2).min(4004));
+        assert_eq!(image.height, (target.1 * 2).min(4193));
+        assert_eq!(decoded.data.len(), width * height);
+
+        // The share of black in the last pixel of a row, and in one of the last row.
+        let right = width as f64 / COLUMNS as f64;
+        let bottom = height as f64 / ROWS as f64;
+        let grey = |black: f64| {
+            let share = if black_is_1 { black } else { 1.0 - black };
+            (share * 255.0 + 0.5) as u8
+        };
+        let (rows, last) = decoded.data.split_at(width * (height - 1));
+        for row in rows.chunks(width) {
+            assert!(row[..width - 1].iter().all(|pixel| *pixel == grey(0.0)));
+            assert_eq!(row[width - 1], grey(right));
+        }
+        assert!(last[..width - 1].iter().all(|pixel| *pixel == grey(bottom)));
+        assert_eq!(last[width - 1], grey(right + bottom - right * bottom));
+    }
+}
+
+#[test]
+fn a_picture_that_fits_whole_pixels_is_not_blurred_by_a_rounding_error() {
+    // 1400 * (100 / 1400) is a little over 100 with 32 bits.
+    let scan = stream(
+        "/Type /XObject /Subtype /Image /Width 1 /Height 1400 /BitsPerComponent 8 /ColorSpace /DeviceGray",
+        &("\0".repeat(350) + &"\u{ff}".repeat(1050)),
+    );
+    let page = "/Resources << /XObject << /I 5 0 R >> >>";
+    let picture = draw(file(page, "100 0 0 100 0 0 cm /I Do", "", &[&scan])).expect("a page");
+    let rows: Vec<u8> = (0..100).rev().map(|y| at(&picture, 50, y)[0]).collect();
+    // The black quarter ends between two rows, which are equally far from it.
+    assert_eq!((rows[23], rows[26]), (0, 255));
+    assert!((254..=256).contains(&(u16::from(rows[24]) + u16::from(rows[25]))), "{:?}", &rows[22..28]);
 }
 
 // The budget itself (`hayro_syntax::budget`).

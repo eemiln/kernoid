@@ -142,11 +142,13 @@ impl Renderer<'_> {
         let mut may_have_transparency = has_alpha;
         let needs_resize = x_scale < 1.0 || y_scale < 1.0;
         let (new_width, new_height) = if needs_resize {
-            let w = (img_width as f32 * x_scale)
+            // kernoid: what is over a whole number only by a rounding error is not another pixel: the picture would then
+            // be drawn from one row too many, and be off by up to half a pixel.
+            let w = (img_width as f32 * x_scale - 0.001)
                 .ceil()
                 .max(1.0)
                 .min((u16::MAX / 2) as f32) as u32;
-            let h = (img_height as f32 * y_scale)
+            let h = (img_height as f32 * y_scale - 0.001)
                 .ceil()
                 .max(1.0)
                 .min((u16::MAX / 2) as f32) as u32;

@@ -22,8 +22,8 @@ pub(crate) fn decode(
         params.get::<u32>(ROWS).unwrap_or(0)
     };
     let output_len = (columns as usize).checked_mul(rows as usize)?;
-    if let Some(factor) = reduction(columns, rows, image_params) {
-        return decode_reduced(data, params, factor, columns, rows);
+    if let Some(size) = reduced_size(columns, rows, image_params) {
+        return decode_reduced(data, params, (columns, rows), size);
     }
     // kernoid: within the budget; without a height the rows are only known in the end.
     let most_rows = if rows == 0 { 1 << 16 } else { rows as usize };
@@ -188,82 +188,114 @@ fn settings(params: &Dict<'_>, columns: u32, rows: u32) -> DecodeSettings {
 /// kernoid: larger pictures than this many pixels are made smaller while they are read.
 const REDUCE_FROM: u64 = 1 << 26;
 
-/// kernoid: by how much a large picture can be reduced, as so many pixels are not asked for: a plan on A0 with 600 dpi
-/// would take 560 MB as grey.
-fn reduction(columns: u32, rows: u32, image_params: &ImageDecodeParams) -> Option<u32> {
+/// kernoid: the size a large picture is read in, as so many pixels are not asked for: a plan on A0 with 600 dpi would
+/// take 560 MB as grey. Twice the size that is asked for, so that what scales it to that size can smooth it as ever.
+fn reduced_size(columns: u32, rows: u32, image_params: &ImageDecodeParams) -> Option<(u32, u32)> {
     let (width, height) = image_params.target_dimension?;
-    let large = u64::from(columns) * u64::from(rows) >= REDUCE_FROM;
-    let factor = (columns / width.max(1)).min(rows / height.max(1)).min(255);
-    (large && !image_params.is_indexed && factor >= 2).then_some(factor)
+    let pixels = u64::from(columns) * u64::from(rows);
+    let (half_width, half_height) = (columns / 2, rows / 2);
+    let reducible = !image_params.is_indexed && width <= half_width && height <= half_height;
+    // The upper bound keeps the sums below within 64 bits.
+    (reducible && (REDUCE_FROM..1 << 48).contains(&pixels)).then(|| {
+        let twice = |size: u32, half: u32| size.max(1).saturating_mul(2).min(half);
+        (twice(width, half_width), twice(height, half_height))
+    })
 }
 
-/// kernoid: decodes to the mean of squares of `factor` times `factor` pixels.
+/// kernoid: decodes to a smaller size, each pixel the mean of exactly the area it covers, also where that begins or ends
+/// within a pixel of the file: nothing moves, and nothing is left out at the edges.
 fn decode_reduced(
     data: &[u8],
     params: &Dict<'_>,
-    factor: u32,
-    columns: u32,
-    rows: u32,
+    (columns, rows): (u32, u32),
+    (width, height): (u32, u32),
 ) -> Option<FilterResult<'static>> {
+    /// Lengths are in parts of a pixel of the file: `width` to its width, `height` to its height. A pixel of the output is
+    /// then `columns` wide and `rows` high.
     struct Reducer {
         output: Vec<u8>,
-        /// The black pixels of the squares that are not complete.
-        black: Vec<u32>,
-        columns: u32,
-        factor: u32,
-        rows: u32,
+        /// By how much the black area of each pixel of the output's current row differs from that of the one before.
+        changes: Vec<i64>,
+        /// How much of the current row's height is there.
+        filled: i64,
+        columns: i64,
+        rows: i64,
+        width: i64,
+        height: i64,
+        any: bool,
         black_is_1: bool,
     }
 
     impl Reducer {
-        fn finish_squares(&mut self) {
-            let area = self.factor * self.factor;
-            for black in &mut self.black {
-                let black = core::mem::take(black).min(area);
+        fn finish_row(&mut self) {
+            let area = self.columns * self.rows;
+            let to_byte = 255.0 / area as f64;
+            let mut black = 0;
+            let (_, changes) = self.changes.split_last_mut().unwrap_or((&mut 0, &mut []));
+            for change in changes {
+                black += core::mem::take(change);
                 let share = if self.black_is_1 { black } else { area - black };
-                self.output.push((share * 255 / area) as u8);
+                self.output.push((share as f64 * to_byte + 0.5) as u8);
             }
+            self.changes.fill(0);
+            self.filled = 0;
         }
     }
 
     impl Decoder for Reducer {
         fn push_row(&mut self, changes: &[u32]) {
-            for (start, end) in black_spans(changes, self.columns) {
-                let (mut start, end) = (start as u32, (end as u32).min(self.columns));
-                while start < end {
-                    let square = start / self.factor;
-                    let until = ((square + 1) * self.factor).min(end);
-                    self.black[square as usize] += until - start;
-                    start = until;
+            self.any = true;
+            let mut rest = self.height;
+            while rest > 0 {
+                let part = rest.min(self.rows - self.filled);
+                // From each change on, everything to the right is of the other colour.
+                let mut sign = part;
+                for change in changes {
+                    let at = i64::from(*change).min(self.columns) * self.width;
+                    let pixel = at / self.columns;
+                    let within = at - pixel * self.columns;
+                    if let Some([this, next]) = self.changes.get_mut(pixel as usize..pixel as usize + 2) {
+                        *this += (self.columns - within) * sign;
+                        *next += within * sign;
+                    }
+                    sign = -sign;
                 }
-            }
-            self.rows += 1;
-            if self.rows.is_multiple_of(self.factor) {
-                self.finish_squares();
+                self.filled += part;
+                rest -= part;
+                if self.filled == self.rows {
+                    self.finish_row();
+                }
             }
         }
     }
 
-    // What is left over at the right and at the bottom is less than a pixel of the target.
-    let (width, height) = (columns / factor, rows / factor);
     let len = width as usize * height as usize;
     if !budget::fits(len * 2) {
         return None;
     }
     let mut decoder = Reducer {
         output: Vec::with_capacity(len),
-        black: vec![0; width as usize],
-        columns: width * factor,
-        factor,
-        rows: 0,
+        changes: vec![0; width as usize + 1],
+        filled: 0,
+        columns: columns.into(),
+        rows: rows.into(),
+        width: width.into(),
+        height: height.into(),
+        any: false,
         black_is_1: params.get::<bool>(BLACK_IS_1).unwrap_or(false),
     };
     let result = hayro_ccitt::decode(data, &mut decoder, &settings(params, columns, rows));
-    if result.is_err() && decoder.rows == 0 {
+    if result.is_err() && !decoder.any {
         return None;
     }
-    let white = if decoder.black_is_1 { 0 } else { 255 };
-    decoder.output.resize(len, white);
+    if decoder.filled > 0 {
+        decoder.finish_row();
+    }
+    decoder.output.truncate(len);
+    // As at full size: what a whole file does not say is white, what is missing from a broken one is not drawn.
+    if result.is_ok() {
+        decoder.output.resize(len, if decoder.black_is_1 { 0 } else { 255 });
+    }
 
     Some(FilterResult {
         data: Cow::Owned(decoder.output),
