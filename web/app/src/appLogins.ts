@@ -11,7 +11,7 @@ export function access(scopes: readonly string[]): string {
     ...(has("urn:kernoid:data:tasks") && !has("urn:kernoid:data") ? [t("tasks")] : []),
   ];
   const said = reached.length > 0 ? reached.join(", ") : t("name and email address");
-  const others = unknownScopes(scopes);
+  const others = unknownScopes(scopes, (name) => t("“{name}”", { name }));
   if (!others) return said;
   // The application made these up: apart from what kernoid says itself.
   return others.more > 0

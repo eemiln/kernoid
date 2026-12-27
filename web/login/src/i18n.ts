@@ -192,6 +192,7 @@ const de = {
   "Stay connected while you are not logged in": "Verbunden bleiben, während Sie nicht angemeldet sind",
   "Read and send your email (IMAP, SMTP)": "Ihre E-Mails lesen und senden (IMAP, SMTP)",
   "See your roles in this application": "Ihre Rollen in dieser Anwendung sehen",
+  "“{name}”": "„{name}“",
   "The application also asks for {names}. This server does not know what that means.":
     "Die Anwendung verlangt außerdem {names}. Was das bedeutet, weiß dieser Server nicht.",
   "The application also asks for {names} and {count} more. This server does not know what that means.":

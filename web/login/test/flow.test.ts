@@ -143,6 +143,7 @@ describe("a login whose answer goes to a program on this device", () => {
       expect(page.props().aside).toBe(aside);
     }
     expect((await open({ confirmation: true, scopes: made, session: false })).props().options?.aside).toBe(aside);
+    expect((await open({ confirmation: true, scopes: ["todo.write"] }, "de")).props().aside).toContain("außerdem „todo.write“.");
     // An agreement names it, too, but not among what kernoid says the application may do.
     const web = await open({ confirmation: false, consent: true, scopes: ["openid", "todo.write"] });
     expect(web.props().aside).toContain("“todo.write”. This");

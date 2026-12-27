@@ -129,7 +129,7 @@ function confirmation(request: AuthRequest): string {
 
 /** The scopes kernoid does not know, said apart from what it says itself: the application made them up. */
 function foreign(request: AuthRequest): { aside?: string } {
-  const others = unknownScopes(request.scopes);
+  const others = unknownScopes(request.scopes, (name) => t("“{name}”", { name }));
   if (!others) return {};
   const aside = others.more > 0
     ? t("The application also asks for {names} and {count} more. This server does not know what that means.", { names: others.names, count: others.more })

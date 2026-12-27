@@ -11,10 +11,10 @@ export function excerpt(text: string, most = 40): string {
 /** The scopes kernoid knows; the pages have words for them. */
 const KNOWN = ["openid", "profile", "email", "offline_access", "mail", "urn:kernoid:data", "urn:kernoid:data:tasks", "urn:kernoid:project:roles"];
 
-/** The others: the first three, each in quotation marks, and how many more there are. */
-export function unknownScopes(scopes: readonly string[]): { names: string; more: number } | undefined {
+/** The others: the first three, each `quoted` as the language does it, and how many more there are. */
+export function unknownScopes(scopes: readonly string[], quoted: (name: string) => string): { names: string; more: number } | undefined {
   const others = scopes.filter((scope) => !KNOWN.includes(scope) && !scope.startsWith("urn:kernoid:tenant:"));
   if (others.length === 0) return undefined;
-  const names = others.slice(0, 3).map((scope) => `“${excerpt(scope)}”`);
+  const names = others.slice(0, 3).map((scope) => quoted(excerpt(scope)));
   return { names: names.join(", "), more: Math.max(0, others.length - 3) };
 }
