@@ -49,6 +49,9 @@ pub enum AuthError {
     /// The callback does not belong to the login this browser started.
     #[error("the login's state does not match")]
     State,
+    /// The callback has a parameter twice, names another provider, or none although this one says it always does.
+    #[error("the callback is not the provider's answer: {0}")]
+    Callback(&'static str),
     #[error("the provider ended the login: {0}")]
     Denied(String),
     #[error("the token is not valid: {0}")]
@@ -201,6 +204,36 @@ impl Pending {
 pub struct Start {
     pub url: String,
     pub pending: Pending,
+}
+
+/// What the provider sent the browser back with (OpenID Connect Core 1.0, 3.1.2.5 and 3.1.2.6).
+#[derive(Clone, Default)]
+pub struct Callback {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+    /// The provider's issuer (RFC 9207).
+    pub iss: Option<String>,
+}
+
+impl std::fmt::Debug for Callback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Callback").field("error", &self.error).field("iss", &self.iss).finish_non_exhaustive()
+    }
+}
+
+impl Callback {
+    /// From the query of the callback's URL (what follows `?`); a parameter given twice is refused (RFC 6749, 3.1).
+    pub fn parse(query: &str) -> Result<Self> {
+        let mut parameters = HashMap::new();
+        for (name, value) in url::form_urlencoded::parse(query.as_bytes()).into_owned() {
+            if parameters.insert(name, value).is_some() {
+                return Err(AuthError::Callback("a parameter is there twice"));
+            }
+        }
+        let mut take = |name| parameters.remove(name);
+        Ok(Self { code: take("code"), state: take("state"), error: take("error"), iss: take("iss") })
+    }
 }
 
 /// A finished login.
@@ -365,13 +398,29 @@ impl RelyingParty {
         Ok(Start { url: url.into(), pending })
     }
 
-    /// Finishes the login the browser came back with: `state` must be the pending one's; the code is exchanged and
-    /// the ID token checked. The person's name and address come from userinfo if the ID token does not have them.
-    pub async fn finish(&self, pending: &Pending, code: &str, state: &str) -> Result<Login> {
-        if !secret::eq(state.as_bytes(), pending.state.as_bytes()) {
+    /// Finishes the login the browser came back with: `state` must be the pending one's, and the callback this
+    /// provider's (RFC 9207); the code is exchanged and the ID token checked. The person's name and address come from
+    /// userinfo if the ID token does not have them.
+    pub async fn finish(&self, pending: &Pending, callback: &Callback) -> Result<Login> {
+        let ours = callback.state.as_ref().is_some_and(|state| secret::eq(state.as_bytes(), pending.state.as_bytes()));
+        // Some providers leave the state out when they refuse; nothing but a message comes of that.
+        if !ours && callback.error.is_none() {
             return Err(AuthError::State);
         }
         let known = self.known(false).await?;
+        match &callback.iss {
+            Some(iss) if *iss != known.metadata.issuer => {
+                return Err(AuthError::Callback("it comes from another provider"));
+            }
+            None if known.metadata.names_issuer => {
+                return Err(AuthError::Callback("it does not say which provider it comes from"));
+            }
+            _ => {}
+        }
+        if let Some(error) = &callback.error {
+            return Err(AuthError::Denied(error.clone()));
+        }
+        let code = callback.code.as_deref().ok_or(AuthError::State)?;
         let tokens = provider::exchange_code(
             &self.client,
             &known.metadata,

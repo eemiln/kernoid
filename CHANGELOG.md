@@ -60,6 +60,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 - **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
   does, and may have no parameter twice (RFC 6749).
+- **kernoid-auth:** the same, also for a callback that says the login failed. A callback that named another provider was
+  taken before; the ID token was checked and is still. `RelyingParty::finish` takes a `relying::Callback`
+  (`Callback::parse` reads it from the URL's query) in place of the code and the state; the routes of `web` need no change.
 - `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
   `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
   items.

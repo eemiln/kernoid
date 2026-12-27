@@ -49,6 +49,8 @@ struct Provider {
     keyless: Arc<AtomicUsize>,
     /// Whether it is out of order: neither discovery nor keys.
     down: Arc<AtomicBool>,
+    /// Whether it says that its callbacks name it (RFC 9207); nothing: it does not say.
+    names_issuer: Arc<Mutex<Option<bool>>>,
     /// What userinfo says; nothing: it fails.
     userinfo: Arc<Mutex<Option<Value>>>,
 }
@@ -96,9 +98,13 @@ async fn discovery(State(provider): State<Provider>) -> Json<Value> {
         return Json(json!({ "error": "out of order" }));
     }
     let issuer = &provider.issuer;
-    Json(json!({ "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
+    let mut document = json!({ "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
         "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/keys"),
-        "end_session_endpoint": format!("{issuer}/logout"), "userinfo_endpoint": *provider.userinfo_at.lock().unwrap() }))
+        "end_session_endpoint": format!("{issuer}/logout"), "userinfo_endpoint": *provider.userinfo_at.lock().unwrap() });
+    if let Some(names) = *provider.names_issuer.lock().unwrap() {
+        document["authorization_response_iss_parameter_supported"] = names.into();
+    }
+    Json(document)
 }
 
 async fn keys(State(provider): State<Provider>) -> Json<Value> {
@@ -150,6 +156,7 @@ async fn provider() -> Provider {
         fetched: Default::default(),
         keyless: Default::default(),
         down: Default::default(),
+        names_issuer: Default::default(),
         userinfo: Arc::new(Mutex::new(Some(json!({ "sub": "account-1", "name": "Ada" })))),
     };
     let app = Router::new()
@@ -606,4 +613,45 @@ async fn a_login_that_comes_to_nothing_ends_in_something_readable() {
     let app = program_with(Auth::new(relying(&provider), Arc::new(Broken)).with_after_failure("/welcome"));
     let (_, headers) = log_in(&app, &provider, "/", "").await;
     assert_eq!(headers[header::LOCATION], "http://music.test/welcome?error=temporarily_unavailable");
+}
+
+/// RFC 9207, 2.4: a callback that names another issuer, or none although the provider says it always does, is not the
+/// answer of the provider asked – also when it says that the login failed. And no parameter counts twice (RFC 6749, 3.1).
+#[tokio::test]
+async fn a_callback_comes_from_the_provider_that_was_asked() {
+    for names_issuer in [Some(true), Some(false), None] {
+        let provider = provider().await;
+        *provider.names_issuer.lock().unwrap() = names_issuer;
+        let app =
+            program_with(Auth::new(relying(&provider), Arc::new(MemorySessions::new())).with_after_failure("/welcome"));
+        let back = async |query_of: &dyn Fn(&str) -> String| {
+            let (_, headers, _) = send(&app, Request::get("/auth/login").body(Body::empty()).unwrap()).await;
+            let location = headers[header::LOCATION].to_str().unwrap().to_owned();
+            let known = (query(&location, "code_challenge"), query(&location, "nonce"));
+            provider.codes.lock().unwrap().insert("c".into(), known);
+            let request = Request::get(format!("/auth/callback?{}", query_of(&query(&location, "state"))))
+                .header(header::COOKIE, cookie(&headers, "kernoid-auth-login"));
+            let (status, headers, _) = send(&app, request.body(Body::empty()).unwrap()).await;
+            match status {
+                StatusCode::SEE_OTHER => headers[header::LOCATION].to_str().unwrap().replace("http://music.test", ""),
+                status => status.as_u16().to_string(),
+            }
+        };
+        let own = &provider.issuer;
+        let (refused, declined) = ("/welcome?error=invalid_request", "/welcome?error=access_denied");
+        assert_eq!(back(&|state| format!("code=c&state={state}&iss={own}")).await, "/");
+        assert_eq!(back(&|state| format!("error=access_denied&state={state}&iss={own}")).await, declined);
+        assert_eq!(back(&|state| format!("code=c&state={state}&iss=https://other.example")).await, refused);
+        assert_eq!(
+            back(&|state| format!("error=access_denied&state={state}&iss=https://other.example")).await,
+            refused
+        );
+        let without = if names_issuer == Some(true) { (refused, refused) } else { ("/", declined) };
+        assert_eq!(back(&|state| format!("code=c&state={state}")).await, without.0, "{names_issuer:?}");
+        assert_eq!(back(&|state| format!("error=access_denied&state={state}")).await, without.1, "{names_issuer:?}");
+        for twice in ["code=d", "state=other", "iss=https://other.example", "error=a&error=b"] {
+            let answer = back(&|state| format!("code=c&state={state}&iss={own}&{twice}")).await;
+            assert_eq!(answer, refused, "{twice}");
+        }
+    }
 }
