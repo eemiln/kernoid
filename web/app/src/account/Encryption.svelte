@@ -14,7 +14,9 @@
   import { MAIL } from "../jmap.js";
   import { identities } from "../mail/model.js";
   import { factorLogin } from "../privacy/archive.js";
+  import { waysLeft } from "../e2e/ways.js";
   import KeepCode from "../ui/KeepCode.svelte";
+  import { guardLeaving } from "../ui/leaving.js";
   import { sure } from "../ui/sure.svelte.js";
   import { askForFactor, relogin } from "./account.js";
   import Unlock from "../e2e/Unlock.svelte";
@@ -29,6 +31,8 @@
     importRecovered,
     lock,
     makeKey,
+    oldCodeNeeded,
+    passkeyLabels,
     passkeysOf,
     refresh,
     removePasskey,
@@ -45,8 +49,10 @@
   let kind = $state<"pqc" | "compatible">("pqc");
   /** A new recovery code, until the person has kept it or does not want it. */
   let shown = $state.raw<{ code: string; details: string[]; action: string; answer: (kept: boolean) => void } | undefined>();
-  /** A code that was kept came to nothing. */
-  let worthless = $state(false);
+  /** What came of a code that was kept, where it is certain: it came to nothing, or it is the only one needed. */
+  let outcome = $state<"worthless" | "done" | undefined>();
+  /** The change a code is for is being made. */
+  let saving = $state(false);
   let busy = $state(false);
   let error = $state<unknown>();
   let exported = $state<string | undefined>();
@@ -54,7 +60,7 @@
   async function run(action: () => Promise<unknown>): Promise<void> {
     busy = true;
     error = undefined;
-    worthless = false;
+    outcome = undefined;
     try {
       await action();
     } catch (failure) {
@@ -78,21 +84,40 @@
     });
   }
 
-  /** Makes the change a kept code is for. If nothing comes of it the code opens nothing, and that has to be said, too. */
-  async function withCode(change: () => Promise<void>): Promise<void> {
+  /** Makes the change a kept code is for, and says what the codes are worth then: that one opens nothing is said only where it is
+   * certain. */
+  async function withCode(change: () => Promise<void>, replaces: boolean): Promise<void> {
+    saving = true;
     try {
       await change();
+      if (replaces && !oldCodeNeeded()) outcome = "done";
     } catch (failure) {
-      worthless = !(failure instanceof Error && failure.message === UNKNOWN);
-      if (failure instanceof JmapError) {
-        if (["loginRequired", "mfaRequired"].includes(failure.type)) {
-          const again = await sure(t("Log in again? Your login has grown too old: nothing was changed, and the code just shown opens nothing. You get another one."), t("Log in again"), { danger: false });
-          if (!again) return;
-        } else await refresh(jmap).catch(() => undefined);
-      }
+      // `UNKNOWN` says itself what to do.
+      if (failure instanceof Error && failure.message === UNKNOWN) throw failure;
+      if (failure instanceof JmapError && ["loginRequired", "mfaRequired"].includes(failure.type)) {
+        const question =
+          failure.type === "loginRequired"
+            ? t("Log in again? Your login has grown too old: nothing was changed, and the code just shown opens nothing. You get another one.")
+            : t("Log in with the second factor? Without it nothing was changed, and the code just shown opens nothing. You get another one.");
+        saving = false;
+        if (!(await sure(question, t("Log in again"), { danger: false }))) return;
+      } else outcome = "worthless";
       throw failure;
+    } finally {
+      saving = false;
     }
   }
+
+  // While it is being made: who leaves now does not learn what became of it.
+  $effect(() => {
+    if (!saving) return undefined;
+    return guardLeaving((target) => {
+      void sure(t("Leave? The change is still being made. Keep the new recovery code and the old one until you have seen here which one opens your key."), t("Leave")).then((yes) => {
+        if (yes) window.location.hash = target;
+      });
+      return true;
+    });
+  });
 
   /** The key names every address the account sends from. */
   async function newKey(): Promise<void> {
@@ -112,35 +137,33 @@
     const addresses = own ? (await identities(jmap, own)).map((identity) => identity.email) : [];
     if (addresses.length === 0) addresses.push(jmap.session.username);
     const made = await makeKey(kind, [...new Set(addresses)]);
-    if (!(await keep(made.code, now ? t("Replace my key") : t("Make my key"), oldCodes()))) return dropKey(made);
-    await withCode(() => useKey(jmap, made));
+    if (!(await keep(made.code, now ? t("Replace my key") : t("Make my key"), oldCodes(true)))) return dropKey(made);
+    await withCode(() => useKey(jmap, made), now !== undefined);
   }
 
-  /** What the codes from before open once there is a new key. */
-  function oldCodes(): string[] {
-    const open = (e2e.unlocked ? 1 : 0) + e2e.opened.length;
-    const shut = (current() && !e2e.unlocked ? 1 : 0) + closed().length;
+  /** What the codes from before open once there is a new one: for a new key, or for the one in use. */
+  function oldCodes(newKey: boolean): string[] {
+    const open = (newKey && e2e.unlocked ? 1 : 0) + e2e.opened.length;
+    const shut = (newKey && current()?.copies.recovery && !e2e.unlocked ? 1 : 0) + closed().filter((one) => one.copies.recovery).length;
     return [
-      ...(open > 0 ? [t("It opens your new key and the earlier ones that are unlocked here. Their old recovery code then opens nothing any more.")] : []),
+      ...(open > 0 ? [newKey ? t("It opens your new key and the earlier ones that are unlocked here.") : t("It opens your key and the earlier ones that are unlocked here.")] : []),
       ...(shut > 0 ? [t("It does not open your earlier key that is not unlocked here. That one keeps its old recovery code: keep the old code, too.")] : []),
+      ...(shut === 0 && (open > 0 || !newKey) ? [t("Your old recovery code is not needed any more then. Keep it until this page says so.")] : []),
     ];
   }
 
   async function setIn(file: File): Promise<void> {
     await refresh(jmap);
     const code = await importRecovered(new Uint8Array(await file.arrayBuffer()));
-    const details = [t("The old recovery code of this key then opens nothing any more.")];
-    if (await keep(code, t("Use this code"), details)) await withCode(() => useCode(jmap, code));
+    if (await keep(code, t("Use this code"), oldCodes(false))) await withCode(() => useCode(jmap, code), true);
   }
 
   async function takePasskey(label: string): Promise<void> {
     await refresh(jmap);
-    const { lost, byCode } = without(label);
-    if (lost.some((one) => !one.retired)) throw new Error("This is the last way to unlock your key. Add another one first.");
-    const details = [
-      ...lost.map((one) => t("Nothing else opens your earlier key {key}: what is encrypted to it is lost to you for good.", { key: `${one.id.slice(0, 16)}…` })),
-      ...byCode.map((one) => t("The key {key} is then opened by its recovery code alone. Be sure that you have it.", { key: `${one.id.slice(0, 16)}…` })),
-    ];
+    // Those that were removed from the account unlock nothing any more.
+    const ways = without(label, await passkeyLabels().catch(() => undefined));
+    if (ways.lost.some((one) => !one.retired)) throw new Error("This is the last way to unlock your key. Add another one first.");
+    const details = waysLeft(ways);
     if (await sure(t("Remove this passkey? It then unlocks none of your keys, earlier ones included."), t("Remove"), { details })) await removePasskey(jmap, label);
   }
 
@@ -159,6 +182,8 @@
   const policy = $derived(e2e.settings?.policy);
   const passkeyCopies = $derived([...new Set(e2e.keys.flatMap(passkeysOf))]);
 </script>
+
+<svelte:window onbeforeunload={(event) => saving && event.preventDefault()} />
 
 {#snippet makeForm()}
   <div class="stack">
@@ -213,7 +238,7 @@
     {/if}
     {#if e2e.behind.length > 0 && !busy}
       <div class="notice stack" role="alert">
-        <span>{t("Your new key is in use, but its recovery code does not open your earlier key yet. Until it does, keep the old code, too.")}</span>
+        <span>{t("Your new recovery code is in place, but does not open your earlier key yet. Until it does, keep the old code, too – also when you have left this page and it does not say so any more.")}</span>
         <button type="button" onclick={() => void run(() => catchUp(jmap))}>{t("Try again")}</button>
       </div>
     {/if}
@@ -295,7 +320,8 @@
         </details>
       {/if}
     {/if}
-    {#if worthless}<p class="notice">{t("Nothing was changed. The code just shown opens nothing: throw it away, and keep the old one.")}</p>{/if}
+    {#if outcome === "done"}<p class="notice" role="status">{t("Done. Your new recovery code opens your keys; the old one opens nothing any more.")}</p>{/if}
+    {#if outcome === "worthless"}<p class="notice">{t("Nothing was changed. The code just shown opens nothing: throw it away, and keep the old one.")}</p>{/if}
     <Failure error={error ?? settingsLoad.error} />
   </section>
 {/if}

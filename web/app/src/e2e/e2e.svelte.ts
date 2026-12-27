@@ -125,9 +125,8 @@ async function passkeyLabel(rawId: ArrayBuffer): Promise<string> {
   return `passkey:${base64urlEncode(await crypto.subtle.digest("SHA-256", rawId))}`;
 }
 
-/** Asks for a passkey of the account with its PRF extension – the step-up challenge of the session names the
- * account's passkeys and the relying party. `salts` by label, or one `fresh` salt for a passkey yet to be added. */
-async function passkeyPrf(salts: Record<string, Uint8Array> | Uint8Array): Promise<{ label: string; secret: string; salt: Uint8Array }> {
+/** The step-up challenge of the session, which names the account's passkeys. */
+async function challenge(): Promise<PublicKeyCredentialRequestOptions> {
   const response = await fetch("/v1/sessions/current/passkey/start", {
     method: "POST",
     headers: { "kernoid-csrf": "1", accept: "application/json" },
@@ -135,7 +134,20 @@ async function passkeyPrf(salts: Record<string, Uint8Array> | Uint8Array): Promi
   });
   if (!response.ok) throw problemOf(response.status, await response.text());
   const { options } = (await response.json()) as { options: unknown };
-  const { publicKey } = requestOptions(options);
+  return requestOptions(options).publicKey!;
+}
+
+const credentialId = ({ id }: PublicKeyCredentialDescriptor): ArrayBuffer => (id instanceof ArrayBuffer ? id : (id as Uint8Array).slice().buffer);
+
+/** The labels of the account's passkeys, whether or not a key has copies for them; it must have one. */
+export async function passkeyLabels(): Promise<string[]> {
+  return Promise.all(((await challenge()).allowCredentials ?? []).map((credential) => passkeyLabel(credentialId(credential))));
+}
+
+/** Asks for a passkey of the account with its PRF extension – the step-up challenge of the session names the
+ * account's passkeys and the relying party. `salts` by label, or one `fresh` salt for a passkey yet to be added. */
+async function passkeyPrf(salts: Record<string, Uint8Array> | Uint8Array): Promise<{ label: string; secret: string; salt: Uint8Array }> {
+  const publicKey = await challenge();
   let prf: Record<string, unknown>;
   const byLabel = new Map<string, Uint8Array>();
   if (salts instanceof Uint8Array) {
@@ -143,7 +155,7 @@ async function passkeyPrf(salts: Record<string, Uint8Array> | Uint8Array): Promi
   } else {
     const byCredential: Record<string, { first: Uint8Array }> = {};
     for (const credential of publicKey.allowCredentials ?? []) {
-      const id = credential.id instanceof ArrayBuffer ? credential.id : (credential.id as Uint8Array).slice().buffer;
+      const id = credentialId(credential);
       const label = await passkeyLabel(id);
       const salt = salts[label];
       if (salt) {
@@ -200,25 +212,37 @@ async function copyFor(id: string, code: string): Promise<KeyCopy> {
   return { protected: base64((await keyring()).protect(id, module.normalizeRecoveryCode(code))), salt: null };
 }
 
-/** Said when an answer was lost, and asking again failed, too. */
+/** Said when it is not known what became of a change. */
 export const UNKNOWN =
-  "The connection broke off, and it is not known whether the change was made. Keep the new recovery code and the old one, and load the page again.";
+  "It is not known whether the change was made: the connection broke off, or the server did not finish. Keep the new recovery code and the old one, and load the page again.";
 
-/** Does `work`; if its answer was lost, looks whether it was done all the same. */
-async function certain(jmap: Jmap, work: () => Promise<void>, done: () => boolean): Promise<void> {
+/** Errors with which the server says that it did not do what it was asked. Any other – an answer that never came, a login that
+ * ended, a failure on the way – says nothing about that. */
+const REFUSED = new Set([
+  "stateMismatch", "loginRequired", "mfaRequired", "forbidden", "invalidProperties", "invalidPatch", "invalidArguments", "alreadyExists", "notFound", "overQuota", "tooLarge",
+]);
+
+/** Does `work`. An error is not taken for "nothing was done": a browser sends a request again whose connection broke off, and
+ * the answer is then that to the second, which the first has made impossible. So the keys are read again, and `done` says what they
+ * show. Where it is not done, only a refusal is final; a request that got no answer may still arrive, and ends with
+ * `lost` – or as it did, where nobody has to keep or to throw away anything because of it. */
+async function certain(jmap: Jmap, work: () => Promise<unknown>, done: () => boolean, lost: string | null = UNKNOWN): Promise<void> {
   try {
     await work();
   } catch (failure) {
-    // The server's own refusal: nothing was done.
-    if (failure instanceof JmapError && failure.type !== "serverFail") throw failure;
+    const unsure = lost === null ? failure : new Error(lost);
     try {
       await refresh(jmap);
     } catch {
-      throw new Error(UNKNOWN);
+      throw unsure;
     }
-    if (!done()) throw failure;
+    if (done()) return;
+    throw failure instanceof JmapError && REFUSED.has(failure.type) ? failure : unsure;
   }
 }
+
+/** The key as last read has this copy. */
+const has = (id: string, label: string, copy: KeyCopy): boolean => e2e.keys.find((key) => key.id === id)?.copies[label]?.protected === copy.protected;
 
 /** Puts a key made here to use. The one in use until then is retired by the server, which asks for a recent login for it; what was
  * encrypted to it stays so. The earlier keys opened here get a copy for the new code, which then opens them all;
@@ -237,10 +261,19 @@ export async function useKey(jmap: Jmap, made: NewKey): Promise<void> {
   e2e.opened = [...(e2e.unlocked ? [e2e.unlocked] : []), ...e2e.opened];
   e2e.unlocked = made.id;
   for (const address of made.addresses) known.delete(address.toLowerCase());
-  newest = made.code;
+  await earlierToo(jmap, made.code);
+}
+
+/** Lets a code that opens the key in use open the earlier ones opened here, too. It is in place, whatever fails here: `e2e.behind` has
+ * those that still need their old one. */
+async function earlierToo(jmap: Jmap, code: string): Promise<void> {
+  newest = code;
   e2e.behind = [...e2e.opened];
   await catchUp(jmap).catch(() => undefined);
 }
+
+/** Whether an old recovery code still opens a key: one that is not open here, or that the new code does not open yet. */
+export const oldCodeNeeded = (): boolean => e2e.behind.length > 0 || closed().some((key) => key.copies.recovery);
 
 /** The recovery code made last on this page, for as long as earlier keys wait for it. */
 let newest: string | undefined;
@@ -249,9 +282,17 @@ let newest: string | undefined;
 export async function catchUp(jmap: Jmap): Promise<void> {
   await refresh(jmap);
   if (!newest || e2e.behind.length === 0) return;
-  const update: Record<string, unknown> = {};
-  for (const id of e2e.behind) update[id] = { "copies/recovery": await copyFor(id, newest) };
-  await change(jmap, { update });
+  const copies = new Map<string, KeyCopy>();
+  for (const id of e2e.behind) copies.set(id, await copyFor(id, newest));
+  const missing = (): string[] => [...copies].filter(([id, copy]) => !has(id, "recovery", copy)).map(([id]) => id);
+  const update = Object.fromEntries([...copies].map(([id, copy]) => [id, { "copies/recovery": copy }]));
+  try {
+    await certain(jmap, () => change(jmap, { update }), () => missing().length === 0, null);
+  } catch (failure) {
+    // Some may have been changed, and not others.
+    e2e.behind = missing();
+    throw failure;
+  }
   e2e.behind = [];
   newest = undefined;
   await refresh(jmap);
@@ -274,7 +315,7 @@ async function completeCopies(jmap: Jmap): Promise<void> {
   if (!key || e2e.unlocked !== key.id || key.copies.tenant) return;
   const copy = await tenantCopy(key.id);
   if (!copy) return;
-  await change(jmap, { update: { [key.id]: { "copies/tenant": copy } } });
+  await certain(jmap, () => change(jmap, { update: { [key.id]: { "copies/tenant": copy } } }), () => has(key.id, "tenant", copy), null);
   await refresh(jmap);
 }
 
@@ -329,7 +370,7 @@ export async function importRecovered(armored: Uint8Array): Promise<string> {
   return (await library()).recoveryCode();
 }
 
-/** Makes a recovery code the one of the key in use, which must be unlocked here. */
+/** Makes a recovery code the one of the key in use, which must be unlocked here, and of the earlier ones opened here. */
 export async function useCode(jmap: Jmap, code: string): Promise<void> {
   const key = current();
   if (!key || e2e.unlocked !== key.id) throw new Error("unlock the key first");
@@ -337,12 +378,10 @@ export async function useCode(jmap: Jmap, code: string): Promise<void> {
   await certain(
     jmap,
     () => change(jmap, { update: { [key.id]: { "copies/recovery": copy } } }),
-    () => current()?.copies.recovery?.protected === copy.protected,
+    () => has(key.id, "recovery", copy),
   );
-  // It is in place, whatever fails from here on.
-  await refresh(jmap)
-    .then(() => completeCopies(jmap))
-    .catch(() => undefined);
+  await earlierToo(jmap, code);
+  await completeCopies(jmap).catch(() => undefined);
 }
 
 /** Whether a passkey may unlock here what is not unlocked yet. */
@@ -379,15 +418,18 @@ export async function addPasskey(jmap: Jmap): Promise<void> {
   const { label, secret } = await passkeyPrf(salt);
   const keys = await keyring();
   const copy = (id: string): KeyCopy => ({ protected: base64(keys.protect(id, secret)), salt: base64(salt) });
-  const update = Object.fromEntries([key.id, ...e2e.opened].map((id) => [id, { [`copies/${label}`]: copy(id) }]));
-  await change(jmap, { update });
+  const copies = [key.id, ...e2e.opened].map((id): [string, KeyCopy] => [id, copy(id)]);
+  const update = Object.fromEntries(copies.map(([id, made]) => [id, { [`copies/${label}`]: made }]));
+  await certain(jmap, () => change(jmap, { update }), () => copies.every(([id, made]) => has(id, label, made)), null);
   await refresh(jmap);
 }
 
 /** What is left to open the keys a passkey has copies of, once it has none: those that nothing opens any more, and those only their
- * recovery code does. The organisation's copy is no way for the person, and of an earlier key for nobody. */
-export function without(label: string): { lost: Key[]; byCode: Key[] } {
-  const left = (key: Key): string[] => Object.keys(key.copies).filter((one) => one !== label && one !== "tenant");
+ * recovery code does. The organisation's copy is no way for the person, and of an earlier key for nobody; nor is that for a passkey that is
+ * not among the account's, if these are given. */
+export function without(label: string, passkeys?: string[]): { lost: Key[]; byCode: Key[] } {
+  const usable = (one: string): boolean => !passkeys || !one.startsWith("passkey:") || passkeys.includes(one);
+  const left = (key: Key): string[] => Object.keys(key.copies).filter((one) => one !== label && one !== "tenant" && usable(one));
   const affected = e2e.keys.filter((key) => key.copies[label]);
   return {
     lost: affected.filter((key) => left(key).length === 0),
@@ -398,7 +440,7 @@ export function without(label: string): { lost: Key[]; byCode: Key[] } {
 /** Takes a passkey's copies from every key, earlier ones, too. */
 export async function removePasskey(jmap: Jmap, label: string): Promise<void> {
   const update = Object.fromEntries(e2e.keys.filter((key) => key.copies[label]).map((key) => [key.id, { [`copies/${label}`]: null }]));
-  await change(jmap, { update });
+  await certain(jmap, () => change(jmap, { update }), () => e2e.keys.every((key) => !key.copies[label]), null);
   await refresh(jmap);
 }
 
@@ -406,7 +448,7 @@ export async function removePasskey(jmap: Jmap, label: string): Promise<void> {
  * a key they cannot open. */
 export async function setMail(jmap: Jmap, on: boolean): Promise<void> {
   if (on && (!e2e.unlocked || e2e.unlocked !== current()?.id)) throw new JmapError("locked");
-  await jmap.set([OPENPGP], "E2eSettings", own(jmap), { update: { singleton: { mail: on } } });
+  await certain(jmap, () => jmap.set([OPENPGP], "E2eSettings", own(jmap), { update: { singleton: { mail: on } } }), () => e2e.settings?.mail === on, null);
   await refresh(jmap);
 }
 

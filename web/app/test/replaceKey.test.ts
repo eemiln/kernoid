@@ -25,6 +25,7 @@ import {
   library,
   lock,
   makeKey,
+  oldCodeNeeded,
   OPENPGP,
   OTHER_KEY,
   passkeyHelps,
@@ -39,6 +40,7 @@ import {
   useKey,
   without,
 } from "../src/e2e/e2e.svelte.js";
+import { beforeRemoval } from "../src/e2e/ways.js";
 import { explain, JmapError } from "../src/errors.js";
 import type { Jmap } from "../src/jmap.js";
 
@@ -61,37 +63,46 @@ function server() {
     refuse: undefined as ((change: Change) => Error | undefined) | undefined,
     lose: false,
     offline: false,
+    /** The browser sends a change again whose connection broke off: it gets the answer to the second, which is this or what the
+     * server says. */
+    twice: undefined as true | Error | undefined,
   };
   const version = () => JSON.stringify(state.keys);
+  const set = async (using: string[], type: string, account: string, change: Change, extra: { ifInState?: string } = {}) => {
+    const result = await once(using, type, account, change, extra);
+    if (state.twice instanceof Error) throw state.twice;
+    return state.twice ? once(using, type, account, change, extra) : result;
+  };
   const jmap = {
+    set,
     session: { capabilities: { [OPENPGP]: {} } },
     account: () => "alice",
     request: async () => {
       if (state.offline) throw new TypeError("Failed to fetch");
       return new Map([["s", [{ list: [{ mail: state.mail, policy: { recovery: false }, recoveryKey: null }] }]], ["k", [{ state: version(), list: structuredClone(state.keys) }]]]);
     },
-    set: async (_using: string[], type: string, _account: string, change: Change, extra: { ifInState?: string } = {}) => {
-      if (type === "E2eSettings") return void (state.mail = (change.update!.singleton as unknown as { mail: boolean }).mail);
-      if (extra.ifInState !== undefined && extra.ifInState !== version()) throw new JmapError("stateMismatch");
-      const refused = state.refuse?.(change);
-      if (refused) throw refused;
-      const made = change.create?.key;
-      if (made) {
-        for (const key of state.keys) key.retired ??= "2026-12-27T10:00:00Z";
-        const id = new Keyring().addPublic(Uint8Array.from(atob(made.publicKey), (c) => c.charCodeAt(0)));
-        state.keys.unshift({ ...structuredClone(made), id, kind: "compatible", created: "2026-12-27T10:00:00Z", retired: null });
-      }
-      for (const [id, patch] of Object.entries(change.update ?? {})) {
-        const key = state.keys.find((one) => one.id === id)!;
-        for (const [path, copy] of Object.entries(patch)) {
-          if (copy) key.copies[path.slice("copies/".length)] = copy;
-          else delete key.copies[path.slice("copies/".length)];
-        }
-      }
-      if (state.lose) throw new TypeError("Failed to fetch");
-      return {};
-    },
   } as unknown as Jmap;
+  async function once(_using: string[], type: string, _account: string, change: Change, extra: { ifInState?: string }) {
+    if (type === "E2eSettings") return void (state.mail = (change.update!.singleton as unknown as { mail: boolean }).mail);
+    if (extra.ifInState !== undefined && extra.ifInState !== version()) throw new JmapError("stateMismatch");
+    const refused = state.refuse?.(change);
+    if (refused) throw refused;
+    const made = change.create?.key;
+    if (made) {
+      for (const key of state.keys) key.retired ??= "2026-12-27T10:00:00Z";
+      const id = new Keyring().addPublic(Uint8Array.from(atob(made.publicKey), (c) => c.charCodeAt(0)));
+      state.keys.unshift({ ...structuredClone(made), id, kind: "compatible", created: "2026-12-27T10:00:00Z", retired: null });
+    }
+    for (const [id, patch] of Object.entries(change.update ?? {})) {
+      const key = state.keys.find((one) => one.id === id)!;
+      for (const [path, copy] of Object.entries(patch)) {
+        if (copy) key.copies[path.slice("copies/".length)] = copy;
+        else delete key.copies[path.slice("copies/".length)];
+      }
+    }
+    if (state.lose) throw new TypeError("Failed to fetch");
+    return {};
+  }
   return { state, jmap };
 }
 
@@ -103,9 +114,9 @@ function sealed(): Uint8Array {
 }
 
 /** A passkey whose secret depends on the salt, as the PRF extension's does. */
-function passkey() {
+function passkey(ids = ["AQID"]) {
   const rawId = Uint8Array.from([1, 2, 3]).buffer;
-  const options = { publicKey: { challenge: "AAAA", rpId: "x.example", allowCredentials: [{ type: "public-key", id: "AQID" }] } };
+  const options = { publicKey: { challenge: "AAAA", rpId: "x.example", allowCredentials: ids.map((id) => ({ type: "public-key", id })) } };
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ options })));
   const get = async ({ publicKey }: { publicKey: { extensions: { prf: { eval?: { first: Uint8Array }; evalByCredential?: Record<string, { first: Uint8Array }> } } } }) => {
     const { prf } = publicKey.extensions;
@@ -255,7 +266,8 @@ describe("replacing the key", () => {
     const { state, jmap } = server();
     await refresh(jmap);
     state.refuse = () => new TypeError("Failed to fetch");
-    await expect(setup(jmap)).rejects.toThrow("Failed to fetch");
+    // Nor for one that never will: it may still be on its way.
+    await expect(setup(jmap)).rejects.toThrow(UNKNOWN);
     expect(e2e.unlocked).toBeUndefined();
   });
 
@@ -347,6 +359,124 @@ describe("replacing the key", () => {
     expect(without(label).lost.map((key) => key.id)).toEqual([first!.id]);
     await removePasskey(jmap, label);
     expect(state.keys.every((key) => !(label in key.copies))).toBe(true);
+  });
+
+  it.each([true, new JmapError("loginRequired"), new JmapError("alreadyExists"), new JmapError("unauthenticated"), new JmapError("serverFail"), new Error("502")] as const)(
+    "knows what a request did that the browser sent twice (%s)",
+    async (twice) => {
+      const { state, jmap } = server();
+      passkey();
+      await refresh(jmap);
+      const old = await setup(jmap);
+      const first = current()!.id;
+      state.twice = twice;
+
+      // Replaced: the new code opens both.
+      const second = await setup(jmap);
+      expect(e2e.unlocked).toBe(current()!.id);
+      expect([current()!.id === first, e2e.behind]).toEqual([false, []]);
+      await lock();
+      await unlockWithCode(second);
+      expect([e2e.unlocked, e2e.opened]).toEqual([current()!.id, [first]]);
+      await lock();
+      await expect(unlockWithCode(old)).rejects.toThrow();
+
+      // A key set in from a file.
+      const { state: other, jmap: elsewhere } = server();
+      await lock();
+      await refresh(elsewhere);
+      const before = await setup(elsewhere);
+      const own = new TextEncoder().encode((await unlockedRing())!.exportSecret(current()!.id));
+      other.twice = twice;
+      const code = await importRecovered(own);
+      await useCode(elsewhere, code);
+      await lock();
+      await unlockWithCode(code);
+      await expect(unlockWithCode(before)).rejects.toThrow();
+
+      // Passkeys and mail: no error for what was done.
+      await addPasskey(elsewhere);
+      const label = Object.keys(current()!.copies).find((one) => one.startsWith("passkey:"))!;
+      await removePasskey(elsewhere, label);
+      expect(current()!.copies[label]).toBeUndefined();
+      await setMail(elsewhere, true);
+      expect(e2e.settings?.mail).toBe(true);
+    },
+  );
+
+  it.each([new TypeError("Failed to fetch"), new JmapError("unauthenticated"), new JmapError("serverFail"), new Error("502")])(
+    "says only of a refusal that nothing was changed (%s)",
+    async (failure) => {
+      const { state, jmap } = server();
+      await refresh(jmap);
+      await setup(jmap);
+      state.refuse = () => failure;
+      await expect(setup(jmap)).rejects.toThrow(UNKNOWN);
+      await expect(useCode(jmap, (await library()).recoveryCode())).rejects.toThrow(UNKNOWN);
+      state.refuse = () => new JmapError("forbidden");
+      await expect(setup(jmap)).rejects.toThrow("forbidden");
+    },
+  );
+
+  it("puts the code of a key set in from a file on the earlier keys that are open, and says whether the old one is needed", async () => {
+    const { jmap } = server();
+    await refresh(jmap);
+    await setup(jmap);
+    const first = current()!.id;
+    const both = await setup(jmap);
+    const armored = new TextEncoder().encode((await unlockedRing())!.exportSecret(current()!.id));
+    // The earlier key is not open: the old code is the only way to it.
+    await lock();
+    let code = await importRecovered(armored);
+    await useCode(jmap, code);
+    expect(oldCodeNeeded()).toBe(true);
+    await unlockWithCode(both).catch(() => undefined);
+    expect(e2e.opened).toEqual([first]);
+    code = await importRecovered(armored);
+    await useCode(jmap, code);
+    expect(oldCodeNeeded()).toBe(false);
+    await lock();
+    await unlockWithCode(code);
+    expect(e2e.opened).toEqual([first]);
+    await lock();
+    await expect(unlockWithCode(both)).rejects.toThrow();
+  });
+
+  it("says what a passkey for logging in unlocks, before it is removed from the account", async () => {
+    const { state, jmap } = server();
+    passkey();
+    await refresh(jmap);
+    await setup(jmap);
+    expect((await beforeRemoval(jmap)).details).toEqual([]);
+    await addPasskey(jmap);
+    const id = current()!.id.slice(0, 16);
+    const byCode = `The key ${id}… is then opened by its recovery code alone. Be sure that you have it.`;
+    // The page has not read the keys yet.
+    e2e.keys = [];
+    const one = await beforeRemoval(jmap);
+    expect(one.details).toEqual(["It then unlocks none of your keys for end-to-end encryption either.", byCode]);
+
+    // One of several: which one it was is known afterwards.
+    passkey(["AQID", "BAUG"]);
+    const several = await beforeRemoval(jmap);
+    expect(several.details[0]).toContain("cannot be told here");
+    expect(several.details[1]).toBe(byCode);
+    passkey(["AQID"]);
+    await several.after();
+    expect(Object.keys(state.keys[0]!.copies).length).toBe(2);
+    passkey(["BAUG"]);
+    await several.after();
+    expect(Object.keys(state.keys[0]!.copies)).toEqual(["recovery"]);
+
+    // A passkey that is not the account's any more is no way left.
+    passkey();
+    await addPasskey(jmap);
+    state.keys[0]!.copies["passkey:gone"] = { protected: "", salt: "" };
+    delete state.keys[0]!.copies.recovery;
+    expect((await beforeRemoval(jmap)).details[1]).toContain("Nothing else opens your key");
+
+    state.offline = true;
+    expect((await beforeRemoval(jmap)).details[0]).toContain("could not be looked up");
   });
 
   it("has mail encrypted only to a key that is open here", async () => {
