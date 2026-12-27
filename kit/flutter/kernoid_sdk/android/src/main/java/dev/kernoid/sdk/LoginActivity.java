@@ -4,16 +4,26 @@ package dev.kernoid.sdk;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 
+import java.util.List;
+
 /**
- * Lies, invisible, between the app and the browser's tab with the login. It comes to the front in one of two ways: with
- * the callback, from {@link CallbackActivity} – or without, when the person closed the tab.
+ * Lies, invisible, between the app and the browser's tab with the login. It comes to the front once the login came back
+ * – as the result of the tab where the browser can do that (Auth Tab), else through {@link CallbackActivity} – or when
+ * the person closed the tab.
  */
 public final class LoginActivity extends Activity {
     static final String URL = "url";
+    static final String SCHEME = "scheme";
     private static final String STARTED = "started";
+    private static final int AUTH_TAB = 1;
+    // What androidx.browser calls ACTION_CUSTOM_TABS_CONNECTION and CATEGORY_AUTH_TAB.
+    private static final String CUSTOM_TABS = "android.support.customtabs.action.CustomTabsService";
+    private static final String AUTH_TAB_CATEGORY = "androidx.browser.auth.category.AuthTab";
 
     /** Hears how the login window ended. All of this happens on the main thread. */
     interface Listener {
@@ -43,10 +53,27 @@ public final class LoginActivity extends Activity {
         if (shown != null) shown.finish();
     }
 
+    /** Ends the login with its callback; false if there is no window to come back to. */
+    static boolean comeBack(Uri callback) {
+        LoginActivity window = shown;
+        end(callback.toString());
+        if (window == null || window.isFinishing()) return false;
+        // Started from the window itself: in its task, where this closes the tab over it.
+        window.startActivity(new Intent(window, LoginActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        return true;
+    }
+
     private static void end(String callback) {
         Listener waiting = listener;
         listener = null;
         if (waiting != null) waiting.onEnd(callback);
+    }
+
+    private static void fail(String message) {
+        Listener waiting = listener;
+        listener = null;
+        if (waiting != null) waiting.onError(message);
     }
 
     @Override
@@ -65,8 +92,16 @@ public final class LoginActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        Uri callback = intent.getData();
-        end(callback == null ? null : callback.toString());
+        // Back from the browser: whoever waited has the callback already.
+        finish();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        // Without a callback the tab was closed: onResume, which follows, says so.
+        if (request != AUTH_TAB || result != RESULT_OK || data == null || data.getData() == null) return;
+        end(data.getData().toString());
         finish();
     }
 
@@ -81,20 +116,61 @@ public final class LoginActivity extends Activity {
             return;
         }
         started = true;
-        Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(getIntent().getStringExtra(URL)));
-        browser.addCategory(Intent.CATEGORY_BROWSABLE);
+        String url = getIntent().getStringExtra(URL);
+        if (url == null) {
+            fail("no URL given");
+            finish();
+            return;
+        }
+        Uri page = Uri.parse(url);
+        Intent browser = new Intent(Intent.ACTION_VIEW, page).addCategory(Intent.CATEGORY_BROWSABLE);
+        // Named, so that no other app that opens the server's links gets the login.
+        String chosen = browser();
+        browser.setPackage(chosen);
         // Asks a browser that can for a tab over the app (Custom Tabs); others open as they are.
         Bundle extras = new Bundle();
         extras.putBinder("android.support.customtabs.extra.SESSION", null);
         browser.putExtras(extras);
+        String scheme = getIntent().getStringExtra(SCHEME);
         try {
-            startActivity(browser);
+            if (chosen != null && scheme != null && hasAuthTab(chosen)) {
+                // The tab hands the callback to this window alone, not to whichever app declares the scheme. Only asked
+                // of a browser that can: another may end the request at once, which looks like a closed tab.
+                browser.putExtra("androidx.browser.auth.extra.LAUNCH_AUTH_TAB", true);
+                browser.putExtra("androidx.browser.auth.extra.REDIRECT_SCHEME", scheme);
+                startActivityForResult(browser, AUTH_TAB);
+            } else {
+                startActivity(browser);
+            }
         } catch (ActivityNotFoundException error) {
-            Listener waiting = listener;
-            listener = null;
-            if (waiting != null) waiting.onError("there is no browser");
+            fail("there is no browser");
             finish();
         }
+    }
+
+    /** The person's browser; if they chose none, the first with tabs over an app; null: Android asks. */
+    private String browser() {
+        PackageManager packages = getPackageManager();
+        // Any page: the server's own may belong to an app.
+        Intent any = new Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        ResolveInfo own = packages.resolveActivity(any, PackageManager.MATCH_DEFAULT_ONLY);
+        if (own == null) return null;
+        String name = own.activityInfo.packageName;
+        for (ResolveInfo each : packages.queryIntentActivities(any, 0)) {
+            if (each.activityInfo.packageName.equals(name)) return name;
+        }
+        // What was found is Android's own question which one to take.
+        List<ResolveInfo> tabs = packages.queryIntentServices(new Intent(CUSTOM_TABS), 0);
+        return tabs.isEmpty() ? null : tabs.get(0).serviceInfo.packageName;
+    }
+
+    private boolean hasAuthTab(String browser) {
+        Intent tabs = new Intent(CUSTOM_TABS).setPackage(browser);
+        for (ResolveInfo each : getPackageManager().queryIntentServices(tabs, PackageManager.GET_RESOLVED_FILTER)) {
+            if (each.filter != null && each.filter.hasCategory(AUTH_TAB_CATEGORY)) return true;
+        }
+        return false;
     }
 
     @Override
