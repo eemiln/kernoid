@@ -725,8 +725,13 @@ async fn an_answer_has_to_come_from_the_provider_asked(pool: PgPool) {
         assert_eq!(error.contains("administrator"), iss.is_none(), "{names_issuer} {iss:?}: {error}");
         assert_eq!(exchanged, 0, "no code goes out: {names_issuer} {iss:?}");
         // What a stranger says about the login is not repeated as the provider's word.
+        // An error without a name ends the login like any other: Google announces its issuer, but not in its errors.
         let (said, _) = answered(names_issuer, None, Some("access_denied"), iss).await;
-        assert_eq!(&said["error"], error, "{names_issuer} {iss:?}");
+        let expected = if iss.is_none() { "The login was cancelled." } else { error.as_str() };
+        assert_eq!(said["error"], expected, "{names_issuer} {iss:?}");
+        // With an error, a code beside it counts for nothing.
+        let (said, exchanged) = answered(names_issuer, Some("the-code"), Some("access_denied"), iss).await;
+        assert!(!said.contains_key("login") && exchanged == 0, "{names_issuer} {iss:?}: {said:?}");
     }
     for (names_issuer, iss) in [(true, Some(issuer.as_str())), (false, Some(issuer.as_str())), (false, None)] {
         let (said, exchanged) = answered(names_issuer, Some("the-code"), None, iss).await;

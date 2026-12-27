@@ -104,8 +104,8 @@ it was on macOS, in the iOS simulator and on Linux with ARM64.
 - A token renewed at the moment its login or consent was withdrawn could outlive that. No longer.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
   not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
-  the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
-  twice is refused. Providers that neither announce nor send it log in as before.
+  the provider announces it, before the answer is taken for the provider's; only an error may leave it out, as Google's
+  do. An answer with a parameter twice is refused. Providers that neither announce nor send it log in as before.
   **Keycloak** (since 23) announces it always: a client there with *Exclude Issuer From Authentication Response* switched on
   has to have it switched off, or logins are refused with a message that says so
   ([Federation](https://kernoid.dev/federation/)).

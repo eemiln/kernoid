@@ -616,7 +616,7 @@ async fn a_login_that_comes_to_nothing_ends_in_something_readable() {
 }
 
 /// RFC 9207, 2.4: a callback that names another issuer, or none although the provider says it always does, is not the
-/// answer of the provider asked – also when it says that the login failed. And no parameter counts twice (RFC 6749, 3.1).
+/// answer of the provider asked; only an error may name none. And no parameter counts twice (RFC 6749, 3.1).
 #[tokio::test]
 async fn a_callback_comes_from_the_provider_that_was_asked() {
     for names_issuer in [Some(true), Some(false), None] {
@@ -646,9 +646,10 @@ async fn a_callback_comes_from_the_provider_that_was_asked() {
             back(&|state| format!("error=access_denied&state={state}&iss=https://other.example")).await,
             refused
         );
-        let without = if names_issuer == Some(true) { (refused, refused) } else { ("/", declined) };
-        assert_eq!(back(&|state| format!("code=c&state={state}")).await, without.0, "{names_issuer:?}");
-        assert_eq!(back(&|state| format!("error=access_denied&state={state}")).await, without.1, "{names_issuer:?}");
+        let without = if names_issuer == Some(true) { refused } else { "/" };
+        assert_eq!(back(&|state| format!("code=c&state={state}")).await, without, "{names_issuer:?}");
+        // Google announces its issuer and leaves it out of its errors.
+        assert_eq!(back(&|state| format!("error=access_denied&state={state}")).await, declined, "{names_issuer:?}");
         for twice in ["code=d", "state=other", "iss=https://other.example", "error=a&error=b"] {
             let answer = back(&|state| format!("code=c&state={state}&iss={own}&{twice}")).await;
             assert_eq!(answer, refused, "{twice}");

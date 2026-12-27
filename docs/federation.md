@@ -38,8 +38,8 @@ What to register at the provider is in the provider's view (`GET /v1/identity-pr
 
 - **OpenID Connect:** the redirect URI `https://<instance domain>/idp/callback`. A provider that names itself in its
   answer (`iss`, RFC 9207) has to name the issuer of its discovery document; one that announces
-  `authorization_response_iss_parameter_supported` there has to do so in every answer, a proxy in between must not drop
-  it. Providers that do neither need nothing.
+  `authorization_response_iss_parameter_supported` there has to do so in every answer but an error, a proxy in between
+  must not drop it. Providers that do neither need nothing.
   **Keycloak** (since 23) names itself and announces it, whatever the client's settings say: if *Exclude Issuer From
   Authentication Response* is on for kernoid's client (*Advanced* → *OpenID Connect Compatibility Modes*), logins are refused
   with a message that says so. Switch it off; kernoid does not need it.
