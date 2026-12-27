@@ -240,7 +240,10 @@ impl Callback {
     pub fn comes_from(&self, provider: &ProviderMetadata) -> Result<()> {
         match &self.iss {
             Some(iss) if *iss != provider.issuer => Err(AuthError::Callback("it comes from another provider")),
-            None if provider.names_issuer => Err(AuthError::Callback("it does not say which provider it comes from")),
+            None if provider.names_issuer => Err(AuthError::Callback(
+                "it does not name its issuer (iss, RFC 9207), although the provider announces that it does; in Keycloak, \
+                 “Exclude Issuer From Authentication Response” keeps it back",
+            )),
             _ => Ok(()),
         }
     }

@@ -719,11 +719,14 @@ async fn an_answer_has_to_come_from_the_provider_asked(pool: PgPool) {
     ] {
         let (said, exchanged) = answered(names_issuer, Some("the-code"), None, iss).await;
         assert!(!said.contains_key("login"), "{names_issuer} {iss:?}: {said:?}");
-        assert_eq!(said["error"], "The identity provider's answer was not accepted.", "{names_issuer} {iss:?}");
+        let error = &said["error"];
+        // One that keeps back what it announces is a matter of its settings, and the message says so.
+        assert_eq!(error.contains("does not name its issuer"), iss.is_none(), "{names_issuer} {iss:?}: {error}");
+        assert_eq!(error.contains("administrator"), iss.is_none(), "{names_issuer} {iss:?}: {error}");
         assert_eq!(exchanged, 0, "no code goes out: {names_issuer} {iss:?}");
         // What a stranger says about the login is not repeated as the provider's word.
         let (said, _) = answered(names_issuer, None, Some("access_denied"), iss).await;
-        assert_eq!(said["error"], "The identity provider's answer was not accepted.", "{names_issuer} {iss:?}");
+        assert_eq!(&said["error"], error, "{names_issuer} {iss:?}");
     }
     for (names_issuer, iss) in [(true, Some(issuer.as_str())), (false, Some(issuer.as_str())), (false, None)] {
         let (said, exchanged) = answered(names_issuer, Some("the-code"), None, iss).await;
