@@ -234,9 +234,9 @@ impl FontProgram {
     /// instructions, which skrifa takes for broken.
     fn has_no_contours(&self, glyph: GlyphId) -> bool {
         let contours = || {
-            let font = FontRef::from_index(self.data().as_ref().as_ref(), 0).ok()?;
-            let start = font.loca(None).ok()?.get_raw(glyph.to_u32() as usize)? as usize;
-            let glyf = font.glyf().ok()?;
+            let tables = self.sfnt()?.tables();
+            let start = tables.loca(None).ok()?.get_raw(glyph.to_u32() as usize)? as usize;
+            let glyf = tables.glyf().ok()?;
             glyf.offset_data().as_bytes().get(start..)?.first_chunk::<2>().copied()
         };
 
