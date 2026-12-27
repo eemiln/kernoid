@@ -3232,6 +3232,7 @@
     "kernoid-core",
     "kernoid-credentials",
     "kernoid-crypt",
+    "kernoid-desktop",
     "kernoid-spaces"
    ],
    "optional": [],
