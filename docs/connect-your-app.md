@@ -47,8 +47,8 @@ curl -H "authorization: Bearer $SESSION" -H 'content-type: application/json' \
   `127.0.0.1` and `[::1]` any port matches, for desktop apps; `localhost` needs the port registered. An app on a phone or
   a Mac takes a scheme of its own with a dot in it, its application id: `org.example.todo:/login`. The Flutter SDK's
   page lists [which system needs which]({{ '/flutter/' | relative_url }}#logging-in).
-- **An answer to the person's device** – to a scheme of the app's own, to `localhost` or a loopback address, in
-  development, too – is confirmed by the person at every login, even if they are logged in at kernoid already
+- **An answer to the person's device** – to a scheme of the app's own, to `localhost` or a loopback address, with
+  `https` and in development, too – is confirmed by the person at every login, even if they are logged in at kernoid already
   ([why]({{ '/login/' | relative_url }}#logins-of-programs-on-a-device)). Renewing tokens asks nothing.
 - **Not your own app?** Have the administrator switch on `consent_required`: people then agree before
   the first login even if it only wants to know who they are ([Application options]({{ '/login/' | relative_url }}#application-options)).

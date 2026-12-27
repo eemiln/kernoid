@@ -607,7 +607,15 @@ impl Oidc {
             .map_err(|error| unreachable(idp, &error))?;
         callback.comes_from(&metadata).map_err(|error| {
             tracing::warn!(%idp, %error, "identity provider");
-            refused("The identity provider's answer was not accepted.")
+            refused(match callback.iss {
+                Some(_) => "The identity provider's answer was not accepted.",
+                // A setting at the provider: whoever administers it reads here what to change.
+                None => {
+                    "The identity provider's answer does not name its issuer (iss, RFC 9207), although the provider \
+                     announces that it does. An administrator can correct this at the provider – in Keycloak by switching \
+                     off “Exclude Issuer From Authentication Response” for this client."
+                }
+            })
         })?;
         Ok((info, metadata))
     }

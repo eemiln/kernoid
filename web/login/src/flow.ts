@@ -115,10 +115,28 @@ export async function answer(id: string): Promise<void> {
   return finish();
 }
 
-/** Said wherever a login for a program on this device may go on: which application, and when not to. */
+/** Said wherever a login for a program on this device may go on: which application it is said to be, what it gets, and
+ * when not to. */
 function confirmation(request: AuthRequest): string {
-  const asks = t("{application} on this device wants to use your account.", { application: request.application });
-  return `${asks} ${t("Only continue if you started this login yourself.")}`;
+  const { application, scopes } = request;
+  const asks = scopes.includes("offline_access")
+    ? t("{application} on this device gets lasting access to {access}.", { application, access: access(scopes) })
+    : t("{application} on this device gets access to {access}.", { application, access: access(scopes) });
+  const doubt = t("This server cannot check whether the program really is {application}.", { application });
+  return `${asks} ${doubt} ${t("Only continue if you started this login yourself.")}`;
+}
+
+/** What the scopes open, in a few words; who the person is goes without saying where there is more. */
+function access(scopes: string[]): string {
+  const has = (scope: string) => scopes.includes(scope);
+  const known = ["openid", "profile", "email", "offline_access", "mail", "urn:kernoid:data", "urn:kernoid:data:tasks", "urn:kernoid:project:roles"];
+  const opened = [
+    ...(has("urn:kernoid:data") ? [t("your mail, calendars, contacts and files")] : has("mail") ? [t("your mail")] : []),
+    ...(has("urn:kernoid:data:tasks") ? [t("your tasks")] : []),
+    // One kernoid does not know is said as it is.
+    ...scopes.filter((scope) => !known.includes(scope) && !scope.startsWith("urn:kernoid:tenant:")),
+  ];
+  return opened.length > 0 ? opened.join(", ") : t("your name and email address");
 }
 
 function silentError(kind: string): DeclineReason {

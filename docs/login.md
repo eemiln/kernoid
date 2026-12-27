@@ -291,17 +291,17 @@ offline grants – withdraw those on the account page, too.
 ### Logins of programs on a device
 
 Where the answer to an authorization request goes to a program on the person's device – the redirect URI has a private
-scheme (`org.example.app:/callback`) or is a loopback address (`http://127.0.0.1`, `http://[::1]`, `http://localhost`,
-`http://….localhost`) –, kernoid cannot tell which program there asked (RFC 8252, 8.6). A session in the browser and a
+scheme (`org.example.app:/callback`) or leads to the device itself (`localhost`, `….localhost`, `127.0.0.1` and the rest of
+`127.0.0.0/8`, `[::1]`), with `http` or `https` –, kernoid cannot tell which program there asked (RFC 8252, 8.6). A session in the browser and a
 consent given earlier are not enough then: the person confirms every such login. This holds for kernoid's own apps and
 for every other application, confidential ones and web apps in development on `localhost` included. Redirect URIs with
-`https` are not affected, renewing tokens with a refresh token is not either, and a device's login (RFC 8628) asks for
+`https` to a web site are not affected, renewing tokens with a refresh token is not either, and a device's login (RFC 8628) asks for
 consent every time instead.
 
 Finishing answers `403` with the problem type `urn:kernoid:problem:confirmation-required` (GraphQL:
 `CONFIRMATION_REQUIRED`) until the login UI finishes with `{"confirmed": true}`. The confirmation counts for this one
-auth request, which is used up with it, and is not kept. kernoid's login UI names the application and says to continue only
-with a login one started oneself; logging in on a page that says so is the confirmation, too. With `prompt=none` the
+auth request, which is used up with it, and is not kept. kernoid's login UI names the application and what it gets access to, and says that
+nobody can check whether it really is that application and to continue only with a login one started oneself; logging in on a page that says so is the confirmation, too. With `prompt=none` the
 application gets `interaction_required`.
 
 A login UI of your own reads `confirmation` in the auth request, says the same, and sends `confirmed` only after the
