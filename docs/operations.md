@@ -360,8 +360,8 @@ The way back, by the person:
    use a passkey of the earlier key. It opens the earlier key on that page.
 3. In the same place, without closing the page, *Replace my key*. If the login has grown older than 15 minutes, the app sends the
    person to log in again; then the old code is entered once more. The app shows a new recovery code first and changes nothing
-   before the person says that they have kept it. From then on the new code opens the new key and the earlier ones that were open; their old code opens
-   nothing any more. An earlier key that was not open keeps its old code. If the app says that the new code does not open an
+   before the person says that they have kept it. From then on the new code opens the new key and the earlier ones that were open; the app says when the old code
+   is not needed any more. If it says that it is not known whether the change was made, keep both codes and load the page again. An earlier key that was not open keeps its old code. If the app says that the new code does not open an
    earlier key yet, *Try again*, and keep the old code until then. Then add the passkeys again: each opens the new key and the earlier ones
    open at that moment.
 4. Let those who shared an encrypted vault, calendar or address book since the replacement take the account out and share it again:

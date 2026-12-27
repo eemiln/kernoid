@@ -46,7 +46,8 @@ see [Mail]({{ '/mail/' | relative_url }})). The key is unlocked per page – wit
 "Unlock with a passkey from now on" adds one) or with the recovery code – and is gone when the page closes. *Replace my key* makes
 a new one after a recent login. The new recovery code is shown first, and nothing changes before it is kept. It then opens the earlier key, too, if
 that was unlocked, and the old code opens nothing any more; an earlier key that was not unlocked keeps its old code and its passkeys. A passkey
-taken away here unlocks none of the keys, earlier ones included. Mail can be encrypted as it arrives only once the key is unlocked,
+taken away here, or removed from the account, unlocks none of the keys, earlier ones included; the app says before which keys only the recovery
+code opens then. Mail can be encrypted as it arrives only once the key is unlocked,
 so that it is one the person can open. Unlocked:
 
 - Encrypted emails show their subject and preview in the list and read as usual; their text and attachments are

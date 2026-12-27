@@ -219,9 +219,12 @@ affected.
 - The web app shows recovery codes – of the OpenPGP key and those for logging in – in a dialog that asks before it closes, and
   the login page asks before it is left; new codes for logging in are made only after a question, as the earlier ones stop working.
 - Web app, OpenPGP key: a key set in from a file gets its new recovery code only once that is kept; an answer that was lost no longer
-  leaves a key nobody can open; a page left open does not replace a key made elsewhere since. Encryption of mail as it arrives is
+  leaves a key nobody can open, and after a broken connection the app does not say that a code is worthless unless that is certain;
+  the new code opens the earlier keys that are unlocked, too; a page left open does not replace a key made elsewhere since. Encryption of mail as it arrives is
   switched on only with the key unlocked. A passkey that is removed is taken from every key, after a warning if nothing else opens one
   of them. A passkey added to a second key no longer fails to unlock it.
+- The web app asks before a passkey is removed from the account, says which keys for end-to-end encryption only the recovery code opens
+  then, and takes the passkey's copies from them.
 - A group's address as somebody's confirmed contact address, or at registration, was answered with an internal error; it is refused as taken.
 - The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
   it on the terminal itself (`/dev/tty`), also when standard error leads elsewhere. Where standard input is a terminal but
