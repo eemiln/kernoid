@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use axum::{
     Form, Json, Router,
-    extract::{FromRef, FromRequestParts, Query, State},
+    extract::{FromRef, FromRequestParts, Query, RawQuery, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
@@ -24,7 +24,7 @@ use serde_json::json;
 use url::Url;
 
 use crate::{
-    relying::{AuthError, Pending, Principal, RelyingParty},
+    relying::{AuthError, Callback, Pending, Principal, RelyingParty},
     sessions::{SESSION_LIFETIME, Session, Sessions, Unavailable},
 };
 
@@ -289,24 +289,13 @@ async fn login(State(auth): State<Auth>, headers: HeaderMap, Query(query): Query
     }
 }
 
-#[derive(Deserialize)]
-struct CallbackQuery {
-    #[serde(default)]
-    code: Option<String>,
-    #[serde(default)]
-    state: Option<String>,
-    #[serde(default)]
-    error: Option<String>,
-}
-
-async fn callback(State(auth): State<Auth>, headers: HeaderMap, Query(query): Query<CallbackQuery>) -> Response {
+async fn callback(State(auth): State<Auth>, headers: HeaderMap, RawQuery(query): RawQuery) -> Response {
     let Some(pending) = cookie(&headers, auth.pending_name()).and_then(|value| Pending::decode(&value)) else {
         return auth.failed(&headers, Failure::not_started_here("no login was started in this browser"), "/");
     };
-    let result = match (query.code, query.state, query.error) {
-        (_, _, Some(error)) => Err(AuthError::Denied(error)),
-        (Some(code), Some(state), None) => auth.relying.finish(&pending, &code, &state).await,
-        _ => Err(AuthError::State),
+    let result = match Callback::parse(query.as_deref().unwrap_or_default()) {
+        Ok(callback) => auth.relying.finish(&pending, &callback).await,
+        Err(error) => Err(error),
     };
     let login = match result {
         Ok(login) => login,

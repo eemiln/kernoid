@@ -35,6 +35,8 @@ export interface Discovery {
   end_session_endpoint: string;
   revocation_endpoint: string;
   jwks_uri: string;
+  /** The server names itself in every callback (RFC 9207, 2.3). */
+  authorization_response_iss_parameter_supported?: boolean;
 }
 
 export interface Tokens {
@@ -155,6 +157,8 @@ export class OidcClient {
   /** Completes a login from the callback URL: checks state and issuer, exchanges the code, verifies the ID token. */
   async handleCallback(callbackUrl: string): Promise<{ tokens: Tokens; appState: string | undefined }> {
     const params = new URL(callbackUrl).searchParams;
+    // Two values for one name: whoever reads it next may take the other one (RFC 6749, 3.1).
+    if (new Set(params.keys()).size !== [...params.keys()].length) throw new Error("the callback has a parameter twice");
     const state = params.get("state") ?? "";
     const stored = this.storage.getItem(PREFIX + state);
     this.storage.removeItem(PREFIX + state);
@@ -162,6 +166,10 @@ export class OidcClient {
     const pending = JSON.parse(stored) as Pending;
     const issuer = params.get("iss");
     if (issuer !== null && issuer !== this.options.issuer) throw new Error("the callback comes from another issuer");
+    // A server that says it names itself always does (RFC 9207, 2.4).
+    if (issuer === null && (await this.discover()).authorization_response_iss_parameter_supported === true) {
+      throw new Error("the callback does not say which issuer it comes from");
+    }
     const error = params.get("error");
     if (error) throw new OidcError(error, params.get("error_description") ?? undefined);
     const code = params.get("code");
