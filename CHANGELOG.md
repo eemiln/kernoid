@@ -20,6 +20,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **`@kernoid/sdk/openapi`**: the web app's typed client of an OpenAPI description, now for every program, in place of
   `openapi-fetch` with the same calls: `createClient<paths>()`, parameters, bodies, answers and failures typed after
   openapi-typescript, headers for every request, middleware.
+- **`package:kernoid_sdk/browser_login.dart`** (Flutter SDK): the browser's part of a login alone, for apps whose login
+  protocol runs elsewhere – the system's login window, or a port of this machine on Linux and Windows. It takes only the
+  answer to its own login – the same address, the same `state` – and ends after ten minutes.
 
 ### Changed
 

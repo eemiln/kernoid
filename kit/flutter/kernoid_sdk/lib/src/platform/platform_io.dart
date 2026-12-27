@@ -118,17 +118,18 @@ class LoopbackWindow implements LoginWindow {
 
   @override
   Future<Uri?> open(Uri url, {AuthorizationRequest? request}) async {
-    _server.listen((asked) => unawaited(_answer(asked, request)), onError: (Object _) {});
-    await _browser(url);
-    return _callback.future;
+    final state = request?.state ?? url.queryParameters['state'];
+    _server.listen((asked) => unawaited(_answer(asked, state)), onError: (Object _) {});
+    // The program that opens the browser may go on for as long as the browser does.
+    return Future.any([_callback.future, _browser(url).then((_) => _callback.future)]);
   }
 
-  Future<void> _answer(HttpRequest asked, AuthorizationRequest? request) async {
+  Future<void> _answer(HttpRequest asked, String? state) async {
     // Whatever else runs on this machine may knock here, too: only the login's own state is let in.
     final expected =
         asked.method == 'GET' &&
         asked.uri.path == redirectUri.path &&
-        (request == null || asked.uri.queryParameters['state'] == request.state);
+        (state == null || asked.uri.queryParameters['state'] == state);
     final response = asked.response;
     try {
       response.headers
