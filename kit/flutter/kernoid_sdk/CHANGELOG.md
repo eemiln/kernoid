@@ -10,7 +10,9 @@ The version is kernoid's: use the one that goes with the kernoid your app talks 
 - Linux and Windows: `AppLogin.login` ends when the browser came back, also if the program that opened it goes on.
 - A callback has to name its issuer if the server announces that it does (RFC 9207), and may have no parameter twice.
 - Android: the login comes back whichever task the browser uses. It opens in the person's own browser, in its Auth Tab where
-  it has one.
+  it has one, and never in an app that is no browser. A callback without the login's own `state` leaves the login waiting.
+- An error of the browser, or of the app's own `openBrowser`, that quotes the address of a login or logout is said without
+  it: as a `BrowserLoginException` by `BrowserLogin`, a `StateError` by `AppLogin`.
 - macOS and iOS: a login that the app gives up ends at once.
 - Linux and Windows: a request that cannot be read does not disturb the login, a browser that cannot be opened is said
   without the login's address, and Windows' own program for that is named with its full path.

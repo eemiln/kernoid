@@ -48,6 +48,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **Pictures of a mail are loaded over https only**, from public addresses, and after at most five redirects; an address
   with http is asked for over https. Pictures beyond 32 megapixels or 20 MB, and more than a mail may hold together, are
   not shown, and a very long mail is cut with a note that says so.
+- **A mail loads five pictures at a time**, 300 and 50 MB in all, and none once it is closed.
+- **An HTML mail stands in a frame** in the apps, so that nothing it draws looks like a part of the app.
 - **The question before a link of a mail opens** puts the host it leads to first, and says when the address has a user
   name before the host or letters of another script.
 - **A login's callback has to name its issuer** if the server announces that it does (RFC 9207), as kernoid does, and may
@@ -58,6 +60,10 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 - Apps: styles, addresses and file names of a mail that are made to be slow to read no longer hold the app up, and nothing
   of a mail is drawn outside its own area.
+- Apps: a long text without breaks no longer holds the app up, and a link to a site whose name has signs in it that no
+  name can have – or that are not seen – is not opened.
+- Apps on Android: a callback that is not the waiting login's own no longer ends it, and the login opens in a browser
+  only, not in any app that says it has tabs. No error of a login shows its address.
 - Apps: setting up Explorer or Android's Files app ends a login of another account, which the browser may give, before any
   vault is handed over. The File Provider did so already.
 - Apps on macOS: files another program made for a drop are removed after use, or at the next start.
