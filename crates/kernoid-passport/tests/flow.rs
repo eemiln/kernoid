@@ -11,7 +11,7 @@ use kernoid_passport::{
     application::{AppOptions, ApplicationUpdate, ClientSecret, Kind, NewApplication, TokenFormat},
     keys::KeyState,
 };
-use kernoid_store::events::EventStore;
+use kernoid_store::events::{AggregateId, EventStore, Expected, NewEvent};
 use kernoid_store::{MainKeys, crypto::Key};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -2002,4 +2002,36 @@ async fn a_device_fetching_its_tokens_does_not_outlive_the_end(pool: PgPool) {
         }
     }
     assert!(outlived.is_empty(), "a login outlived {outlived:?}");
+}
+
+/// What the migration ends: the logins of accounts somebody deactivated before it, not of those only restricted while a
+/// request on their data is open.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn the_migration_leaves_restricted_accounts_their_logins(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let options = AppOptions { offline_access: true, ..AppOptions::default() };
+    let update = ApplicationUpdate { options: Some(options), ..Default::default() };
+    s.oidc.update_application(s.app, &update, "test").await.unwrap();
+    let alice = s.identity.session(s.instance.id, &s.session).await.unwrap().account;
+    let code = query(&finish_with(&s, "openid offline_access", None, true).await.unwrap())["code"].clone();
+    s.oidc.token(&s.instance, &token_request(&s, &code)).await.unwrap();
+    let left = async || s.identity.app_logins(alice.id).await.unwrap().len();
+    let migrate = async || {
+        let script = include_str!("../../kernoid-store/migrations/0013_app_logins.sql");
+        let ends = &script[script.find("-- Deactivating an account ends its tokens").unwrap()..];
+        #[allow(clippy::disallowed_methods)] // the migration's own statements
+        sqlx::raw_sql(ends).execute(&pool).await.unwrap();
+    };
+
+    s.identity.set_account_restricted(alice.id, true, "test").await.unwrap();
+    migrate().await;
+    assert_eq!(left().await, 1, "restricted");
+
+    // Deactivated as before the migration, when that left the tokens there.
+    let store = EventStore::new(pool.clone());
+    let account = AggregateId::new(s.instance.id, "account", alice.id.to_string());
+    let deactivated = NewEvent::new("account.deactivated", 1, Value::Null, "test");
+    store.append(&account, alice.tenant, Expected::Any, &[deactivated]).await.unwrap();
+    migrate().await;
+    assert_eq!(left().await, 0, "deactivated and restricted");
 }

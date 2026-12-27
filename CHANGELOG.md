@@ -39,7 +39,8 @@ affected.
   deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
   account was deactivated, once it was active again.
 - **Deactivating an account ends its logins of apps for good.** Their tokens were refused only while the account was
-  inactive, and good again once it was reactivated. The same goes for a service account's tokens and a wallet's for
+  inactive, and good again once it was reactivated. An account that is only restricted while a request on its data is open
+  keeps them. The same goes for a service account's tokens and a wallet's for
   credentials to be issued.
 - A token renewed at the moment its login or consent was withdrawn could outlive that. No longer.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did

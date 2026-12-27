@@ -18,9 +18,21 @@ CREATE INDEX access_tokens_by_account ON access_tokens (account_id);
 ALTER TABLE accounts ADD COLUMN deactivated_at timestamptz;
 UPDATE accounts SET deactivated_at = now() WHERE NOT active;
 
--- Deactivating an account ends its tokens for good; those of accounts deactivated earlier only slept.
-DELETE FROM refresh_tokens k USING accounts a WHERE a.id = k.account_id AND NOT a.active;
-DELETE FROM access_tokens k USING accounts a WHERE a.id = k.account_id AND NOT a.active;
+-- Deactivating an account ends its tokens for good; those of accounts deactivated earlier only slept. An account that is
+-- only restricted while a request on its data is open keeps its apps' logins; it was deactivated if the last event that
+-- says so or takes it back says so.
+WITH deactivated AS (
+    SELECT a.id FROM accounts a JOIN tenants t ON t.id = a.tenant_id
+    WHERE NOT a.active AND (
+        SELECT e.event_type FROM events e
+        WHERE e.instance_id = t.instance_id AND e.aggregate_type = 'account' AND e.aggregate_id = a.id::text
+          AND e.event_type IN ('account.deactivated', 'account.reactivated')
+        ORDER BY e.sequence DESC LIMIT 1) = 'account.deactivated'
+), renewing AS (
+    DELETE FROM refresh_tokens k USING deactivated a WHERE a.id = k.account_id
+)
+DELETE FROM access_tokens k USING deactivated a WHERE a.id = k.account_id;
+-- A restriction ends these, too.
 DELETE FROM service_admin_tokens k USING service_secrets s, accounts a
 WHERE s.id = k.secret_id AND a.id = s.account_id AND NOT a.active;
 DELETE FROM credential_access_tokens k USING accounts a WHERE a.id = k.account_id AND NOT a.active;
