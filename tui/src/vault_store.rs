@@ -30,11 +30,11 @@ pub struct SystemKeys;
 
 impl Keys for SystemKeys {
     fn get(&self, account: &str) -> Result<Option<Vec<u8>>, String> {
-        keystore::get(SERVICE, account)
+        keystore::get(SERVICE, account).map_err(|error| error.to_string())
     }
 
     fn set(&self, account: &str, key: &[u8]) -> Result<(), String> {
-        keystore::set(SERVICE, account, key)
+        keystore::set(SERVICE, account, key).map_err(|error| error.to_string())
     }
 }
 
