@@ -76,7 +76,7 @@ class _HtmlBodyState extends State<HtmlBody> {
         ],
       ),
     );
-    if (open ?? false) await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (open ?? false) await launchUrl(target.uri, mode: LaunchMode.externalApplication);
     return;
   }
 
