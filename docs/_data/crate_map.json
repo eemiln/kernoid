@@ -112,10 +112,6 @@
      "optional": false
     },
     {
-     "name": "rustix",
-     "optional": false
-    },
-    {
      "name": "serde",
      "optional": false
     },
@@ -2461,8 +2457,18 @@
     },
     {
      "name": "system",
-     "enables": [],
+     "enables": [
+      "rustix/system"
+     ],
      "note": "The folders of the user and the computer's name (`system`)."
+    },
+    {
+     "name": "terminal",
+     "enables": [
+      "rustix/process",
+      "rustix/termios"
+     ],
+     "note": "A password asked for on the terminal without showing it (`terminal`); on Unix."
     }
    ],
    "depends": [],
@@ -3171,10 +3177,6 @@
      "optional": false
     },
     {
-     "name": "rustix",
-     "optional": false
-    },
-    {
      "name": "serde",
      "optional": false
     },
@@ -3232,6 +3234,7 @@
     "kernoid-core",
     "kernoid-credentials",
     "kernoid-crypt",
+    "kernoid-desktop",
     "kernoid-spaces"
    ],
    "optional": [],

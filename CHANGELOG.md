@@ -52,6 +52,8 @@ affected.
 - **kernoid-runtime:** the feature `system` – the user's folders (`system::{home_dir, data_dir, config_dir, cache_dir}`,
   the same as the crate `dirs` gives) and `system::host_name` – and the feature `net` with `IpNet`, a network such as
   `10.0.0.0/8` or `fd00::/8`.
+- **kernoid-runtime:** the feature `terminal` with `terminal::read_hidden`, which asks for a password on the terminal
+  without showing it, on Unix.
 - **kernoid-runtime:** the feature `block-on` with `block_on`, which waits for a future on a thread without an async
   runtime.
 - **kernoid-runtime,** `cli`: options whose value may be left out (`Option<Option<T>>`), a subcommand that may be
@@ -131,7 +133,8 @@ affected.
 
 ### Fixed
 
-- The terminal app shows what is typed again after a password was broken off with Ctrl+C.
+- The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
+  it on the terminal itself, also when standard error leads elsewhere.
 - **kernoid-relay:** `node::InProcess` panicked on a thread that belonged to no tokio runtime (`there is no reactor
   running`). It works on every thread but a runtime's own workers now, as documented.
 - Apps: styles, addresses and file names of a mail that are made to be slow to read no longer hold the app up, and nothing

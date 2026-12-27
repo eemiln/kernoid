@@ -20,7 +20,7 @@ jiff = { version = "1.0.1", features = ["serde"] }
 kernoid-codec = { version = "0.11.0", path = "../../kit/codec", features = ["percent", "protobuf"] }
 kernoid-config = { version = "0.11.0", path = "../kernoid-config" }
 # Its arguments, error type and logger (kernoid's own `tracing` subscriber, the OTLP exporter a hook of it).
-kernoid-runtime = { version = "0.11.0", path = "../../kit/runtime", features = ["cli", "error", "logging", "serve"] }
+kernoid-runtime = { version = "0.11.0", path = "../../kit/runtime", features = ["cli", "error", "logging", "serve", "terminal"] }
 kernoid-accounts = { version = "0.11.0", path = "../kernoid-accounts" }
 kernoid-imap = { version = "0.11.0", path = "../kernoid-imap" }
 kernoid-dav = { version = "0.11.0", path = "../kernoid-dav" }
@@ -43,7 +43,3 @@ tokio-util = "0.7.20"
 tracing = "0.1.44"
 zeroize = "1.9.1"
 uuid = "1.28.0"
-
-[target.'cfg(unix)'.dependencies]
-# The terminal's echo off while a secret is typed (`no_echo`).
-rustix = { version = "1.1.6", default-features = false, features = ["std", "termios"] }

@@ -32,8 +32,6 @@ use uuid::Uuid;
 
 pub(crate) use tenant::mail_dns_checker;
 
-use crate::no_echo;
-
 kernoid_runtime::commands! {
     /// One core for email, identity and storage.
     pub(crate) struct Cli {
@@ -214,23 +212,17 @@ pub(crate) fn address(value: &str) -> error::Result<Address> {
     Ok(Address::parse(value)?)
 }
 
-/// One line from standard input; on a terminal, asked for without echo.
+/// One line from standard input; on a terminal, asked for without echo. kernoid's server runs on Unix only; elsewhere the
+/// secret is read as typed.
 pub(crate) fn read_password(prompt: &str) -> error::Result<String> {
-    let mut line = zeroize::Zeroizing::new(String::new());
     if std::io::stdin().is_terminal() {
-        use std::io::Write as _;
-        let mut stderr = std::io::stderr();
-        write!(stderr, "{prompt}")?;
-        stderr.flush()?;
-        let read = {
-            let _quiet = no_echo::NoEcho::on_stdin()?;
-            std::io::stdin().read_line(&mut line)
-        };
-        writeln!(stderr)?;
-        read?;
-    } else {
-        std::io::stdin().read_line(&mut line)?;
+        #[cfg(unix)]
+        return kernoid_runtime::terminal::read_hidden(prompt).context("reading from the terminal");
+        #[cfg(not(unix))]
+        eprint!("{prompt}");
     }
+    let mut line = zeroize::Zeroizing::new(String::new());
+    std::io::stdin().read_line(&mut line)?;
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
 }
 

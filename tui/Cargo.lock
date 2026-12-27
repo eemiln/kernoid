@@ -1896,6 +1896,9 @@ dependencies = [
 [[package]]
 name = "kernoid-runtime"
 version = "0.11.0"
+dependencies = [
+ "rustix",
+]
 
 [[package]]
 name = "kernoid-spaces"
@@ -1927,7 +1930,6 @@ dependencies = [
  "kernoid-runtime",
  "kernoid-spaces",
  "ratatui",
- "rustix",
  "serde",
  "serde_json",
  "tokio",

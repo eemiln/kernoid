@@ -27,7 +27,9 @@ block-on = []
 # Networks of addresses (`IpNet`), as settings name them.
 net = ["dep:serde"]
 # The folders of the user and the computer's name (`system`).
-system = ["dep:rustix"]
+system = ["dep:rustix", "rustix/system"]
+# A password asked for on the terminal without showing it (`terminal`); on Unix.
+terminal = ["dep:rustix", "rustix/process", "rustix/termios"]
 # Settings from a TOML file, overridden by environment variables (`read`, `text_of`).
 read = ["secret", "dep:thiserror", "dep:toml"]
 # A setting that must not appear in logs (`Secret`).
@@ -74,9 +76,9 @@ tokio-util = { version = "0.7.20", features = ["rt"], optional = true }
 tower-http = { version = "0.6.11", features = ["add-extension"], optional = true }
 tracing = { version = "0.1.44", optional = true }
 
-# system
+# system, terminal
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", default-features = false, features = ["std", "system"], optional = true }
+rustix = { version = "1.1.6", default-features = false, features = ["std"], optional = true }
 
 [dev-dependencies]
 kernoid-crypt = { path = "../crypt", default-features = false, features = ["pki"] }
@@ -84,6 +86,10 @@ tokio = { version = "1.54.1", features = ["io-util", "macros", "rt-multi-thread"
 tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.44"
 uuid = { version = "1.28.0", features = ["v4"] }
+
+# A terminal for the tests of `terminal`.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["pty"] }
 
 [[test]]
 name = "cli"
