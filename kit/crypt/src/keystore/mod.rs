@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The system's key store, in kernoid's own code (the feature `keystore`): secrets kept by a service and an account –
 //! the Keychain on macOS and iOS (through security-framework), the Credential Manager on Windows (through
-//! windows-sys), the Secret Service over D-Bus elsewhere on Unix (kernoid's own client, [`dbus`]). Android's Keystore
-//! is reached from Java, not from here: there the functions answer with an error.
+//! windows-sys), the Secret Service over D-Bus elsewhere on Unix (`secret_service`, on kernoid-dbus). Android's
+//! Keystore is reached from Java, not from here: there the functions answer with an error.
 //!
 //! kernoid's terminal app and kernoid's apps (through the bridge of the kit) keep their logins and the keys of their
 //! vaults here. The calls block – a prompt to unlock the Secret Service can wait for the person –, so call them off an
@@ -11,8 +11,8 @@
 //! The only unsafe code of the crate is here, in the Windows part – calls of the C interface of the Credential
 //! Manager, each with what it relies on.
 
-#[cfg(all(unix, not(target_os = "android")))]
-pub mod dbus;
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+pub mod secret_service;
 
 /// The secret kept for `service` and `account`, if there is one.
 pub fn get(service: &str, account: &str) -> Result<Option<Vec<u8>>, String> {
@@ -82,7 +82,7 @@ mod store {
 
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 mod store {
-    use super::dbus::Secrets;
+    use super::secret_service::Secrets;
     use std::collections::BTreeMap;
 
     /// The attributes of an item: the service and the account, as other programs name them.

@@ -21,7 +21,15 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   `openapi-fetch` with the same calls: `createClient<paths>()`, parameters, bodies, answers and failures typed after
   openapi-typescript, headers for every request, middleware.
 
+- **`kernoid-dbus`** (kit, MIT): the D-Bus client of kernoid's key store as a crate of its own, in place of `zbus` and the
+  like: the session bus, calls, signals, and objects that others call; blocking, without unsafe code. New in it: every type
+  but file descriptors, and answers to `Properties`, `Introspectable` and `Peer`.
+
 ### Changed
+
+- `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
+  `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
+  items.
 
 - The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.

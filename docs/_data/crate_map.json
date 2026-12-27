@@ -786,9 +786,7 @@
     },
     {
      "name": "keystore",
-     "enables": [
-      "kernoid-codec/percent"
-     ],
+     "enables": [],
      "note": "The system's key store (`keystore`): secrets kept by a service and an account in the Keychain, the Credential Manager or the Secret Service. A program that wants nothing else takes the crate with `default-features = false`."
     },
     {
@@ -865,6 +863,7 @@
     "kernoid-core"
    ],
    "optional": [
+    "kernoid-dbus",
     "kernoid-mime"
    ],
    "external": [
@@ -1091,6 +1090,27 @@
    "kprs": [
     "0025"
    ]
+  },
+  {
+   "name": "kernoid-dbus",
+   "layer": "kit",
+   "area": "foundation",
+   "licence": "MIT",
+   "description": "A small D-Bus client in blocking Rust without unsafe code: calls, signals, and objects of one's own on the session bus",
+   "path": "kit/dbus",
+   "default": [],
+   "features": [],
+   "depends": [
+    "kernoid-codec"
+   ],
+   "optional": [],
+   "external": [
+    {
+     "name": "thiserror",
+     "optional": false
+    }
+   ],
+   "kprs": []
   },
   {
    "name": "kernoid-embed",

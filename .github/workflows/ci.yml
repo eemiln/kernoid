@@ -336,6 +336,13 @@ jobs:
           CC_wasm32_unknown_unknown: clang
           AR_wasm32_unknown_unknown: llvm-ar
       - run: cargo test --locked --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown,kernoid-embed/axum
+      # What speaks D-Bus, on a session bus of its own (the tests skip themselves without the variable).
+      - name: The session bus
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus
+          dbus-run-session -- cargo test --locked -p kernoid-dbus -p kernoid-crypt --features kernoid-crypt/keystore --lib
+        env:
+          KERNOID_TEST_SESSION_BUS: 1
       - name: WebAssembly for the web app
         run: |
           cargo install wasm-bindgen-cli --version "$(crypt/scripts/wasm-bindgen-version.sh)" --locked
