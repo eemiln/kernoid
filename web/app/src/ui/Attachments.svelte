@@ -162,7 +162,7 @@
   {/if}
   {#if sealed && canEdit}
     {#if attached(links) > 0}<p class="error">{t("The files do not go along into what is encrypted.")}</p>{/if}
-    <p class="muted small">{t("Nothing can be attached to what is encrypted: kernoid keeps files with what it can read.")}</p>
+    <p class="muted small">{t("Nothing can be attached to what is encrypted: {product} keeps files with what it can read.")}</p>
   {:else if mayAdd}
     <div class="row">
       <label class="button" class:disabled={full}>

@@ -6,6 +6,7 @@
   import { formatSize } from "../files/model.js";
   import Viewer from "../files/Viewer.svelte";
   import { locale, t } from "../i18n.js";
+  import Wordmark from "../ui/Wordmark.svelte";
   import {
     ACCESS_KEY,
     type LinkInfo,
@@ -105,7 +106,7 @@
   }}
 >
   <header class="toolbar">
-    <h1 class="grow">kern0id</h1>
+    <h1 class="grow"><Wordmark>kern0id</Wordmark></h1>
   </header>
   {#if locked}
     <form class="dialog" onsubmit={(event) => void unlock(event)}>

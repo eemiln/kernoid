@@ -923,15 +923,25 @@ pub(crate) async fn set_default(
     }
 }
 
-/// The page a mail's unsubscribe link opens: a button, so that a link checker that follows links changes nothing.
-pub(crate) async fn unsubscribe_page(Path(token): Path<String>) -> Response {
-    let token = html_escape(&token);
+/// A page of one sentence, under the name of whose mail it was.
+fn small_page(state: &AppState, body: &str) -> Html<String> {
+    let name = state.brand.as_ref().map_or("kernoid".to_owned(), |brand| crate::brand::escape(brand.name()));
     Html(format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>kernoid</title></head><body>\
-         <form method=\"post\" action=\"/notify/unsubscribe/{token}\">\
-         <p>No more mail of this kind? / Keine Mails dieser Art mehr?</p>\
-         <button type=\"submit\">Unsubscribe / Abbestellen</button></form></body></html>"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>{name}</title></head><body>{body}</body></html>"
     ))
+}
+
+/// The page a mail's unsubscribe link opens: a button, so that a link checker that follows links changes nothing.
+pub(crate) async fn unsubscribe_page(State(state): State<AppState>, Path(token): Path<String>) -> Response {
+    let token = html_escape(&token);
+    small_page(
+        &state,
+        &format!(
+            "<form method=\"post\" action=\"/notify/unsubscribe/{token}\">\
+         <p>No more mail of this kind? / Keine Mails dieser Art mehr?</p>\
+         <button type=\"submit\">Unsubscribe / Abbestellen</button></form>"
+        ),
+    )
     .into_response()
 }
 
@@ -942,19 +952,18 @@ pub(crate) async fn unsubscribe(State(state): State<AppState>, Path(token): Path
         Err(response) => return response,
     };
     match notify.unsubscribe(&token).await {
-        Ok(true) => Html(
-            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>kernoid</title></head><body>\
-             <p>Done: no more mail of this kind. / Erledigt: keine Mails dieser Art mehr.</p></body></html>",
-        )
-        .into_response(),
+        Ok(true) => {
+            small_page(&state, "<p>Done: no more mail of this kind. / Erledigt: keine Mails dieser Art mehr.</p>")
+                .into_response()
+        }
         Ok(false) => problem(NotifyError::NotFound),
         // Made mandatory since the mail was sent.
         Err(NotifyError::Mandatory) => (
             StatusCode::FORBIDDEN,
-            Html(
-                "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>kernoid</title></head><body>\
-                 <p>Nothing changed: your organisation requires mail of this kind. / Nichts geändert: Deine \
-                 Organisation schreibt Mails dieser Art vor.</p></body></html>",
+            small_page(
+                &state,
+                "<p>Nothing changed: your organisation requires mail of this kind. / Nichts geändert: Deine \
+                 Organisation schreibt Mails dieser Art vor.</p>",
             ),
         )
             .into_response(),

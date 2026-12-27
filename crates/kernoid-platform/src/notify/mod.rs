@@ -39,6 +39,7 @@ use uuid::Uuid;
 #[cfg(feature = "jobs")]
 pub use deliver::DELIVER;
 pub use deliver::{ATTEMPTS, LEASE, Round, SEND_FOR};
+pub use mail::Letterhead;
 pub use policy::{Cadence, Channel, Day, Effective, KindSpec, Quiet, Setting, Urgency};
 use tables::{deliveries, destroyed, kinds, notices, preferences, recipients, unsubscribes};
 pub use tables::{migrate, part};
@@ -382,6 +383,8 @@ struct Inner {
     pusher: Option<Arc<dyn Pusher>>,
     /// The sender of mail.
     from: Option<String>,
+    /// Whose mail it is, where it is not kernoid's.
+    head: Option<Letterhead>,
     limits: Limits,
     /// Where deliveries become jobs.
     #[cfg(feature = "jobs")]
@@ -410,6 +413,7 @@ impl Notify {
                 mailer: None,
                 pusher: None,
                 from: None,
+                head: None,
                 limits: Limits::default(),
                 #[cfg(feature = "jobs")]
                 queue: None,
@@ -429,6 +433,11 @@ impl Notify {
             inner.mailer = Some(mailer);
             inner.from = Some(from);
         })
+    }
+
+    /// Mail in the name and the look of the program that has kernoid built in.
+    pub fn with_letterhead(self, head: Letterhead) -> Self {
+        self.change(|inner| inner.head = Some(head))
     }
 
     pub fn with_push(self, pusher: Arc<dyn Pusher>) -> Self {

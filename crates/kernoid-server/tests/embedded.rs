@@ -30,7 +30,7 @@ use kernoid_platform::notify::{
 use kernoid_platform::privacy::kernoid_privacy::holder::{
     ArchiveWriter, BoxFuture, DataKind, Erased, Holder, HolderError, Location, Scope, Subject,
 };
-use kernoid_server::embedded::{Embedded, Program, Session};
+use kernoid_server::embedded::{Brand, Embedded, Program, Session};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, PgPool};
 use tower::ServiceExt;
@@ -212,6 +212,25 @@ async fn a_program_builds_in_identity_in_a_schema_of_its_own(pool: PgPool) {
     assert!(kernoid_tables > 50, "{kernoid_tables}");
     assert_eq!(public_tables, ["scores"]);
 
+    shutdown.cancel();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_program_has_its_brand_and_its_own_root(pool: PgPool) {
+    let (config, _) = config(&pool, "").await;
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let brand = Brand::new("Music").unwrap().accent("#8a1c4a", "#f29bbf").unwrap();
+    let program = Program::new().without_personal_data().brand(brand);
+    let kernoid = Embedded::start_with(config, program, shutdown.clone()).await.unwrap();
+    let app = kernoid.router(Router::new().route("/", get(|| async { "concerts" })));
+    let request = |path: &str| Request::get(path).header("host", HOST).body(Body::empty()).unwrap();
+    assert_eq!(send(&app, request("/")).await, (StatusCode::OK, "concerts".to_owned()));
+    let (status, style) = send(&app, request("/login/brand/style.css")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(style.contains("#8a1c4a"), "{style}");
+    // kernoid's own notices say whose they are.
+    let kinds = kernoid.notify().unwrap().kinds(None).await.unwrap();
+    assert!(!kinds.is_empty() && kinds.iter().all(|kind| kind.program_name == "Music"), "{kinds:?}");
     shutdown.cancel();
 }
 

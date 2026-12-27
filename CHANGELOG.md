@@ -7,8 +7,23 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+**Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
+`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone.
+
 ### Added
 
+- **`kernoid-embed`** (kit, MIT): a folder – a built web app – in the program, in place of `rust-embed`: the build script
+  names it (`kernoid_embed::build::folder`), `kernoid_embed::folder!` has its files, and with the feature `axum` `Web`
+  answers requests: media types, `ETag` and `304`, assets kept for a year, `index.html` for the app's own paths, 404 for an
+  asset of another version, a page changed on its way out (a nonce, a base path), and a page that says so when the web app
+  was not built.
+- **`@kernoid/sdk/openapi`**: the web app's typed client of an OpenAPI description, now for every program, in place of
+  `openapi-fetch` with the same calls: `createClient<paths>()`, parameters, bodies, answers and failures typed after
+  openapi-typescript, headers for every request, middleware.
+- **The brand of a program that builds kernoid in** (`embedded::Program::brand`): its name, logo (light and dark), icon and accent
+  colour in place of kernoid's on the login UI, the account page and the rest of the web app, links to files, and in mail.
+  Logos come from the program's own origin and run no script, the accent has to be readable; without a brand, nothing changes.
+- A program that builds kernoid in may have **`/`** itself: a route of its own for it goes before kernoid's redirect to `/app/`.
 - **kernoid-codec:** `deflate` writes blocks with Huffman codes of their own and looks ahead for longer matches: what it
   compresses – ZIP exports, SAML requests, status lists – is as small as zlib's level 6 makes it. Inflating is many times
   faster, and `deflate::Inflater` inflates a stream of any size as it is read. New: `deflate::zlib` (RFC 1950) and
@@ -34,6 +49,10 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ### Changed
 
+- The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
+- A build of kernoid without the login UI or the web app shows a warning of Cargo.
+- `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
+  longer has to last for both.
 - **Networks in the settings** (`http.trusted_proxies`, `mail.trusted_proxies`) are read by kernoid's own `IpNet`, no
   longer by the crate `ipnet`. They mean the same, with two differences: an IPv4 address with a leading zero
   (`010.0.0.0/8`) is refused, and a network of IPv4 written in IPv6 (`::ffff:10.0.0.0/104`) holds its IPv4 addresses.

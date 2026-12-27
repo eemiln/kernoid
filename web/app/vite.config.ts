@@ -15,7 +15,13 @@ export default defineConfig({
     assetsInlineLimit: 0,
     rollupOptions: { input: { app: "index.html", link: "link.html" } },
   },
-  resolve: { alias: { "@kernoid/sdk": new URL("../../kit/ts/src/index.ts", import.meta.url).pathname } },
+  // The longer name first: an alias also stands for what is below its name.
+  resolve: {
+    alias: {
+      "@kernoid/sdk/openapi": new URL("../../kit/ts/src/openapi.ts", import.meta.url).pathname,
+      "@kernoid/sdk": new URL("../../kit/ts/src/index.ts", import.meta.url).pathname,
+    },
+  },
   // The SDK is in the kit: the development server may read it there.
   server: { fs: { allow: ["..", "../../kit/ts/src"] } },
   // The tests are of plain functions: no browser needed. One reads the style sheet, which would be empty otherwise.

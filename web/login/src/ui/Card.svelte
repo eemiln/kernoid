@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- The page frame: wordmark, heading, content. -->
+<!-- The page frame: wordmark – kernoid's, or the brand of the program it is built into –, heading, content. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+
+  import { brand, LOGO_ON_DARK, LOGO_ON_LIGHT } from "../../../brand.js";
 
   let { title, children }: { title: string; children?: Snippet } = $props();
 
@@ -13,7 +15,16 @@
 </script>
 
 <section class="card">
-  <img src={`/login/kernoid-wordmark-flat-on-${lightTheme() ? "light" : "dark"}.svg`} alt="kernoid" class="wordmark" width="140" />
+  {#if brand?.logo}
+    <div class="wordmark">
+      <img src={LOGO_ON_LIGHT} alt={brand.name} class="brand-logo brand-on-light" />
+      <img src={LOGO_ON_DARK} alt={brand.name} class="brand-logo brand-on-dark" />
+    </div>
+  {:else if brand}
+    <p class="wordmark own">{brand.name}</p>
+  {:else}
+    <img src={`/login/kernoid-wordmark-flat-on-${lightTheme() ? "light" : "dark"}.svg`} alt="kernoid" class="wordmark" width="140" />
+  {/if}
   <h1 tabindex="-1">{title}</h1>
   {@render children?.()}
 </section>

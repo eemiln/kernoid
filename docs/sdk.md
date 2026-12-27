@@ -292,6 +292,56 @@ declare module "@kernoid/sdk" {
 await client.call("Note/get", { accountId }, { using: ["https://example.org/jmap/notes"] });
 ```
 
+## An OpenAPI client
+
+`@kernoid/sdk/openapi` calls any REST API described in OpenAPI – kernoid's or your own program's – with the types that
+[openapi-typescript](https://openapi-ts.dev) writes from the description
+(`openapi-typescript openapi.json -o api-types.ts`):
+
+```ts
+import { createClient } from "@kernoid/sdk/openapi";
+
+// In your app: import type { paths } from "./api-types";
+interface paths {
+  "/api/v1/notes/{id}": {
+    get: {
+      parameters: { path: { id: string }; query?: { lang?: string } };
+      responses: {
+        200: { content: { "application/json": { text: string } } };
+        404: { content: { "application/json": { error: string } } };
+      };
+    };
+  };
+}
+
+const api = createClient<paths>({ baseUrl: "/", headers: { "kernoid-csrf": "1" } });
+api.use({
+  onResponse({ response }) {
+    if (response.status === 401) location.assign("/auth/login");
+  },
+});
+
+const { data, error, response } = await api.GET("/api/v1/notes/{id}", { params: { path: { id: "7" }, query: { lang: "de" } } });
+if (response.ok) console.log(data?.text);
+else console.error(error?.error ?? response.statusText);
+```
+
+| | |
+|---|---|
+| `baseUrl` | what the paths are below; `/` for the page's origin |
+| `headers` | for every request; a function is asked each time, for a token that changes |
+| `use({ onRequest, onResponse })` | sees and may replace each `Request` and `Response` |
+| `GET`, `PUT`, `POST`, `PATCH`, `DELETE` | take `params` (`path`, `query`, `header`), `body`, `headers` and what `fetch` takes, such as `signal` |
+| `parseAs` | `"json"` (default), `"text"`, `"blob"`, `"arrayBuffer"`, `"stream"` |
+| `bodySerializer` | writes a body that is not JSON; name its type in `headers`. A `FormData` is sent as it is |
+
+A call throws only when there was no answer, or a success is not the JSON it should be. A failure without a body has an
+empty `error`: ask `response.ok` whether it went well.
+
+It takes the place of `openapi-fetch` with the same calls: change the import to
+`import { createClient } from "@kernoid/sdk/openapi"`. Not there: serializers for paths and queries, `onError`, `eject`,
+the client by path, `HEAD`, `OPTIONS` and `TRACE`.
+
 ## Testing your app
 
 `@kernoid/sdk/testing` has a kernoid in memory, for tests and demos. It speaks JMAP with changes and push, checks tasks

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppState, CurrentInstance, Problem,
-    password_link::{german, message},
+    password_link::german,
     sessions::{SessionToken, problem},
 };
 
@@ -84,8 +84,8 @@ async fn send(state: &AppState, instance: &InstanceInfo, token: &str) -> Result<
     }
     let to = state.identity.start_own_contact(instance.id, token).await?;
     let from = state.notification_from.clone().unwrap_or_default();
-    let (subject, text) = code_texts(german(&to.language), &instance.primary_domain, &to.code);
-    let message = message(&from, &to.email, &subject, &text);
+    let (subject, text) = code_texts(german(&to.language), &state.place(&instance.primary_domain), &to.code);
+    let message = state.letter(&from, &to.email, &subject, &text);
     if let Err(error) = state.mailer().send(Some(to.tenant), &from, &to.email, message).await {
         tracing::error!(error = error.text, "sending a code for a contact address");
         return Err(IdentityError::Refused("the code could not be sent; try again later".into()));

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# kernoid-web: the login UI and the web app (web/, AGPL), built, as tables of files that kernoid-server serves at
-# /login and /app. In the repository the build script takes them from web/login/dist and web/app/dist (`pnpm build`);
+# kernoid-web: the login UI and the web app (web/, AGPL), built, as embedded folders that kernoid-server serves at
+# /login and /app (the kit's kernoid-embed). In the repository the build script takes them from web/login/dist and web/app/dist (`pnpm build`);
 # the package on crates.io carries a copy in dist/ (scripts/web-crate.sh, at publish time, without source maps).
 [package]
 name = "kernoid-web"
@@ -17,3 +17,9 @@ include = ["/Cargo.toml", "/LICENSE", "/README.md", "/build.rs", "/src/**", "/di
 
 [lints]
 workspace = true
+
+[dependencies]
+kernoid-embed = { version = "0.11.0", path = "../../kit/embed" }
+
+[build-dependencies]
+kernoid-embed = { version = "0.11.0", path = "../../kit/embed" }

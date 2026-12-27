@@ -59,6 +59,7 @@ programs built on kernoid; a Cargo workspace apart from the server's:
 |---|---|
 | `kernoid-core` (`kit/core`) | canonical JSON, hashes, identities of spaces – no I/O; feature `log`: the event log of a space – hybrid logical clocks, merging, chains per device, checkpoints |
 | `kernoid-runtime` (`kit/runtime`) | what every program needs to run, each a feature: `cli` (its command line, read into its types), `error` (errors with context), `read` and `secret` (settings from TOML and the environment), `logging` (its logs), `system` (the user's folders, the computer's name), `net` (networks of addresses), `serve` (serving HTTP: listener, proxies, limits per address, certificates from files) |
+| `kernoid-embed` (`kit/embed`) | a folder, such as a built web app, embedded into a program by its build script and served: media types, ETags, caching, the app's page for its own paths |
 | `kernoid-http` (`kit/http`) | kernoid's HTTP client: strict HTTP/1.1, streamed bodies, proxies, public addresses only where a URL is someone else's |
 | `kernoid-codec` (`kit/codec`) | binary encodings, each a feature: base16/32/64, BER, DER, X.509 with PEM, deflate, ZIP |
 | `kernoid-crypt` (`kit/crypt`) | end-to-end encryption of a space: keys, rosters, streams, signed events; feature `openpgp`: the apps' OpenPGP with post-quantum keys and PGP/MIME, `openpgp-wasm` its web build `@kernoid/e2e`; feature `pki`: X.509 checked – chains to anchors, CRLs, OCSP, CMS |

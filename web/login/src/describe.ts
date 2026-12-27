@@ -40,7 +40,7 @@ export function describe(error: unknown): string {
     if (error.kind === "too-many-attempts") {
       return tooMany(Math.ceil((error.retryAfter ?? 60) / 60));
     }
-    if (error.kind === "unavailable") return t("kernoid cannot be reached right now.");
+    if (error.kind === "unavailable") return t("{product} cannot be reached right now.");
     const known = KNOWN[error.message];
     if (known) return t(known);
     for (const [words, key] of PATTERNS) {

@@ -115,7 +115,7 @@ async function propose(link: string, request: string | null, next: (authRequest:
  * end-session endpoint, which checks where the application wants the browser to go.
  */
 async function logOut(): Promise<void> {
-  document.title = t("Log out – kernoid");
+  document.title = t("Log out – {product}");
   const done = `/oidc/v1/end_session${window.location.search}`;
   const session = await currentSession();
   if (!session) return window.location.replace(done);
@@ -135,12 +135,12 @@ async function logOut(): Promise<void> {
 
 async function start(): Promise<void> {
   document.documentElement.lang = lang;
-  document.title = t("Log in – kernoid");
+  document.title = t("Log in – {product}");
   if (window.location.pathname.replace(/\/+$/, "").endsWith("/idp")) return returned();
   if (window.location.pathname.replace(/\/+$/, "").endsWith("/device")) return device();
   // Where an application's logout ends that names no page of its own (kernoid-server, oidc.rs).
   if (window.location.pathname.replace(/\/+$/, "").endsWith("/logged-out")) {
-    document.title = t("Logged out – kernoid");
+    document.title = t("Logged out – {product}");
     return show(Choice, { title: t("You are logged out"), notice: { text: t("You can close this page now."), kind: "info" } });
   }
   if (window.location.pathname.replace(/\/+$/, "").endsWith("/logout")) return logOut();

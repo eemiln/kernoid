@@ -55,8 +55,8 @@
     <h2>{t("End-to-end encryption")}</h2>
     <p class="muted">
       {hasMail
-        ? t("With it, mail is stored so that only you can read it – not the operator, not kernoid. Programs without OpenPGP can then no longer read that mail, and without your key it is lost.")
-        : t("With it, you can make calendars, task lists and address books that only you and those you share them with can read – not the operator, not kernoid. Without your key they are lost.")}
+        ? t("With it, mail is stored so that only you can read it – not the operator, not {product}. Programs without OpenPGP can then no longer read that mail, and without your key it is lost.")
+        : t("With it, you can make calendars, task lists and address books that only you and those you share them with can read – not the operator, not {product}. Without your key they are lost.")}
     </p>
     {#if policy?.recovery}
       <p class="notice">{t("Your organisation can recover your key: end to end then means you and your organisation.")}</p>

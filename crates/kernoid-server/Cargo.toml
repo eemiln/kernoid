@@ -61,6 +61,7 @@ kernoid-smtp = { version = "0.11.0", path = "../kernoid-smtp", default-features 
 kernoid-store = { version = "0.11.0", path = "../kernoid-store" }
 # The login UI and the web app, built (served at /login and /app unless `http.login_ui`/`http.web_app` name a directory).
 kernoid-web = { version = "0.11.0", path = "../kernoid-web" }
+kernoid-embed = { version = "0.11.0", path = "../../kit/embed", features = ["axum"] }
 kernoid-mime = { version = "0.11.0", path = "../../kit/mime", optional = true }
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
 kernoid-http = { version = "0.11.0", path = "../../kit/http" }

@@ -65,6 +65,7 @@ try {
   writeFileSync(
     join(work, "program.ts"),
     `import { basic, BrowserLogin, JmapClient, LoginClient, type Task } from "@kernoid/sdk";
+import { createClient } from "@kernoid/sdk/openapi";
 const client = new JmapClient({ server: "https://kernoid.example.org", auth: basic("ada@example.org", "secret") });
 export async function titles(account: string): Promise<(string | undefined)[]> {
   const { list } = await client.call("Task/get", { accountId: account, properties: ["title"] });
@@ -74,6 +75,8 @@ export async function titles(account: string): Promise<(string | undefined)[]> {
 }
 export const task: Partial<Task> = { title: "Milk", progress: "completed" };
 export const logins = [BrowserLogin, LoginClient];
+interface Paths { "/ready": { get: { responses: { 200: { content: { "application/json": { ready: boolean } } } } } } }
+export const ready = async (): Promise<boolean | undefined> => (await createClient<Paths>().GET("/ready")).data?.ready;
 `,
   );
   const tsc = join(root, "node_modules", "typescript", "bin", "tsc");
@@ -91,7 +94,8 @@ export const logins = [BrowserLogin, LoginClient];
     }
   }
   const load = `const sdk = await import("@kernoid/sdk"); const { FakeKernoid } = await import("@kernoid/sdk/testing");
-if (!(new FakeKernoid().connect() instanceof sdk.JmapClient)) process.exit(1)`;
+const { createClient } = await import("@kernoid/sdk/openapi");
+if (!(new FakeKernoid().connect() instanceof sdk.JmapClient) || !createClient().GET) process.exit(1)`;
   try {
     execFileSync(process.execPath, ["--input-type=module", "-e", load], { cwd: work, stdio: "pipe" });
   } catch (error) {

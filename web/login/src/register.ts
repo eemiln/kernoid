@@ -8,7 +8,7 @@ import { client } from "./session.js";
 
 /** The registration form; `done` runs once the new account is logged in. */
 export async function showRegistration(done: () => Promise<void>): Promise<void> {
-  document.title = t("Create an account – kernoid");
+  document.title = t("Create an account – {product}");
   const [options, providers] = await Promise.all([client.registrationOptions(), client.loginProviders()]);
   show(Registration, { options, providers, done });
 }
