@@ -28,8 +28,8 @@ checks of the budget that need no explanation have none. They are tested in `../
 | **Layers by usage** (`AS`): on only if all categories in all dictionaries say so (ISO 32000-1, 8.11.4.4) | `hayro-interpret/src/ocg.rs` (`apply_usage`) | – |
 | **Annotations without an appearance:** a callback that makes one up; what it draws is in `../rust/src/pdf/appearance.rs` | `hayro-interpret/src/interpret/mod.rs` | – |
 | **An appearance that the file calls old** (`NeedAppearances`) is made up anew | `hayro-interpret/src/interpret/mod.rs` | – |
-| **Characters that a font standing in lacks** are missing, not other ones, and told. For Arial, Times New Roman and Courier New the number of a glyph tells its character | `hayro-font/src/cid.rs`, `lib.rs`, `type1.rs`, `true_type.rs`, `standard_font.rs`; `hayro-interpret/src/interpret/text.rs` | – |
-| **Whatever is left out is told:** what cannot be read, and what would cost too much (`budget::leave_out`) | `hayro-syntax` (`content/mod.rs`, `filter/lzw_flate.rs`, `page.rs`), `hayro-interpret` (`interpret/mod.rs`, `x_object/decode/mod.rs`), `hayro/src/cost.rs` | – |
+| **Characters that a font standing in lacks** are missing, not other ones, and told. For Arial, Times New Roman and Courier New the number of a glyph tells its character. SymbolMT is Symbol; Wingdings, Webdings and Marlett do not become letters | `hayro-font/src/cid.rs`, `lib.rs`, `type1.rs`, `true_type.rs`, `standard_font.rs`; `hayro-interpret/src/interpret/text.rs` | – |
+| **Whatever is left out is told:** what cannot be read, and what would cost too much (`budget::leave_out`) | `hayro-syntax` (`content/mod.rs`, `filter/lzw_flate.rs`, `page.rs`), `hayro-font/src/program/mod.rs`, `hayro-interpret` (`interpret/mod.rs`, `x_object/decode/mod.rs`), `hayro/src/cost.rs` | – |
 | **A clip without an area** hides everything instead of upsetting the order of clips | `hayro/src/clip.rs` | – |
 
 ## A new version of hayro

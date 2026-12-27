@@ -217,8 +217,14 @@ impl FontProgram {
 
     pub(crate) fn outline(&self, glyph: GlyphId) -> BezPath {
         let mut path = OutlinePath::new();
-        if let Some(outline) = self.0.scaler.outline(glyph.to_skrifa()) {
-            let _ = outline.draw(DrawMemory::Scratch, &mut path);
+        let drawn = self
+            .0
+            .scaler
+            .outline(glyph.to_skrifa())
+            .is_some_and(|outline| outline.draw(DrawMemory::Scratch, &mut path).is_ok());
+        // kernoid: nothing is missing without a word.
+        if !drawn {
+            hayro_syntax::budget::leave_out();
         }
 
         path.take()

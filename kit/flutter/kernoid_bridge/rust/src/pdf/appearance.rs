@@ -77,12 +77,21 @@ pub(super) fn of_annotation<'a>(annot: &Dict<'a>, xref: &'a XRef, incomplete: &A
 /// Whether an annotation's own appearance is out of date: the form asks for new ones (`/NeedAppearances`), which other
 /// viewers make for what was typed or chosen.
 pub(super) fn is_to_be_renewed(annot: &Dict<'_>, xref: &XRef) -> bool {
+    let field = Field::of(annot);
+    // Without a value there is nothing to renew it from, and it may be all that tells what was written.
+    let has_value = || {
+        field
+            .with("V")
+            .and_then(|field| field.get::<Object<'_>>("V"))
+            .is_some_and(|value| !matches!(value, Object::Null(_)))
+    };
     annot.get::<Name<'_>>("Subtype").is_some_and(|kind| kind.as_str() == "Widget")
         && form(xref).and_then(|form| form.get::<bool>("NeedAppearances")).unwrap_or(false)
-        && Field::of(annot)
+        && field
             .with("FT")
             .and_then(|field| field.get::<Name<'_>>("FT"))
             .is_some_and(|kind| matches!(kind.as_str(), "Tx" | "Ch"))
+        && has_value()
 }
 
 /// A number in instructions.

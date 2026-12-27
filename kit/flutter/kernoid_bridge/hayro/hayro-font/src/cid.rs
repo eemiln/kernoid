@@ -4,7 +4,7 @@ use crate::FontLoader;
 use crate::GlyphId;
 use crate::generated::glyph_names;
 use crate::program::{FontProgram, ProgramKind};
-use crate::standard_font::{StandardMatch, select_standard_font};
+use crate::standard_font::{StandardMatch, has_pictures, select_standard_font};
 use crate::{
     FallbackFontQuery, FontFlags, FontQuery, read_to_unicode, stretch_factor, strip_subset_prefix,
 };
@@ -36,6 +36,7 @@ pub(crate) struct Type0Font {
     fallback: bool,
     to_unicode_is_cid_indexed: bool,
     numbered_as_usual: bool,
+    has_pictures: bool,
 }
 
 impl Type0Font {
@@ -134,6 +135,11 @@ impl Type0Font {
                 .get::<Name<'_>>(BASE_FONT)
                 .is_some_and(|name| is_numbered_as_usual(name.as_str()));
 
+        let has_pictures = fallback
+            && dict
+                .get::<Name<'_>>(BASE_FONT)
+                .is_some_and(|name| has_pictures(name.as_str()));
+
         let font_flags = font_descriptor
             .get::<u32>(FLAGS)
             .and_then(FontFlags::from_bits);
@@ -153,6 +159,7 @@ impl Type0Font {
             fallback,
             to_unicode_is_cid_indexed,
             numbered_as_usual,
+            has_pictures,
         })
     }
 
@@ -166,6 +173,10 @@ impl Type0Font {
         } else {
             code.value
         };
+
+        if self.has_pictures {
+            return GlyphId::NOTDEF;
+        }
 
         if self.fallback {
             if let Some(glyph) = self.map_via_unicode(to_unicode_key) {

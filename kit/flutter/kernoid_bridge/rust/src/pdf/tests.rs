@@ -608,6 +608,26 @@ fn what_cannot_be_read_is_told() {
 }
 
 #[test]
+fn a_letter_whose_outline_is_broken_is_told() {
+    let told = |break_it: bool| {
+        let mut font = include_bytes!("../../../../kernoid_ui/assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
+        let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().expect("four bytes")) as usize;
+        let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"glyf").expect("outlines");
+        let outlines = number(table + 8)..number(table + 8) + number(table + 12);
+        if break_it {
+            font[outlines].fill(0xff);
+        }
+        let data = stream("", &font.iter().map(|byte| char::from(*byte)).collect::<String>());
+        let font = "<< /Type /Font /Subtype /TrueType /BaseFont /Own /Encoding /WinAnsiEncoding /FirstChar 65 \
+                    /LastChar 65 /Widths [600] /FontDescriptor << /Type /FontDescriptor /Flags 32 /FontFile2 6 0 R >> >>";
+        let content = "BT /F 40 Tf 10 20 Td (A) Tj ET";
+        let picture = with_resources("/Font << /F 5 0 R >>", content, &[font, &data]).expect("a page");
+        (drawn(&picture, 0..100, 0..100) > 0, picture.missing.parts)
+    };
+    assert_eq!((told(false), told(true)), ((true, false), (false, true)));
+}
+
+#[test]
 fn what_is_sound_has_no_hint() {
     let font = "/Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>";
     for (what, page, content) in [
@@ -633,6 +653,12 @@ fn a_field_shows_its_value_if_the_file_says_that_its_appearance_is_old() {
     let renewed = with("/NeedAppearances true");
     assert_eq!(at(&renewed, 21, 41), WHITE);
     assert!(drawn(&renewed, 20..80, 40..60) > 20);
+    // Without a value the old one is all there is.
+    for value in ["", "/V null"] {
+        let page = page.replace("/V (value)", value);
+        let form = "/AcroForm << /Fields [] /NeedAppearances true >>";
+        assert_eq!(at(&draw(file(&page, "", form, &[&old])).expect("a page"), 21, 41), [255, 0, 0], "{value}");
+    }
 }
 
 // A font that stands in may lack a character.
@@ -667,6 +693,40 @@ fn a_letter_of_a_font_that_is_not_there_is_the_right_one_or_missing() {
         let (ink, told, _) = shown(name, "0024", "");
         assert!(ink == 0 && told, "{name}");
     }
+}
+
+#[test]
+fn a_font_of_pictures_that_is_not_there_does_not_become_letters() {
+    let shown = |name: &str, text: &str| {
+        let simple = format!("<< /Type /Font /Subtype /TrueType /BaseFont /{name} /Encoding /WinAnsiEncoding >>");
+        let wide = format!(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /ToUnicode 7 0 R /DescendantFonts [<< \
+             /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) \
+             /Ordering (Identity) /Supplement 0 >> >>] >>"
+        );
+        let map = stream(
+            "",
+            "1 begincodespacerange <0000> <ffff> endcodespacerange 2 beginbfchar <0020> <0020> <0061> <0061> endbfchar",
+        );
+        ["S", "W"].map(|font| {
+            let text = if font == "S" { format!("({text})") } else { format!("<{:04x}>", text.as_bytes()[0]) };
+            let content = format!("BT /{font} 40 Tf 10 20 Td {text} Tj ET");
+            let picture =
+                with_resources("/Font << /S 5 0 R /W 6 0 R >>", &content, &[&simple, &wide, &map]).expect("a page");
+            (drawn(&picture, 0..100, 0..100), picture.missing.fonts, picture.pixels)
+        })
+    };
+    for name in ["Wingdings-Regular", "Wingdings3", "ABCDEF+Webdings"] {
+        assert!(shown(name, "a").iter().all(|(ink, told, _)| *ink == 0 && *told), "{name}");
+        let [(ink, told, _), _] = shown(name, " ");
+        assert!(ink == 0 && !told, "{name}");
+    }
+    // Windows' name of Symbol: an alpha, as there, and no letter a.
+    let [(ink, told, alpha), _] = shown("SymbolMT", "a");
+    assert!(ink > 0 && !told);
+    let [(_, _, usual), _] = shown("Symbol", "a");
+    let [(_, _, letter), _] = shown("Arial", "a");
+    assert!(alpha == usual && alpha != letter);
 }
 
 #[test]
