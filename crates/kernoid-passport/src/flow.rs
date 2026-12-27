@@ -493,6 +493,30 @@ impl Oidc {
             .map_err(internal)
     }
 
+    /// The applications of an instance whose answers go, or went, to programs on a person's device: kernoid's own apps,
+    /// those with a redirect URI there now, and those with a login still kept that was answered there. Ids and names,
+    /// kernoid's own first.
+    pub async fn applications_on_devices(&self, instance: Uuid) -> Result<Vec<(Uuid, String)>> {
+        let rows = sqlx::query!(
+            r#"SELECT a.id, a.name, a.builtin, a.redirect_uris,
+                      ARRAY(SELECT DISTINCT r.redirect_uri FROM auth_requests r
+                            WHERE r.application_id = a.id AND r.device_code_hash IS NULL
+                              AND (EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.family = r.id)
+                                   OR EXISTS (SELECT 1 FROM access_tokens t WHERE t.auth_request_id = r.id))) AS "used!"
+               FROM applications a WHERE a.instance_id = $1 ORDER BY a.builtin DESC, a.id"#,
+            instance,
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(internal)?;
+        let device = |uris: &[String]| uris.iter().any(|uri| answers_on_the_device(uri));
+        Ok(rows
+            .into_iter()
+            .filter(|row| row.builtin || device(&row.redirect_uris) || device(&row.used))
+            .map(|row| (row.id, row.name))
+            .collect())
+    }
+
     /// Checks an authorization request and parks it for the login UI. Errors about the client or its redirect URI
     /// are returned (to be shown); everything else goes back to the redirect URI.
     pub async fn authorize(&self, instance: &InstanceInfo, request: &AuthorizeRequest) -> Result<Authorized> {

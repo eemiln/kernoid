@@ -317,7 +317,9 @@ They also end:
 - when the account is **deactivated** – for good: reactivating it brings none of them back.
 
 An operator ends all logins of an application, kernoid's own apps if none is named, in an instance or one tenant with
-[`kernoid app end-logins`]({{ '/cli/' | relative_url }}). The audit log records each time an account's logins of an
+[`kernoid app end-logins`]({{ '/cli/' | relative_url }}), or with `--on-device` those of all applications that are
+answered on the person's device – **required once after updating from 0.11 or earlier**, which did not ask the person
+to confirm these logins ([Operations]({{ '/operations/' | relative_url }}#after-updating-from-011-end-the-logins-of-apps)). The audit log records each time an account's logins of an
 application ended, with their number (`account.app_logins_ended`).
 
 ### Logins of programs on a device

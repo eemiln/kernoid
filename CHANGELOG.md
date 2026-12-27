@@ -13,9 +13,20 @@ an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::dev
 kernoid-accounts takes what is kept (`account::Keep`),
 `Identity::active_service` when the token was issued.
 
-**After the update,** `kernoid app end-logins <INSTANCE>` ends the logins of kernoid's own apps made before it, whoever holds
-their tokens (see Security); `--dry-run` only counts them. The update itself ends none, except those of accounts that are
-deactivated.
+**Required after the update: end the logins of apps on people's devices.** The update ends no login except those of
+accounts that are deactivated: whoever took one before keeps it (see Security). Once **all** processes of the old version
+have stopped – as long as one runs, such logins can still be made –, run for every instance
+
+```sh
+kernoid app end-logins <INSTANCE> --on-device
+```
+
+It ends the logins of kernoid's own apps and of every registered application that is answered on the device (a private
+scheme, `localhost`, a loopback address); people log in again there. `--dry-run` only counts. Access tokens in the JWT
+format stay good for up to an hour with programs that check them by their signature alone. Accounts that were deactivated and
+activated again before the update got their logins back: `kernoid account end-app-login <ACCOUNT> all` where that was
+meant to lock somebody out. What somebody with such a login can have left behind, and where to look for it, is in
+[Operations](https://kernoid.dev/operations/#after-updating-from-011-end-the-logins-of-apps).
 
 **Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
@@ -62,6 +73,7 @@ affected.
 
 ### Added
 
+- `kernoid app end-logins --on-device` ends the logins of all applications that are answered on the person's device.
 - **Logins of apps**: the account page lists the logins of applications that keep their tokens – with the device, when they
   were made and last used, and what they reach –, to end one or all; administrators have the same for an account. In the
   API `/v1/account/app-logins` and `/v1/accounts/{id}/app-logins`, in GraphQL `myAppLogins` and `accountAppLogins`, in

@@ -272,7 +272,7 @@ How much tenants and accounts may send ([Limits]({{ '/administration/' | relativ
 | `kernoid app set-post-logout-redirect-uris <APPLICATION> [--post-logout-redirect-uri <URI>…]` | |
 | `kernoid app new-secret <APPLICATION> [--secret-stdin]` | replaces the secret of a confidential application; prints it once |
 | `kernoid app remove <APPLICATION>` | removes an application with its secret, its tokens and the consents to it |
-| `kernoid app end-logins <INSTANCE> [--tenant <TENANT>] [--application <APPLICATION>] [--dry-run] [--yes]` | ends every login of kernoid's own apps, or of the application named, in the instance or one tenant: their tokens are gone at once, people log in again. Shows how many and asks first; `--dry-run` only counts, `--yes` does not ask (needed without a terminal) |
+| `kernoid app end-logins <INSTANCE> [--tenant <TENANT>] [--application <APPLICATION> \| --on-device] [--dry-run] [--yes]` | ends every login of kernoid's own apps, or of the application named, in the instance or one tenant; with `--on-device` of all applications whose logins are answered to a program on the device (a private scheme, `localhost`, a loopback address), kernoid's own included: their tokens are gone at once, people log in again. Shows how many and asks first; `--dry-run` only counts, `--yes` does not ask (needed without a terminal) |
 | `kernoid app deactivate <APPLICATION>` / `reactivate` | |
 | `kernoid app require-mfa <APPLICATION> --required <true\|false>` | |
 | `kernoid app set-options <APPLICATION> [--jwt] [--offline-access] [--consent-required] [--backchannel-logout-uri URI] [--frontchannel-logout-uri URI]` | what is not given is off |

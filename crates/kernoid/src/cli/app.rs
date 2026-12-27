@@ -65,6 +65,10 @@ kernoid_runtime::commands! {
             /// Another application than kernoid's own apps.
             #[arg(long)]
             application: Option<Uuid>,
+            /// Of every application that is answered on the person's device (a private scheme, `localhost`, a loopback
+            /// address), kernoid's own apps included.
+            #[arg(long, conflicts = "application")]
+            on_device: bool,
             /// Only count them.
             #[arg(long)]
             dry_run: bool,
@@ -192,8 +196,17 @@ pub(crate) async fn run(config: &Config, command: AppCommand) -> error::Result<(
             let change = ApplicationUpdate { options: Some(options), ..ApplicationUpdate::default() };
             oidc.update_application(application, &change, OPERATOR).await?;
         }
-        AppCommand::EndLogins { instance, tenant, application, dry_run, yes } => {
-            end_logins(config, &oidc, (instance, tenant, application), dry_run, yes).await?;
+        AppCommand::EndLogins { instance, tenant, application, on_device, dry_run, yes } => {
+            let applications = match application {
+                Some(application) => vec![(application, oidc.application(application).await?.name)],
+                None if on_device => oidc.applications_on_devices(instance).await?,
+                None => {
+                    let own = oidc.apps_client(instance).await?;
+                    let own = own.ok_or_else(|| format_err!("the instance has no client of kernoid's own apps"))?;
+                    vec![(own, oidc.application(own).await?.name)]
+                }
+            };
+            end_logins(config, (instance, tenant), &applications, dry_run, yes).await?;
         }
         AppCommand::Deactivate { application } => {
             let change = ApplicationUpdate { active: Some(false), ..ApplicationUpdate::default() };
@@ -209,8 +222,8 @@ pub(crate) async fn run(config: &Config, command: AppCommand) -> error::Result<(
 
 async fn end_logins(
     config: &Config,
-    oidc: &kernoid_passport::Oidc,
-    (instance, tenant, application): (Uuid, Option<Uuid>, Option<Uuid>),
+    (instance, tenant): (Uuid, Option<Uuid>),
+    applications: &[(Uuid, String)],
     dry_run: bool,
     yes: bool,
 ) -> error::Result<()> {
@@ -221,19 +234,14 @@ async fn end_logins(
         // Refused if it is not one of the instance.
         identity.tenant(instance, tenant).await?;
     }
-    let application = match application {
-        Some(application) => application,
-        None => oidc
-            .apps_client(instance)
-            .await?
-            .ok_or_else(|| format_err!("the instance has no client of kernoid's own apps"))?,
-    };
-    let name = oidc.application(application).await?.name;
-    let which = AppLogins { instance: Some(instance), tenant, application: Some(application), ..AppLogins::default() };
-    let logins = identity.find_app_logins(which).await?;
-    let accounts = logins.iter().map(|login| login.account).collect::<BTreeSet<_>>().len();
     let place = if tenant.is_some() { "the tenant" } else { of.name.as_str() };
-    println!("{name}: {} logins of {accounts} accounts in {place}", logins.len());
+    for (application, name) in applications {
+        let which =
+            AppLogins { instance: Some(instance), tenant, application: Some(*application), ..AppLogins::default() };
+        let logins = identity.find_app_logins(which).await?;
+        let accounts = logins.iter().map(|login| login.account).collect::<BTreeSet<_>>().len();
+        println!("{name}: {} logins of {accounts} accounts in {place}", logins.len());
+    }
     if dry_run {
         return Ok(());
     }
@@ -241,8 +249,10 @@ async fn end_logins(
         println!("Nothing was ended.");
         return Ok(());
     }
-    let ended = identity.end_logins_of_application(instance, tenant, application, OPERATOR).await?;
-    println!("Ended {} logins of {} accounts.", ended.logins, ended.accounts);
+    for (application, name) in applications {
+        let ended = identity.end_logins_of_application(instance, tenant, *application, OPERATOR).await?;
+        println!("{name}: ended {} logins of {} accounts.", ended.logins, ended.accounts);
+    }
     Ok(())
 }
 

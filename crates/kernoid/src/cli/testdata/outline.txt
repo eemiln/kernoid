@@ -293,6 +293,7 @@ app end-logins
   <instance> required
   --tenant
   --application
+  --on-device switch
   --dry-run switch
   --yes switch
 app deactivate

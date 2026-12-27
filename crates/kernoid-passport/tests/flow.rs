@@ -2098,3 +2098,50 @@ async fn an_applications_name_hides_nothing(pool: PgPool) {
     };
     assert_eq!(s.oidc.auth_request(&s.instance, &auth_request).await.unwrap().application, "Notes");
 }
+
+/// Which logins a program on the device may have taken before each was confirmed: `kernoid app end-logins --on-device`.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn applications_whose_answers_go_to_a_device_are_found(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let add = async |name: &str, uris: &[&str]| {
+        let uris: Vec<String> = uris.iter().map(|uri| (*uri).to_owned()).collect();
+        s.oidc.add_application(s.tenant, s.project, name, Kind::Public, &uris, &[], "test").await.unwrap().0
+    };
+    let private = add("A private scheme", &["org.example.app:/callback"]).await;
+    let loopback = add("Both", &["https://app.example.org/cb", "http://127.0.0.1/cb"]).await;
+    let localhost = add("Development", &["https://localhost/cb"]).await;
+    add("A web site", &["https://site.example.org/cb"]).await;
+    // One that had such an address and still has a login from then.
+    let moved = add("Moved", &["org.example.moved:/cb"]).await;
+    let request =
+        AuthorizeRequest { redirect_uri: Some("org.example.moved:/cb".into()), ..authorize_request(moved, "openid") };
+    let Authorized::Login { auth_request, .. } = s.oidc.authorize(&s.instance, &request).await.unwrap() else {
+        panic!("expected a login")
+    };
+    let callback = s.oidc.finish(&s.instance, &auth_request, &s.session, CONFIRMED).await.unwrap();
+    let ask = TokenRequest {
+        redirect_uri: Some("org.example.moved:/cb".into()),
+        client_id: Some(moved.to_string()),
+        client_secret: None,
+        ..token_request(&s, &query(&callback)["code"])
+    };
+    s.oidc.token(&s.instance, &ask).await.unwrap();
+    let change =
+        ApplicationUpdate { redirect_uris: Some(vec!["https://moved.example.org/cb".into()]), ..Default::default() };
+    s.oidc.update_application(moved, &change, "test").await.unwrap();
+    // The web application's own logins, by the browser and by a code on another device, are none.
+    s.oidc.token(&s.instance, &token_request(&s, &code(&s, "openid").await)).await.unwrap();
+    let app = s.app.to_string();
+    let device =
+        s.oidc.device_authorization(&s.instance, Some(&app), Some(&s.secret), Some("openid"), None).await.unwrap();
+    let id = s.oidc.device_request(&s.instance, &s.session, &device.user_code).await.unwrap();
+    s.oidc.finish(&s.instance, &id, &s.session, CONSENT).await.unwrap();
+    s.oidc.token(&s.instance, &device_token_request(&s, &device.device_code)).await.unwrap();
+    // Switched off, its tokens would be good again once it is switched on.
+    let off = ApplicationUpdate { active: Some(false), ..Default::default() };
+    s.oidc.update_application(private, &off, "test").await.unwrap();
+
+    let found = s.oidc.applications_on_devices(s.instance.id).await.unwrap();
+    let own = s.oidc.apps_client(s.instance.id).await.unwrap().unwrap();
+    assert_eq!(found.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [own, private, loopback, localhost, moved]);
+}

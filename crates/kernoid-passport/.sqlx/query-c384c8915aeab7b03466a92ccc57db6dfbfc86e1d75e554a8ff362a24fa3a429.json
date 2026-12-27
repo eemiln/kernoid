@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.name, a.builtin, a.redirect_uris,\n                      ARRAY(SELECT DISTINCT r.redirect_uri FROM auth_requests r\n                            WHERE r.application_id = a.id AND r.device_code_hash IS NULL\n                              AND (EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.family = r.id)\n                                   OR EXISTS (SELECT 1 FROM access_tokens t WHERE t.auth_request_id = r.id))) AS \"used!\"\n               FROM applications a WHERE a.instance_id = $1 ORDER BY a.builtin DESC, a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "builtin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "builtin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "redirect_uris",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "applications",
+            "name": "redirect_uris"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "used!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "c384c8915aeab7b03466a92ccc57db6dfbfc86e1d75e554a8ff362a24fa3a429"
+}

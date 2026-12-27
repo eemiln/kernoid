@@ -263,6 +263,50 @@ there, restore the backup of step 1 and start the old version. What came in afte
 lost with it, so look at the new version first: `GET /readyz`, a login, a message in and out. If you upgrade at a
 quiet hour and hold port 25 closed until then, other servers keep their mail and send it again.
 
+### After updating from 0.11: end the logins of apps
+
+Up to 0.11 a program on a person's device could get a login of an app without the person noticing it. The version after it
+asks them to confirm each one ([Login]({{ '/login/' | relative_url }}#logins-of-programs-on-a-device)), but logins made before
+go on until they are ended. So after this update, or a later one that skipped it, this step is **required**:
+
+1. Stop **all** processes of the old version – `api` above all, on every machine. As long as one runs, such logins can
+   still be made.
+2. For every instance (`kernoid instance list`), run
+
+   ```sh
+   kernoid app end-logins <INSTANCE> --on-device
+   ```
+
+   It ends the logins of kernoid's own apps and of every registered application that is answered on the device: with a
+   redirect URI of a private scheme, `localhost` or a loopback address, now or when a login that is still kept was made. It
+   shows how many and asks first; `--dry-run` only counts. People log in to these apps again. If it is interrupted, run
+   it again.
+3. If accounts were deactivated to lock somebody out and activated again later, end their logins, too: before this update
+   they came back with the account. `kernoid account end-app-login <ACCOUNT> all`.
+
+Refresh tokens and kernoid's own access tokens are refused at once. An access token in the **JWT format** (an
+application's option) stays good for up to an hour with programs that check only its signature; keep such a program from
+answering for that hour if it matters.
+
+**What to look at, if you suspect that somebody had such a login.** With it they could read, change, delete and send whatever the
+scopes reached – with kernoid's own apps all mail, calendars, contacts, tasks and files of the account – and leave behind what does not
+end with the login:
+
+| What | Where to look |
+|---|---|
+| others' access to mail, calendars, address books and files | `kernoid mail access`, `kernoid collections access`, `kernoid files access <ACCOUNT>`; in the audit log the events `account.mail_access_set` and those of the other shares |
+| public links to files | the event `account.file_link_added` in the audit log; in the web app, Link at the file or folder |
+| the vacation response, which can answer everyone who writes | the account page |
+| the address new mail comes from, and the names given to mailboxes | the mail settings on the account page |
+| an OpenPGP key that others encrypt to | Encryption on the account page |
+| which notifications go where | the notification settings |
+| mail sent, drafts, invitations and events in the calendar | the mailboxes and calendars |
+
+Such a login could **not** make app passwords, set filters or forwarding (Sieve), or change the password, second factors, passkeys,
+linked providers, consents or anything in the administration: these need a session. A look at the app passwords (`kernoid account
+app-password list <ACCOUNT>`) and filters (`kernoid mail sieve list <ACCOUNT>`) is worth it all the same if somebody may
+have had the person's browser or password. Subscriptions to push messages end with the login they were made with.
+
 ## Health, metrics, logs
 
 | | |
