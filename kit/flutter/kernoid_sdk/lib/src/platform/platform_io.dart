@@ -56,13 +56,27 @@ class _Native implements LoginPlatform {
   @override
   Future<void> open(Uri url) async {
     if (_hasSessions) return _channel.invokeMethod<void>('open', {'url': '$url'});
-    // Not through a shell: the URL is an argument, whatever is in it.
-    final (program, arguments) = Platform.isWindows
-        ? ('rundll32.exe', ['url.dll,FileProtocolHandler', '$url'])
-        : ('xdg-open', ['$url']);
-    final result = await Process.run(program, arguments);
-    if (result.exitCode != 0) throw ProcessException(program, arguments, 'no browser was opened', result.exitCode);
+    final (program, arguments) = browserCommand(isWindows: Platform.isWindows, environment: Platform.environment);
+    await openWith(program, arguments, url);
   }
+}
+
+/// What opens a page in the browser of Linux or Windows, the page's address to follow. Windows looks for a program
+/// without its folder beside the app first, and in the folder it was started in: it is named in full.
+(String, List<String>) browserCommand({required bool isWindows, required Map<String, String> environment}) => isWindows
+    ? ('${environment['SystemRoot'] ?? r'C:\Windows'}\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler'])
+    : ('xdg-open', const []);
+
+/// Has `program` open `url`. Not through a shell: the URL is an argument, whatever is in it. A failure does not name
+/// it, as it carries the login's secrets.
+Future<void> openWith(String program, List<String> arguments, Uri url) async {
+  final int code;
+  try {
+    code = (await Process.run(program, [...arguments, '$url'])).exitCode;
+  } on ProcessException catch (error) {
+    throw ProcessException(program, arguments, error.message, error.errorCode);
+  }
+  if (code != 0) throw ProcessException(program, arguments, 'no browser was opened', code);
 }
 
 /// The system's login window: ASWebAuthenticationSession on Apple's systems, the browser's tab over the app on Android.
