@@ -58,6 +58,41 @@ export interface paths {
         patch: operations["patch_v1_account"];
         trace?: never;
     };
+    "/v1/account/app-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The logins of apps of one's own account that are still good, newest first. */
+        get: operations["get_v1_account_app_logins"];
+        put?: never;
+        post?: never;
+        /** Ends all logins of apps of one's own account: their tokens are gone at once. Its sessions stay. */
+        delete: operations["delete_v1_account_app_logins"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/app-logins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Ends a login of an app of one's own account – e.g. on a device that is gone: its tokens are gone at once. */
+        delete: operations["delete_v1_account_app_logins_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/account/app-passwords": {
         parameters: {
             query?: never;
@@ -581,7 +616,7 @@ export interface paths {
         /**
          * Changes the password of one's own account: needs a recent session – with a second factor, if the
          *     account has one – and the current password. Every other session
-         *     of the account ends.
+         *     of the account ends, and with them the logins of its apps, unless they are kept.
          */
         put: operations["put_v1_account_password"];
         post?: never;
@@ -816,6 +851,44 @@ export interface paths {
         post?: never;
         /** Removes an alias; the login name cannot be removed (needs `accounts.manage` and every permission the account holds). */
         delete: operations["delete_v1_accounts_id_aliases_address"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/app-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The logins of an account's apps that are still good (needs `accounts.manage`). */
+        get: operations["get_v1_accounts_id_app_logins"];
+        put?: never;
+        post?: never;
+        /**
+         * Ends all logins of an account's apps: their tokens are gone at once. Its sessions stay (needs `accounts.manage` and
+         *     every permission the account holds).
+         */
+        delete: operations["delete_v1_accounts_id_app_logins"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/app-logins/{login}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Ends one login of an account's app (needs `accounts.manage` and every permission the account holds). */
+        delete: operations["delete_v1_accounts_id_app_logins_login"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4805,7 +4878,7 @@ export interface components {
             /** @description `false` deactivates the account and ends its sessions. */
             active?: boolean | null;
             display_name?: string | null;
-            /** @description A new password; it ends the account's sessions. */
+            /** @description A new password; it ends the account's sessions and the logins of its apps. */
             password?: string | null;
             /** @description An alias of the account that becomes its login name; the former one stays as an alias. */
             primary_address?: string | null;
@@ -4854,6 +4927,20 @@ export interface components {
             lifetime_seconds?: number | null;
             /** @description For a registration: a name for the passkey, e.g. the device. */
             name?: string | null;
+        };
+        AppLoginView: {
+            application: string;
+            application_name: string;
+            created_at: components["schemas"]["DateTime"];
+            /** @description When the login ends unless it is used before. */
+            expires_at: components["schemas"]["DateTime"];
+            id: string;
+            /** @description When the application last renewed its tokens; it can work for an hour without. */
+            last_used_at: components["schemas"]["DateTime"];
+            /** @description What the application may reach, as it asked for it. */
+            scopes: string[];
+            /** @description What the login was made with, as it calls itself: the browser, or a device that asked with a code. Not checked. */
+            user_agent?: string | null;
         };
         AppPasswordCreated: {
             id: string;
@@ -5629,6 +5716,25 @@ export interface components {
                 address: string;
                 /** @description The primary address – the login name; the others are aliases. */
                 primary: boolean;
+            }[];
+            /** @description Ask with it as `cursor` for the objects after these; null: there are none. */
+            next?: string | null;
+        };
+        /** @description A page of a list: the objects, and the `cursor` of the next page – null at the end. */
+        List_AppLoginView: {
+            items: {
+                application: string;
+                application_name: string;
+                created_at: components["schemas"]["DateTime"];
+                /** @description When the login ends unless it is used before. */
+                expires_at: components["schemas"]["DateTime"];
+                id: string;
+                /** @description When the application last renewed its tokens; it can work for an hour without. */
+                last_used_at: components["schemas"]["DateTime"];
+                /** @description What the application may reach, as it asked for it. */
+                scopes: string[];
+                /** @description What the login was made with, as it calls itself: the browser, or a device that asked with a code. Not checked. */
+                user_agent?: string | null;
             }[];
             /** @description Ask with it as `cursor` for the objects after these; null: there are none. */
             next?: string | null;
@@ -6877,6 +6983,8 @@ export interface components {
         };
         PasswordChange: {
             current_password: string;
+            /** @description Leave the apps logged in (`/v1/account/app-logins`); without it their logins end, too. */
+            keep_app_logins?: boolean;
             new_password: string;
         };
         PasswordLinkBody: {
@@ -7975,6 +8083,116 @@ export interface operations {
             413: components["responses"]["ContentTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    get_v1_account_app_logins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLoginView"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            408: components["responses"]["RequestTimeout"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    delete_v1_account_app_logins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            408: components["responses"]["RequestTimeout"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    delete_v1_account_app_logins_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description no such login of this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            408: components["responses"]["RequestTimeout"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -10317,6 +10535,104 @@ export interface operations {
             path: {
                 id: string;
                 address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            408: components["responses"]["RequestTimeout"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    get_v1_accounts_id_app_logins: {
+        parameters: {
+            query?: {
+                /** @description At most this many objects: 1 to 500, 100 if left out. */
+                limit?: number;
+                /** @description The `next` of the page before; opaque. */
+                cursor?: string;
+            };
+            header?: {
+                /** @description The tenant to act on – for instance administrators; the caller's own tenant if left out. */
+                "kernoid-tenant"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["List_AppLoginView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            408: components["responses"]["RequestTimeout"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    delete_v1_accounts_id_app_logins: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant to act on – for instance administrators; the caller's own tenant if left out. */
+                "kernoid-tenant"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            408: components["responses"]["RequestTimeout"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    delete_v1_accounts_id_app_logins_login: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The tenant to act on – for instance administrators; the caller's own tenant if left out. */
+                "kernoid-tenant"?: string | null;
+            };
+            path: {
+                id: string;
+                login: string;
             };
             cookie?: never;
         };

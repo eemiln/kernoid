@@ -8,6 +8,7 @@
 
   import { emptyText, loaded, useJmap } from "../app.svelte.js";
   import { avatarOfAccount, removeAvatar, setAvatar, squareImage } from "../avatars.svelte.js";
+  import AppLogins from "../AppLogins.svelte";
   import Avatar from "../ui/Avatar.svelte";
   import Failure from "../Failure.svelte";
   import { t } from "../i18n.js";
@@ -33,6 +34,7 @@
   const providers = loaded(() => client.linkableProviders());
   const consents = loaded(() => client.consents());
   const sessions = loaded(() => client.sessions());
+  const appLogins = loaded(() => client.appLogins());
   const appPasswords = loaded(() => client.http.request<AppPassword[]>("GET", "/v1/account/app-passwords"));
   let notice = $state<string>();
   let error = $state<unknown>();
@@ -76,7 +78,7 @@
 
   // A second factor set up elsewhere since this session began: the login asks for it.
   $effect(() => {
-    const failed = [contact, emailLanguage, passkeys, idpLinks, providers, consents, sessions, appPasswords].map((part) => part.error as KernoidError | undefined);
+    const failed = [contact, emailLanguage, passkeys, idpLinks, providers, consents, sessions, appLogins, appPasswords].map((part) => part.error as KernoidError | undefined);
     if (failed.some((failure) => failure?.kind === "mfa-required")) askForFactor();
   });
 
@@ -304,10 +306,13 @@
       <form
         class="stack"
         onsubmit={submit(async (field, form) => {
-          await client.changePassword(field("current"), field("new"));
+          const keepAppLogins = field("end_apps") === "";
+          await client.changePassword(field("current"), field("new"), { keepAppLogins });
           form.reset();
-          await sessions.refetch();
-          return t("Password changed – your other sessions have ended.");
+          await Promise.all([sessions.refetch(), appLogins.refetch()]);
+          return keepAppLogins
+            ? t("Password changed – your other sessions have ended.")
+            : t("Password changed – your other sessions and the logins of your apps have ended.");
         })}
       >
         <label>
@@ -317,6 +322,10 @@
         <label>
           <span>{t("New password")}</span>
           <input name="new" type="password" autocomplete="new-password" required minlength="12" />
+        </label>
+        <label class="inline">
+          <input name="end_apps" type="checkbox" checked />
+          <span>{t("Log out my apps, too")}</span>
         </label>
         <button type="submit" disabled={busy}>{t("Change password")}</button>
       </form>
@@ -577,6 +586,28 @@
           <li class="muted">{emptyText(consents, t("You have not allowed any application anything yet."))}</li>
         {/each}
       </ul>
+    </section>
+
+    <section>
+      <h2>{t("Logins of apps")}</h2>
+      <AppLogins
+        logins={appLogins.value ?? []}
+        empty={emptyText(appLogins, t("No app is logged in."))}
+        {busy}
+        {when}
+        end={(login) =>
+          void run(async () => {
+            await client.endAppLogin(login.id);
+            await appLogins.refetch();
+            return t("The login has ended.");
+          })}
+        endAll={() =>
+          void run(async () => {
+            await client.endAppLogins();
+            await appLogins.refetch();
+            return t("The logins of all apps have ended.");
+          })}
+      />
     </section>
 
     <section>
