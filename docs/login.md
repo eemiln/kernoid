@@ -130,8 +130,8 @@ administrator sets one, nothing is kept.
 | | With a new password |
 |---|---|
 | Sessions in browsers | end at once; the one it was changed in stays |
-| [Logins of apps](#logins-of-apps), kernoid's own and others | end at once, unless kept |
-| App passwords – mail programs (IMAP, POP3, submission), calendars and contacts, file managers, JMAP, LDAP | are removed, unless kept; what is connected with one ends: IMAP and JMAP at once, LDAP at its next search, within five minutes |
+| [Logins of apps](#logins-of-apps), kernoid's own and others | end at once, unless kept; a mail program that uses one ends as with an app password |
+| App passwords – mail programs (IMAP, POP3, submission), calendars and contacts, file managers, JMAP, LDAP | are removed, unless kept; what is connected with one ends: IMAP and JMAP at once, POP3 at its next command (what it was to delete stays), submission at its next sender or recipient (a message that has begun is refused at its end), LDAP at its next search, within five minutes |
 | Programs that log in with the password itself (accounts without a second factor) | end the same way |
 | Notifications pushed to browsers and programs | end with the session, app login or app password they were set up with |
 | Links to set a password | end |

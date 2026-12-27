@@ -50,6 +50,11 @@ affected.
 - **A new password removes app passwords**, too, with which mail programs and other devices log in; before, they stayed.
   Who changes their own password sees them by name and can keep them (`keep_app_passwords`, in the audit log like the other); after a forgotten password, or
   with one set by an administrator, all go, and what is connected with them ends.
+- **Submission and POP3 end with the login they were opened with.** A connection that was open went on after a new password, a
+  removed app password or an ended app login, for as long as it was kept open: it could send mail as the account, read
+  the inbox and delete from it. So did one with an app's token after its account was deactivated and activated again.
+  Now submission looks at each sender and recipient and before it takes a message, also one that began before
+  (`530 5.7.0`; the client may log in again), and POP3 at every command, `QUIT` with its deletions included.
 - An app password asked for in a session that ended at the same moment was made all the same. No longer.
 - **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
   deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the

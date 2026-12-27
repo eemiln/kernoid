@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! POP3 for the inbox (KPR 0002, 11.3; RFC 1939, with CAPA from RFC 2449, STLS from RFC 2595 and SASL PLAIN from
 //! RFC 5034). The maildrop is the inbox as it was at login; `UIDL` is the email id; `DELE`d messages leave the inbox
-//! at `QUIT` – an email in no other mailbox is destroyed.
+//! at `QUIT` – an email in no other mailbox is destroyed. A session ends with the login it was opened with, at its next
+//! command.
 
 use std::{collections::BTreeSet, net::IpAddr, sync::Arc};
 
-use kernoid_accounts::IdentityError;
-use kernoid_mail::{MailError, MailboxEntry, Role};
+use kernoid_accounts::{IdentityError, logged_in::LoggedIn};
+use kernoid_mail::{Mail, MailError, MailboxEntry, Role};
 use kernoid_store::holds::REFUSAL;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
@@ -18,6 +19,8 @@ const MAX_LINE: usize = 4096;
 
 struct Maildrop {
     account: Uuid,
+    /// What the session was opened with.
+    login: LoggedIn,
     inbox: Uuid,
     entries: Vec<MailboxEntry>,
     deleted: BTreeSet<usize>,
@@ -33,6 +36,11 @@ pub(crate) struct Session {
     sasl: bool,
     maildrop: Option<Maildrop>,
     out: Vec<u8>,
+}
+
+/// Whether a session may go on: its login still stands, and the account may still use mail.
+async fn still_allowed(mail: &Mail, maildrop: &Maildrop) -> Result<bool, MailError> {
+    Ok(maildrop.login.stands(mail.pool(), maildrop.account).await? && mail.may_use_mail(maildrop.account).await?)
 }
 
 enum Flow {
@@ -136,16 +144,17 @@ impl Session {
         let mut words = line.split_ascii_whitespace();
         let command = words.next().unwrap_or_default().to_ascii_uppercase();
         let arguments: Vec<&str> = words.collect();
-        // The login may be long ago: an account that may no longer use mail reads and removes nothing more.
-        if let Some(account) = self.maildrop.as_ref().map(|maildrop| maildrop.account) {
-            match self.inner.mail.may_use_mail(account).await {
+        // The login may be long ago: once it has ended, or the account may no longer use mail, nothing more is read, and
+        // nothing removed (`QUIT`).
+        if let Some(maildrop) = &self.maildrop {
+            match still_allowed(&self.inner.mail, maildrop).await {
                 Ok(true) => {}
                 Ok(false) => {
                     self.reply("-ERR [AUTH] Access has been withdrawn");
                     return Flow::Quit;
                 }
                 Err(error) => {
-                    tracing::warn!(%error, "checking the account of a POP3 session");
+                    tracing::warn!(%error, "checking the login of a POP3 session");
                     self.reply("-ERR [SYS/TEMP] Temporary failure, try again later");
                     return Flow::Continue;
                 }
@@ -299,8 +308,8 @@ impl Session {
     }
 
     async fn login(&mut self, user: &str, password: &str) {
-        let account = match self.inner.identity.mail_login(user, password, Some(self.remote)).await {
-            Ok(account) => account.id,
+        let (account, login) = match self.inner.identity.log_mail_in(user, password, Some(self.remote)).await {
+            Ok((account, login)) => (account.id, login),
             Err(IdentityError::TooManyAttempts { .. }) => return self.reply("-ERR [SYS/TEMP] Too many attempts"),
             Err(IdentityError::AccountDeactivated | IdentityError::InvalidCredentials) => {
                 return self.reply("-ERR [AUTH] Authentication failed");
@@ -315,7 +324,7 @@ impl Session {
             mail.ensure_account(account).await?;
             let inbox = mail.mailbox_with_role(account, Role::Inbox).await?;
             let entries = mail.mailbox_entries(account, inbox).await?;
-            Ok::<_, MailError>(Maildrop { account, inbox, entries, deleted: BTreeSet::new() })
+            Ok::<_, MailError>(Maildrop { account, login, inbox, entries, deleted: BTreeSet::new() })
         };
         match maildrop.await {
             Ok(maildrop) => {

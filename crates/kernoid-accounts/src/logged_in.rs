@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What something that outlives a request – an event stream, a WebSocket, an IMAP connection, a push subscription – is
-//! logged in with (KPR 0003, 11), and whether that still stands. Whoever ends a login announces its account in the
-//! same transaction (`kernoid_store::feed`), so that these hear of it at once; one that runs out they find by looking
-//! again now and then.
+//! What something that outlives a request – an event stream, a WebSocket, a mail program's connection (IMAP, POP3,
+//! submission), a push subscription – is logged in with (KPR 0003, 11), and whether that still stands. Whoever ends a
+//! login announces its account in the same transaction (`kernoid_store::feed`), so that these hear of it at once, or they
+//! look before they do anything; one that runs out they find by looking again now and then.
 
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;

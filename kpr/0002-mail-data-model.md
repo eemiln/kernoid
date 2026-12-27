@@ -265,6 +265,8 @@ DNS is resolved with caches; signatures are verified with AWS-LC.
   them (KPR 0003). The account's own password works only for accounts that need no
   second factor. Failed attempts count like failed logins (KPR 0001). `OAUTHBEARER` (RFC 7628) and `XOAUTH2` take a
   kernoid access token with the scope `mail` of an account with mail – and, if the program names a user, that user's.
+- **A login that ended** (KPR 0003, 11) sends nothing more: whether it stands is checked at `MAIL FROM`, at `RCPT TO` and
+  before a message is taken, also one that began before (`530 5.7.0`). The connection may log in again.
 - **Senders:** `MAIL FROM` and every address in `From` MUST be addresses of the account, of an account it may send as
   (12.2), or of a group whose members may send as it (`group.send_as_set`).
 - kernoid adds `Received`, and `Message-ID` and `Date` if missing, and delivers: to local recipients at once, as in
@@ -481,7 +483,7 @@ certificates there is no IMAP.
 RFC 1939 with `CAPA`, `STLS` and `SASL PLAIN` (RFC 5034), on ports 110 and 995 when `imap.pop3_listen` or
 `imap.pop3_tls_listen` is set (off by default), in the `imap` role. It serves the inbox only, as it was at login.
 `UIDL` is the email's id; messages marked with `DELE` leave the inbox at `QUIT` (an email in no other mailbox is
-destroyed).
+destroyed). Every command checks that the login stands; once it has ended the session closes, and nothing is deleted.
 
 ## 12. Sharing and administration
 
