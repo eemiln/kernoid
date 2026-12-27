@@ -267,7 +267,9 @@ void main() {
           final request = toLogin.headers['location']!.split('authRequest=')[1];
           final done = await web.post(
             server.resolve('/v1/auth-requests/$request'),
-            headers: {'authorization': 'Bearer $token'},
+            headers: {'authorization': 'Bearer $token', 'content-type': 'application/json'},
+            // "Continue as …": the answer goes to a program on this machine.
+            body: jsonEncode({'confirmed': true}),
           );
           final callback = (jsonDecode(done.body) as Map<String, Object?>)['callback_url']! as String;
           expect(await web.read(Uri.parse(callback)), contains('You are logged in.'));
