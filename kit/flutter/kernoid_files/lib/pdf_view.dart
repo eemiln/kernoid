@@ -57,6 +57,8 @@ class _PdfViewState extends State<PdfView> {
   }
 
   void _again() {
+    // Tapped twice.
+    if (_error == null) return;
     setState(() => _error = null);
     _open();
   }
@@ -317,6 +319,8 @@ class _PageViewState extends State<_PageView> {
   }
 
   void _again() {
+    // Tapped twice.
+    if (_error == null) return;
     setState(() => _error = null);
     _pixels = 0;
     _render();
@@ -344,22 +348,29 @@ class _PageViewState extends State<_PageView> {
         null || PdfError.closed => const KLoading(),
         final error => Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  switch (error) {
-                    PdfError.tooLarge => l.pdfTooLarge,
-                    PdfError.tooSlow => l.pdfTooSlow,
-                    PdfError.busy => l.pdfBusy,
-                    _ => l.pdfFailed,
-                  },
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: KColor.black),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            // Smaller where the page is flat.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: widget.width - 48,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      switch (error) {
+                        PdfError.tooLarge => l.pdfTooLarge,
+                        PdfError.tooSlow => l.pdfTooSlow,
+                        PdfError.busy => l.pdfBusy,
+                        _ => l.pdfFailed,
+                      },
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: KColor.black),
+                    ),
+                    if (_mayPass(error)) ...[const SizedBox(height: 12), KButton(onPressed: _again, label: all.retry)],
+                  ],
                 ),
-                if (_mayPass(error)) ...[const SizedBox(height: 12), KButton(onPressed: _again, label: all.retry)],
-              ],
+              ),
             ),
           ),
         ),
