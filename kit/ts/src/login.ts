@@ -558,13 +558,14 @@ export class LoginClient {
     return (await this.http.request<{ codes: string[] }>("POST", "/v1/account/recovery-codes")).codes;
   }
 
-  /** Needs the current password and a recent session, with a second factor if the account has one; the account's other sessions end, and the logins of its apps unless they are kept. */
-  changePassword(currentPassword: string, newPassword: string, options: { keepAppLogins?: boolean } = {}): Promise<void> {
+  /** Needs the current password and a recent session, with a second factor if the account has one; the account's other sessions end, and the logins of its apps and its app passwords unless they are kept. */
+  changePassword(currentPassword: string, newPassword: string, options: { keepAppLogins?: boolean; keepAppPasswords?: boolean } = {}): Promise<void> {
     return this.http.request("PUT", "/v1/account/password", {
       current_password: currentPassword,
       new_password: newPassword,
-      // Left out where not asked for: a server before 0.12 does not know it.
+      // Left out where not asked for: a server before 0.12 does not know them.
       ...(options.keepAppLogins ? { keep_app_logins: true } : {}),
+      ...(options.keepAppPasswords ? { keep_app_passwords: true } : {}),
     });
   }
 

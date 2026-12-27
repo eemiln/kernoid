@@ -862,3 +862,16 @@ async fn idle_ends_with_its_login(pool: PgPool) {
     stays.send("DONE\r\n").await;
     assert!(stays.until("b").await.starts_with("b OK"));
 }
+
+/// … or that ends with a new password of the account.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn idle_ends_with_a_new_password(pool: PgPool) {
+    let setup = setup(pool).await;
+    let mut client = setup.logged_in(Protocol::Imap).await;
+    client.run("a SELECT INBOX").await;
+    client.send("b IDLE\r\n").await;
+    assert_eq!(client.line().await, "+ idling\r\n");
+    setup.identity.set_password(setup.alice, "another long password", WHO).await.unwrap();
+    setup.events.announce(setup.alice);
+    assert_eq!(client.line().await, "* BYE Access has been withdrawn\r\n");
+}

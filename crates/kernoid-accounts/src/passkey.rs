@@ -456,7 +456,7 @@ impl Identity {
                     events.extend(state.recovery_codes.then_some(AccountEvent::RecoveryCodesRemoved));
                     events.extend(state.passkeys.iter().map(|id| AccountEvent::PasskeyRemoved { id: *id }));
                     // The devices are lost: their app passwords go with the passkeys.
-                    events.extend(state.app_passwords.iter().map(|id| AccountEvent::AppPasswordRemoved { id: *id }));
+                    events.extend(state.no_app_passwords());
                     Ok::<_, IdentityError>(events)
                 },
                 reset,

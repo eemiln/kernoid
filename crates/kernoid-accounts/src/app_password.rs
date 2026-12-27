@@ -8,7 +8,7 @@ use std::net::IpAddr;
 
 use jiff::Timestamp;
 use kernoid_crypt::secret;
-use kernoid_store::events::{InlineFuture, inline};
+use kernoid_store::events::{Error, InlineFuture, inline};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -16,6 +16,7 @@ use crate::{
     Address, Identity, IdentityError, Result,
     account::{Account, AccountEvent, AccountInfo, project},
     logged_in::LoggedIn,
+    role::Admin,
     services::Service,
     throttle::{FAILURES_PER_ADDRESS, FAILURES_PER_NAME, address_key, name_key},
 };
@@ -107,6 +108,18 @@ pub(crate) async fn password_suffices(pool: &PgPool, account: Uuid) -> sqlx::Res
 impl Identity {
     /// Makes an app password named `name` for `account`; returns its id and the password – shown this once.
     pub async fn add_app_password(&self, account: Uuid, name: &str, creator: &str) -> Result<(Uuid, String)> {
+        self.make_app_password(account, name, None, creator).await
+    }
+
+    /// The same; made in the session `within`, only if that has not ended when it is stored: one that a new password ends
+    /// leaves no app password behind that was on its way.
+    async fn make_app_password(
+        &self,
+        account: Uuid,
+        name: &str,
+        within: Option<Uuid>,
+        creator: &str,
+    ) -> Result<(Uuid, String)> {
         let name = crate::valid_name(name)?;
         let (instance, tenant) = self.account_owner(account).await?;
         let secret = generate()?;
@@ -115,6 +128,15 @@ impl Identity {
             let (hashed, name) = (hashed.clone(), stored_name.clone());
             Box::pin(async move {
                 project(connection, events).await?;
+                if let Some(session) = within {
+                    let open = sqlx::query_scalar!(
+                        "SELECT id FROM sessions WHERE id = $1 AND terminated_at IS NULL FOR SHARE",
+                        session,
+                    );
+                    if open.fetch_optional(&mut *connection).await?.is_none() {
+                        return Err(Error::Refused(Box::new(IdentityError::InvalidSession)));
+                    }
+                }
                 sqlx::query!(
                     "INSERT INTO account_app_passwords (id, account_id, name, hash) VALUES ($1, $2, $3, $4)",
                     id,
@@ -160,6 +182,29 @@ impl Identity {
         .await
     }
 
+    /// Removes all of them.
+    pub async fn remove_app_passwords(&self, account: Uuid, creator: &str) -> Result<()> {
+        let (instance, tenant) = self.account_owner(account).await?;
+        self.account_command(instance, tenant, account, creator, None, |state| Ok(state.no_app_passwords().collect()))
+            .await
+    }
+
+    pub async fn admin_app_passwords(&self, admin: &Admin, account: Uuid) -> Result<Vec<AppPasswordInfo>> {
+        self.managed_account(admin, account).await?;
+        self.app_passwords(account).await
+    }
+
+    /// Removes one, as [`admin_end_app_login`](Self::admin_end_app_login) ends an app's login.
+    pub async fn admin_remove_app_password(&self, admin: &Admin, account: Uuid, id: Uuid) -> Result<()> {
+        let identity = self.over_account(admin, account).await?;
+        identity.remove_app_password(account, id, &admin.creator()).await
+    }
+
+    pub async fn admin_remove_app_passwords(&self, admin: &Admin, account: Uuid) -> Result<()> {
+        let identity = self.over_account(admin, account).await?;
+        identity.remove_app_passwords(account, &admin.creator()).await
+    }
+
     pub async fn app_passwords(&self, account: Uuid) -> Result<Vec<AppPasswordInfo>> {
         sqlx::query!(
             "SELECT id, name, created_at, last_used_at FROM account_app_passwords WHERE account_id = $1 ORDER BY created_at",
@@ -185,7 +230,7 @@ impl Identity {
         self.data_session(instance, token).await?;
         let session = self.factor_session(instance, token).await?;
         let account = session.account.id;
-        self.add_app_password(account, name, &format!("account:{account}")).await
+        self.make_app_password(account, name, Some(session.id), &format!("account:{account}")).await
     }
 
     pub async fn own_app_passwords(&self, instance: Uuid, token: &str) -> Result<Vec<AppPasswordInfo>> {

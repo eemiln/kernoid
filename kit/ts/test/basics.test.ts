@@ -52,12 +52,14 @@ describe("LoginClient", () => {
     await client.endAppLogins();
     await client.changePassword("old", "new");
     await client.changePassword("old", "new", { keepAppLogins: true });
+    await client.changePassword("old", "new", { keepAppPasswords: true });
     expect(seen).toEqual([
       "GET /v1/account/app-logins -",
       "DELETE /v1/account/app-logins/a%2Fb -",
       "DELETE /v1/account/app-logins -",
       'PUT /v1/account/password {"current_password":"old","new_password":"new"}',
       'PUT /v1/account/password {"current_password":"old","new_password":"new","keep_app_logins":true}',
+      'PUT /v1/account/password {"current_password":"old","new_password":"new","keep_app_passwords":true}',
     ]);
   });
 

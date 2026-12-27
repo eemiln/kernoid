@@ -261,7 +261,8 @@ DNS is resolved with caches; signatures are verified with AWS-LC.
   (RFC 8314), in the `smtp` role; without certificates there is no submission. `AUTH` (`PLAIN`, `LOGIN`) only over TLS.
 - **Credentials:** an **app password** – made per device, shown once, 120 random bits, stored as SHA-256
   (`account.app_password_added`, `account.app_password_removed`; the hash in `account_app_passwords`). Resetting an
-  account's second factors removes its app passwords. The account's own password works only for accounts that need no
+  account's second factors removes its app passwords, and so does a new password, unless whoever changes their own keeps
+  them (KPR 0003). The account's own password works only for accounts that need no
   second factor. Failed attempts count like failed logins (KPR 0001). `OAUTHBEARER` (RFC 7628) and `XOAUTH2` take a
   kernoid access token with the scope `mail` of an account with mail – and, if the program names a user, that user's.
 - **Senders:** `MAIL FROM` and every address in `From` MUST be addresses of the account, of an account it may send as

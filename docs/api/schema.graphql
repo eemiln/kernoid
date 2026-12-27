@@ -138,6 +138,24 @@ type AppLoginList {
 	next: String
 }
 
+type AppPassword {
+	id: String!
+	name: String!
+	createdAt: DateTime!
+	lastUsedAt: DateTime
+}
+
+"""
+A page of a list: the objects, and the `cursor` of the next page – null at the end.
+"""
+type AppPasswordList {
+	items: [AppPassword!]!
+	"""
+	Ask with it as `cursor` for the objects after these; null: there are none.
+	"""
+	next: String
+}
+
 type Application {
 	"""
 	The `client_id`.
@@ -1577,9 +1595,10 @@ type MutationRoot {
 	terminateMySession(id: String!): Boolean!
 	"""
 	Changes the own password: needs a recent session – with a second factor, if the account has one –
-	and the current password; other sessions end, and the logins of apps unless they are kept.
+	and the current password; other sessions end, and the logins of apps and the app passwords unless
+	they are kept.
 	"""
-	changePassword(currentPassword: String!, newPassword: String!, keepAppLogins: Boolean! = false): Boolean!
+	changePassword(currentPassword: String!, newPassword: String!, keepAppLogins: Boolean! = false, keepAppPasswords: Boolean! = false): Boolean!
 	"""
 	Ends a login of an app of one's own account.
 	"""
@@ -1658,6 +1677,14 @@ type MutationRoot {
 	Ends all logins of an account's apps; its sessions stay (needs `accounts.manage` and every permission it holds).
 	"""
 	endAccountAppLogins(account: String!): Boolean!
+	"""
+	Removes an app password of an account (needs `accounts.manage` and every permission the account holds).
+	"""
+	removeAccountAppPassword(account: String!, id: String!): Boolean!
+	"""
+	Removes all app passwords of an account (needs `accounts.manage` and every permission the account holds).
+	"""
+	removeAccountAppPasswords(account: String!): Boolean!
 	"""
 	Withdraws an account's consent to an application, and the application's tokens for it (needs
 	`accounts.manage` and every permission the account holds).
@@ -2984,6 +3011,10 @@ type QueryRoot {
 	The logins of an account's apps that are still good (needs `accounts.manage`).
 	"""
 	accountAppLogins(account: String!, limit: Int, cursor: String): AppLoginList!
+	"""
+	An account's app passwords, never the passwords themselves (needs `accounts.manage`).
+	"""
+	accountAppPasswords(account: String!, limit: Int, cursor: String): AppPasswordList!
 	"""
 	The applications an account agreed to (needs `accounts.manage`).
 	"""

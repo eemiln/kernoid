@@ -452,6 +452,8 @@ fn rest() -> OpenApiRouter<AppState> {
         .routes(routes!(consents::revoke))
         .routes(routes!(app_logins::list, app_logins::end_all))
         .routes(routes!(app_logins::end))
+        .routes(routes!(app_passwords::of_account, app_passwords::remove_all_of_account))
+        .routes(routes!(app_passwords::remove_of_account))
         .routes(routes!(admin::directory::groups, admin::directory::add_group))
         .routes(routes!(admin::directory::group, admin::directory::change_group, admin::directory::remove_group))
         .routes(routes!(admin::directory::add_member, admin::directory::remove_member))

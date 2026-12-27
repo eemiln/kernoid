@@ -106,8 +106,8 @@ on another site uses bearer tokens instead.
 ### A forgotten password
 
 Where a tenant allows it, people set a new password themselves: “Forgot your password?” on the login page sends a link to
-the account's **verified contact address**; it is good once and for 30 minutes. The new password ends every session and every
-[login of an app](#logins-of-apps), a second factor is asked for as before, and the account is told. The page says the same whether or not an account exists.
+the account's **verified contact address**; it is good once and for 30 minutes. The new password ends every session, every
+login of an app and every app password ([below](#what-a-new-password-ends)), a second factor is asked for as before, and the account is told. The page says the same whether or not an account exists.
 
 It is off by default, because whoever reads that mailbox can then set the password: `PUT /v1/tenant/login-policy` with
 `password_reset`, GraphQL `setLoginPolicy(passwordReset: true)`, `kernoid tenant login-policy … --password-reset true`,
@@ -119,6 +119,31 @@ link's fragment (`/login/password#kpl1.…`) and the `password`; the SDK has the
 An administrator has such a link sent to the same address with `POST /v1/accounts/<id>/password-link` (GraphQL
 `sendPasswordLink`), whatever the tenant's rule: it needs `accounts.manage` and every permission the account holds, and
 is good for 24 hours. The operator prints one with `kernoid account password-link`.
+
+### What a new password ends
+
+A new password ends what was logged in with the old one, or could have been set up by somebody who knew it. Who changes
+their own password sees the app passwords by name and can keep them, and the logins of apps
+(`PUT /v1/account/password` with `keep_app_passwords`, `keep_app_logins`); after a forgotten password, and when an
+administrator sets one, nothing is kept.
+
+| | With a new password |
+|---|---|
+| Sessions in browsers | end at once; the one it was changed in stays |
+| [Logins of apps](#logins-of-apps), kernoid's own and others | end at once, unless kept |
+| App passwords – mail programs (IMAP, POP3, submission), calendars and contacts, file managers, JMAP, LDAP | are removed, unless kept; what is connected with one ends: IMAP and JMAP at once, LDAP at its next search, within five minutes |
+| Programs that log in with the password itself (accounts without a second factor) | end the same way |
+| Notifications pushed to browsers and programs | end with the session, app login or app password they were set up with |
+| Links to set a password | end |
+| Passkeys, the authenticator app, recovery codes | **stay** – an administrator resets them all at once |
+| Linked identity providers | **stay**: the provider has its own password |
+| Devices of end-to-end encrypted vaults and spaces | **stay**: they hold keys of their own |
+| A wallet that is just fetching a credential | goes on: its token is good for five minutes and one request; credentials it holds stay |
+| Browsers known from earlier logins | stay known; that only spares them the wait after others' failed logins |
+| Service accounts' secrets, SCIM tokens | do not belong to a person's password |
+
+Whoever suspects that somebody else was in the account also looks through what **stays** on the account page, the contact
+address, mail rules that forward, and what is shared.
 
 ## Second factors
 
@@ -311,15 +336,15 @@ The consent stays: the application may ask for a new login.
 
 They also end:
 
-- with a **new password**. Who changes their own can keep them (`keep_app_logins`, a box on the account page); after a
-  forgotten password, and when an administrator sets one, all end;
+- with a **new password**, unless whoever changes their own keeps them (see
+  [What a new password ends](#what-a-new-password-ends));
 - when an administrator resets the account's second factors;
 - when the account is **deactivated** – for good: reactivating it brings none of them back.
 
 An operator ends all logins of an application, kernoid's own apps if none is named, in an instance or one tenant with
 [`kernoid app end-logins`]({{ '/cli/' | relative_url }}), or with `--on-device` those of all applications that are
 answered on the person's device – **required once after updating from 0.11 or earlier**, which did not ask the person
-to confirm these logins ([Operations]({{ '/operations/' | relative_url }}#after-updating-from-011-end-the-logins-of-apps)). The audit log records each time an account's logins of an
+to confirm these logins ([Operations]({{ '/operations/' | relative_url }}#after-updating-from-011-end-the-logins-of-apps)). App passwords are not affected. The audit log records each time an account's logins of an
 application ended, with their number (`account.app_logins_ended`).
 
 ### Logins of programs on a device

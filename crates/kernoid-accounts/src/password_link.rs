@@ -223,8 +223,8 @@ impl Identity {
         Ok(Some(LinkToSend { account, tenant: row.tenant_id, email: row.email, language, link }))
     }
 
-    /// Sets the password of the account whose link `token` belongs to, ends the link, every session and every app's
-    /// login of the account, and returns the account. A token that is wrong, used, too old or of a deactivated account
+    /// Sets the password of the account whose link `token` belongs to, ends the link, every session, every app's
+    /// login and every app password of the account, and returns the account. A token that is wrong, used, too old or of a deactivated account
     /// is the one [`IdentityError::InvalidCode`].
     pub async fn set_password_by_link(
         &self,

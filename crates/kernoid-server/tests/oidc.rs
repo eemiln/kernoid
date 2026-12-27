@@ -1294,7 +1294,7 @@ async fn ending_logins_of_apps_needs_the_role_when_it_takes_effect(pool: PgPool)
 async fn the_audit_log_says_what_a_new_password_kept(pool: PgPool) {
     let apps = Apps::new(&pool).await;
     const NEW: &str = "another long password";
-    let keep = json!({ "current_password": PASSWORD, "new_password": NEW, "keep_app_logins": true });
+    let keep = json!({ "current_password": PASSWORD, "new_password": NEW, "keep_app_logins": true, "keep_app_passwords": true });
     let end = json!({ "current_password": NEW, "new_password": PASSWORD });
     for body in [keep, end] {
         let changed = apps.call(&apps.cookie, "PUT", "/v1/account/password", body).await;
@@ -1305,5 +1305,133 @@ async fn the_audit_log_says_what_a_new_password_kept(pool: PgPool) {
     let changes = log.body["items"].as_array().unwrap().iter();
     let mut changes = changes.filter(|entry| entry["event_type"] == "account.password_changed");
     assert_eq!(changes.next().unwrap()["payload"], Value::Null, "nothing kept");
-    assert_eq!(changes.next().unwrap()["payload"]["app_logins"], true);
+    assert_eq!(changes.next().unwrap()["payload"], json!({ "app_logins": true, "app_passwords": true }));
+}
+
+/// Whether a mail program still gets in with an app password.
+async fn gets_in(apps: &Apps, secret: &str) -> bool {
+    apps.identity.program_login("alice@firma.de", secret, None, &[], None).await.is_ok()
+}
+
+/// Whoever knew the old password may have made themselves an app password.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_new_password_ends_app_passwords(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    const NEW: &str = "another long password";
+    let add = async |name: &str| apps.identity.add_app_password(apps.alice, name, "test").await.unwrap().1;
+    let change = async |body: Value| {
+        let changed = apps.call(&apps.cookie, "PUT", "/v1/account/password", body).await;
+        assert_eq!(changed.status, StatusCode::NO_CONTENT, "{}", changed.body);
+    };
+
+    // By the person: with it, unless they say otherwise – apart from what they say of their apps.
+    let (mail, phone) = (add("Thunderbird").await, add("Phone").await);
+    let mut app = apps.log_in(false).await;
+    change(json!({ "current_password": PASSWORD, "new_password": NEW, "keep_app_passwords": true })).await;
+    assert!(gets_in(&apps, &mail).await && gets_in(&apps, &phone).await);
+    assert!(!apps.alive(&mut app).await);
+    let mut app = apps.log_in(false).await;
+    change(json!({ "current_password": NEW, "new_password": PASSWORD, "keep_app_logins": true })).await;
+    assert!(!gets_in(&apps, &mail).await && !gets_in(&apps, &phone).await);
+    assert!(apps.alive(&mut app).await);
+    let log = sqlx::query!("SELECT creator FROM events WHERE event_type = 'account.app_password_removed'")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(log.len(), 2);
+    assert!(log.iter().all(|event| event.creator == format!("account:{}", apps.alice)), "{log:?}");
+
+    // An administrator's new password always does, however it is set.
+    let account = format!("/v1/accounts/{}", apps.alice);
+    let mail = add("Thunderbird").await;
+    let set = apps.call(&apps.admin, "PUT", &format!("{account}/password"), json!({ "password": PASSWORD })).await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    assert!(!gets_in(&apps, &mail).await);
+    let mail = add("Thunderbird").await;
+    let change = kernoid_accounts::account::AccountUpdate { password: Some(NEW.into()), ..Default::default() };
+    apps.identity.update_account(apps.alice, &change, "test").await.unwrap();
+    assert!(!gets_in(&apps, &mail).await);
+
+    // So does one set after it was forgotten.
+    let mail = add("Thunderbird").await;
+    let link = apps.identity.make_password_link(apps.alice, "test").await.unwrap();
+    let instance = apps.identity.account(apps.alice).await.unwrap().instance;
+    apps.identity.set_password_by_link(instance, link.token.expose(), PASSWORD, None).await.unwrap();
+    assert!(!gets_in(&apps, &mail).await);
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_administrator_sees_and_removes_an_accounts_app_passwords(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let mut secrets = Vec::new();
+    for name in ["Thunderbird", "Phone", "Tablet"] {
+        secrets.push(apps.identity.add_app_password(apps.alice, name, "test").await.unwrap().1);
+    }
+    assert!(gets_in(&apps, &secrets[0]).await);
+    let path = format!("/v1/accounts/{}/app-passwords", apps.alice);
+    let list = apps.call(&apps.admin, "GET", &path, Value::Null).await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+    let entries = list.body["items"].as_array().unwrap().clone();
+    let entry = |name: &str| entries.iter().find(|entry| entry["name"] == name).unwrap().clone();
+    assert_eq!(entries.len(), 3);
+    assert!(entry("Thunderbird")["last_used_at"].is_string() && entry("Thunderbird")["created_at"].is_string());
+    assert!(entry("Phone")["last_used_at"].is_null());
+    // Never what one logs in with.
+    let mut members: Vec<_> = entries[0].as_object().unwrap().keys().cloned().collect();
+    members.sort();
+    assert_eq!(members, ["created_at", "id", "last_used_at", "name"]);
+
+    // Alice administers nobody.
+    let one = |name: &str| format!("{path}/{}", entry(name)["id"].as_str().unwrap());
+    for (method, path) in [("GET", &path), ("DELETE", &path), ("DELETE", &one("Phone"))] {
+        assert_eq!(apps.call(&apps.cookie, method, path, Value::Null).await.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(apps.call(&apps.admin, "DELETE", &one("Phone"), Value::Null).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(apps.call(&apps.admin, "DELETE", &one("Phone"), Value::Null).await.status, StatusCode::NOT_FOUND);
+    assert!(gets_in(&apps, &secrets[0]).await && !gets_in(&apps, &secrets[1]).await);
+    assert_eq!(apps.call(&apps.admin, "DELETE", &path, Value::Null).await.status, StatusCode::NO_CONTENT);
+    assert!(!gets_in(&apps, &secrets[0]).await && !gets_in(&apps, &secrets[2]).await);
+    let by_alice = sqlx::query_scalar!(
+        "SELECT count(*) FROM events WHERE event_type = 'account.app_password_removed' AND creator LIKE $1",
+        format!("%{}%", apps.alice),
+    );
+    assert_eq!(by_alice.fetch_one(&pool).await.unwrap(), Some(0), "the audit log names the administrator");
+
+    // The same over GraphQL.
+    let secret = apps.identity.add_app_password(apps.alice, "Phone", "test").await.unwrap().1;
+    let graphql = async |query: String| {
+        let answer = apps.call(&apps.admin, "POST", "/graphql", json!({ "query": query })).await;
+        assert!(answer.body["errors"].is_null(), "{}", answer.body);
+        answer.body["data"].clone()
+    };
+    let alice = apps.alice;
+    let query = format!("{{ accountAppPasswords(account: \"{alice}\") {{ items {{ id name lastUsedAt }} }} }}");
+    let listed = graphql(query).await;
+    let id = listed["accountAppPasswords"]["items"][0]["id"].as_str().unwrap();
+    graphql(format!("mutation {{ removeAccountAppPassword(account: \"{alice}\", id: \"{id}\") }}")).await;
+    assert!(!gets_in(&apps, &secret).await);
+    let secret = apps.identity.add_app_password(apps.alice, "Phone", "test").await.unwrap().1;
+    graphql(format!("mutation {{ removeAccountAppPasswords(account: \"{alice}\") }}")).await;
+    assert!(!gets_in(&apps, &secret).await);
+}
+
+/// An app password asked for in a session that ends meanwhile – with a new password, say – is not made.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn no_app_password_from_a_session_that_ended(pool: PgPool) {
+    use kernoid_store::events::{AggregateId, aggregate::Aggregate as _};
+    let apps = Apps::new(&pool).await;
+    let instance = apps.identity.account(apps.alice).await.unwrap().instance;
+    let client = kernoid_accounts::session::ClientMeta::default();
+    let session = apps.identity.create_session(instance, "alice@firma.de", PASSWORD, None, &client).await.unwrap();
+    // The account is being changed: whoever makes the app password waits, its session already looked at.
+    let mut change = pool.begin().await.unwrap();
+    let account = AggregateId::new(instance, kernoid_accounts::account::Account::TYPE, apps.alice.to_string());
+    kernoid_store::events::lock(&mut change, &account).await.unwrap();
+    let (identity, token) = (apps.identity.clone(), session.token.clone());
+    let made = tokio::spawn(async move { identity.add_own_app_password(instance, &token, "Mine").await });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    apps.identity.terminate_session(instance, &session.token).await.unwrap();
+    change.commit().await.unwrap();
+    assert!(made.await.unwrap().is_err());
+    assert!(apps.identity.app_passwords(apps.alice).await.unwrap().is_empty());
 }

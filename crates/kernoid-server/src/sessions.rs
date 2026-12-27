@@ -268,11 +268,15 @@ pub(crate) struct PasswordChange {
     /// Leave the apps logged in (`/v1/account/app-logins`); without it their logins end, too.
     #[serde(default)]
     keep_app_logins: bool,
+    /// Leave mail programs and other devices logged in with their app passwords (`/v1/account/app-passwords`); without it
+    /// these are removed, too.
+    #[serde(default)]
+    keep_app_passwords: bool,
 }
 
 /// Changes the password of one's own account: needs a recent session – with a second factor, if the
 /// account has one – and the current password. Every other session
-/// of the account ends, and with them the logins of its apps, unless they are kept.
+/// of the account ends, and with them the logins of its apps and its app passwords, unless they are kept.
 #[utoipa::path(put, path = "/v1/account/password", tag = "account", request_body = PasswordChange, responses(
     (status = 204),
     (status = 401, description = "wrong current password, no recent session, or one without the second factor the account has", body = Problem),
@@ -283,11 +287,9 @@ pub(crate) async fn change_password(
     SessionToken(token): SessionToken,
     Json(body): Json<PasswordChange>,
 ) -> Response {
-    let PasswordChange { current_password, new_password, keep_app_logins } = &body;
-    let result = state
-        .identity
-        .change_own_password(instance.id, &token, current_password, new_password, Keep { app_logins: *keep_app_logins })
-        .await;
+    let PasswordChange { current_password, new_password, keep_app_logins, keep_app_passwords } = &body;
+    let keep = Keep { app_logins: *keep_app_logins, app_passwords: *keep_app_passwords };
+    let result = state.identity.change_own_password(instance.id, &token, current_password, new_password, keep).await;
     match result {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => problem(error),

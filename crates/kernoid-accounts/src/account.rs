@@ -287,6 +287,11 @@ pub struct Account {
 }
 
 impl Account {
+    /// What removes every app password of the account.
+    pub(crate) fn no_app_passwords(&self) -> impl Iterator<Item = AccountEvent> {
+        self.app_passwords.iter().map(|id| AccountEvent::AppPasswordRemoved { id: *id })
+    }
+
     pub(crate) fn has_address(&self, address: &Address) -> bool {
         self.primary.as_ref() == Some(address) || self.aliases.contains(address)
     }
@@ -1316,6 +1321,9 @@ pub struct Keep {
     /// The logins of applications (`app_login`).
     #[serde(default)]
     pub app_logins: bool,
+    /// The app passwords, with which mail programs and other devices log in.
+    #[serde(default)]
+    pub app_passwords: bool,
 }
 
 /// What a change of an account ends in its transaction: its sessions but for `except`, and with `app_logins` those of
@@ -1373,7 +1381,8 @@ fn storing_password(
 
 impl Identity {
     /// Changes several things of an account in one command: they take effect together or not at all. A new password and
-    /// deactivating the account end its sessions and the logins of its apps with it.
+    /// deactivating the account end its sessions and the logins of its apps with it, a new password its app passwords,
+    /// too.
     pub async fn update_account(&self, account: Uuid, change: &AccountUpdate, creator: &str) -> Result<()> {
         self.change_account(account, change, false, creator).await
     }
@@ -1459,6 +1468,7 @@ impl Identity {
             if sets_password {
                 with_login(state).at("password")?;
                 events.push(AccountEvent::PasswordChanged(None));
+                events.extend(state.no_app_passwords());
             }
             events.extend(change.active.map(|active| state.activation(active)).unwrap_or_default());
             Ok(events)
@@ -1756,8 +1766,8 @@ impl Identity {
         Ok(loaded.state.deactivated)
     }
 
-    /// Sets the account's password and ends its sessions and the logins of its apps. The event records that it changed;
-    /// the hash goes to `account_passwords` in the same transaction.
+    /// Sets the account's password and ends its sessions, the logins of its apps and its app passwords. The event
+    /// records that it changed; the hash goes to `account_passwords` in the same transaction.
     pub async fn set_password(&self, account: Uuid, password: &str, creator: &str) -> Result<()> {
         self.set_password_keeping(account, password, None, Keep::default(), creator).await
     }
@@ -1777,7 +1787,7 @@ impl Identity {
     }
 
     /// Stores a password's hash, using up the one-time link whose token's hash is given as `link`, and ends the
-    /// account's sessions but for `except`, and the logins of its apps unless they are kept.
+    /// account's sessions but for `except`, and the logins of its apps and its app passwords unless they are kept.
     pub(crate) async fn store_password(
         &self,
         account: Uuid,
@@ -1799,7 +1809,9 @@ impl Identity {
                 |state: &Account| {
                     existing(state)?;
                     with_login(state)?;
-                    Ok(vec![AccountEvent::PasswordChanged((keep != Keep::default()).then_some(keep))])
+                    let changed = AccountEvent::PasswordChanged((keep != Keep::default()).then_some(keep));
+                    let ended = (!keep.app_passwords).then(|| state.no_app_passwords());
+                    Ok(std::iter::once(changed).chain(ended.into_iter().flatten()).collect())
                 },
                 store_hash,
             )

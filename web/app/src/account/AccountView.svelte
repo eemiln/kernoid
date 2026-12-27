@@ -9,12 +9,14 @@
   import { emptyText, loaded, useJmap } from "../app.svelte.js";
   import { avatarOfAccount, removeAvatar, setAvatar, squareImage } from "../avatars.svelte.js";
   import AppLogins from "../AppLogins.svelte";
+  import AppPasswords from "../AppPasswords.svelte";
   import Avatar from "../ui/Avatar.svelte";
   import Failure from "../Failure.svelte";
   import { t } from "../i18n.js";
   import { notificationsSupported, notificationsWanted, setNotifications } from "../mail/notify.svelte.js";
   import { THEMES, setTheme, theme } from "../theme.svelte.js";
   import { type AppPassword, askForFactor, client, deviceName, languageName, relogin, when } from "./account.js";
+  import { changedText, devicesText } from "./newPassword.js";
   import Connect from "./Connect.svelte";
   import MailSettings from "./MailSettings.svelte";
   import Encryption from "./Encryption.svelte";
@@ -99,6 +101,9 @@
       busy = false;
     }
   }
+
+  /** Whether there are app passwords, or it is not known. */
+  const devices = $derived(appPasswords.value?.length !== 0);
 
   /** A form's submission: its trimmed fields, and the form (to reset it). */
   const submit = (work: (field: (name: string) => string, form: HTMLFormElement) => Promise<string | undefined>) => (event: SubmitEvent) => {
@@ -306,13 +311,15 @@
       <form
         class="stack"
         onsubmit={submit(async (field, form) => {
-          const keepAppLogins = field("end_apps") === "";
-          await client.changePassword(field("current"), field("new"), { keepAppLogins });
+          const apps = field("end_apps") !== "";
+          // Without the box there is nothing to keep.
+          const keepAppPasswords = devices && field("end_devices") === "";
+          await client.changePassword(field("current"), field("new"), { keepAppLogins: !apps, keepAppPasswords });
+          const ended = { apps, devices: devices ? !keepAppPasswords : undefined };
+          if (!keepAppPasswords) created = undefined;
           form.reset();
-          await Promise.all([sessions.refetch(), appLogins.refetch()]);
-          return keepAppLogins
-            ? t("Password changed – your other sessions have ended. Your apps stay logged in.")
-            : t("Password changed – your other sessions and the logins of your apps have ended.");
+          await Promise.all([sessions.refetch(), appLogins.refetch(), appPasswords.refetch()]);
+          return changedText(ended);
         })}
       >
         <label>
@@ -323,10 +330,19 @@
           <span>{t("New password")}</span>
           <input name="new" type="password" autocomplete="new-password" required minlength="12" />
         </label>
-        <label class="inline">
-          <input name="end_apps" type="checkbox" checked />
-          <span>{t("Log out my apps, too")}</span>
-        </label>
+        <fieldset>
+          <legend>{t("Also log out")}</legend>
+          <label class="inline">
+            <input name="end_apps" type="checkbox" checked />
+            <span>{t("My apps")}</span>
+          </label>
+          {#if devices}
+            <label class="inline">
+              <input name="end_devices" type="checkbox" checked />
+              <span>{devicesText(appPasswords.value?.map((entry) => entry.name))}</span>
+            </label>
+          {/if}
+        </fieldset>
         <button type="submit" disabled={busy}>{t("Change password")}</button>
       </form>
     </section>
@@ -377,6 +393,7 @@
 
     <section>
       <h2>{t("Passkeys")}</h2>
+      <p class="muted">{t("A new password does not end passkeys. Remove those you do not know or no longer use.")}</p>
       <ul class="rows">
         {#each passkeys.value ?? [] as passkey (passkey.id)}
           <li>
@@ -419,6 +436,7 @@
     {#if (providers.value?.length ?? 0) > 0 || (idpLinks.value?.length ?? 0) > 0}
       <section>
         <h2>{t("Logging in with other services")}</h2>
+        <p class="muted">{t("A new password does not end these links. Whoever gets into your account there gets in here, too.")}</p>
         <ul class="rows">
           {#each idpLinks.value ?? [] as link (link)}
             <li>
@@ -513,31 +531,26 @@
           <button type="button" class="quiet" onclick={() => (created = undefined)}>{t("Done")}</button>
         </div>
       {/if}
-      <ul class="rows">
-        {#each appPasswords.value ?? [] as entry (entry.id)}
-          <li>
-            <span class="grow">
-              {entry.name}
-              <small class="muted"> – {t("last used {date}", { date: entry.last_used_at ? when(entry.last_used_at) : t("never") })}</small>
-            </span>
-            <button
-              type="button"
-              class="quiet danger"
-              disabled={busy}
-              onclick={() =>
-                run(async () => {
-                  await client.http.request("DELETE", `/v1/account/app-passwords/${encodeURIComponent(entry.id)}`);
-                  await appPasswords.refetch();
-                  return t("The app password was removed.");
-                })}
-            >
-              {t("Remove")}
-            </button>
-          </li>
-        {:else}
-          <li class="muted">{emptyText(appPasswords, t("No app passwords yet."))}</li>
-        {/each}
-      </ul>
+      <AppPasswords
+        entries={appPasswords.value ?? []}
+        empty={emptyText(appPasswords, t("No app passwords yet."))}
+        {busy}
+        {when}
+        remove={(entry) =>
+          void run(async () => {
+            await client.http.request("DELETE", `/v1/account/app-passwords/${encodeURIComponent(entry.id)}`);
+            await appPasswords.refetch();
+            return t("The app password was removed.");
+          })}
+        removeAll={() =>
+          void run(async () => {
+            for (const entry of appPasswords.value ?? []) {
+              await client.http.request("DELETE", `/v1/account/app-passwords/${encodeURIComponent(entry.id)}`);
+            }
+            await appPasswords.refetch();
+            return t("The app passwords were removed.");
+          })}
+      />
       <form
         class="row"
         onsubmit={submit(async (field, form) => {

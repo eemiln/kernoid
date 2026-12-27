@@ -714,17 +714,19 @@ impl Mutation {
     }
 
     /// Changes the own password: needs a recent session – with a second factor, if the account has one –
-    /// and the current password; other sessions end, and the logins of apps unless they are kept.
+    /// and the current password; other sessions end, and the logins of apps and the app passwords unless
+    /// they are kept.
     async fn change_password(
         &self,
         context: &Context<'_>,
         current_password: String,
         new_password: String,
         #[graphql(default)] keep_app_logins: bool,
+        #[graphql(default)] keep_app_passwords: bool,
     ) -> async_graphql::Result<bool> {
         let identity = context.data::<Identity>()?;
         let (instance, token) = (instance(context)?.id, token(context)?);
-        let keep = kernoid_accounts::account::Keep { app_logins: keep_app_logins };
+        let keep = kernoid_accounts::account::Keep { app_logins: keep_app_logins, app_passwords: keep_app_passwords };
         identity.change_own_password(instance, token, &current_password, &new_password, keep).await.map_err(error)?;
         Ok(true)
     }

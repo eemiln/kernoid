@@ -22,7 +22,8 @@ kernoid app end-logins <INSTANCE> --on-device
 ```
 
 It ends the logins of kernoid's own apps and of every registered application that is answered on the device (a private
-scheme, `localhost`, a loopback address); people log in again there. `--dry-run` only counts. Access tokens in the JWT
+scheme, `localhost`, a loopback address); people log in again there. `--dry-run` only counts. App
+passwords are not affected. Access tokens in the JWT
 format stay good for up to an hour with programs that check them by their signature alone. Accounts that were deactivated and
 activated again before the update got their logins back: `kernoid account end-app-login <ACCOUNT> all` where that was
 meant to lock somebody out. What somebody with such a login can have left behind, and where to look for it, is in
@@ -46,6 +47,10 @@ affected.
 - **A new password ends the logins of apps**, too – kernoid's own and registered applications' –, where only the account's
   sessions ended before; so does resetting its second factors. Who changes their own password can keep them
   (`keep_app_logins`), which `account.password_changed` in the audit log then says; after a forgotten password, or with one set by an administrator, all end.
+- **A new password removes app passwords**, too, with which mail programs and other devices log in; before, they stayed.
+  Who changes their own password sees them by name and can keep them (`keep_app_passwords`, in the audit log like the other); after a forgotten password, or
+  with one set by an administrator, all go, and what is connected with them ends.
+- An app password asked for in a session that ended at the same moment was made all the same. No longer.
 - **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
   deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
   account was deactivated, once it was active again.
@@ -80,6 +85,9 @@ affected.
   `@kernoid/sdk` `appLogins`, `endAppLogin` and `endAppLogins`, on the command line `kernoid account app-logins` and
   `end-app-login`; `kernoid app end-logins` ends those of an application in an instance or a tenant. The audit log has
   `account.app_logins_ended`.
+- **Administrators see an account's app passwords** – name, when made and last used, never the password – and remove one or
+  all: `/v1/accounts/{id}/app-passwords`, in GraphQL `accountAppPasswords`, `removeAccountAppPassword` and
+  `removeAccountAppPasswords`. The account page says what a new password does not end.
 - **`kernoid-embed`** (kit, MIT): a folder – a built web app – in the program, in place of `rust-embed`: the build script
   names it (`kernoid_embed::build::folder`), `kernoid_embed::folder!` has its files, and with the feature `axum` `Web`
   answers requests: media types, `ETag` and `304`, assets kept for a year, `index.html` for the app's own paths, 404 for an

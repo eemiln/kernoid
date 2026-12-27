@@ -20,7 +20,7 @@ A permission allows one kind of administration. **Tenant permissions** act withi
 | `tenant.manage` | the tenant's name; switching modules on and off; the tenant's default mail quota |
 | `domains.manage` | claiming, verifying and removing mail domains |
 | `policies.manage` | the tenant's policies, e.g. requiring a second factor |
-| `accounts.manage` | creating and changing accounts, aliases, passwords, resetting second factors, ending sessions and logins of apps, withdrawing consents; shared mailboxes and an account's mail: quota, mailboxes, Sieve scripts, importing messages, who may use it ([Mail]({{ '/mail/' | relative_url }})) – with the safeguards below |
+| `accounts.manage` | creating and changing accounts, aliases, passwords, resetting second factors, ending sessions and logins of apps, removing app passwords, withdrawing consents; shared mailboxes and an account's mail: quota, mailboxes, Sieve scripts, importing messages, who may use it ([Mail]({{ '/mail/' | relative_url }})) – with the safeguards below |
 | `groups.manage` | creating, renaming and removing groups, changing their members and their addresses (a group with an address is a distribution list) |
 | `roles.manage` | defining the tenant's own roles; granting and revoking tenant roles |
 | `projects.manage` | projects, their settings and their roles |
@@ -113,7 +113,7 @@ does with `x-zitadel-orgid`. For anyone without an instance role, another tenant
   group that holds roles needs the permission to grant what it holds as well (`roles.manage`,
   `instance_roles.manage`, `authorizations.manage`).
 - **Nobody takes over a stronger account.** Setting another account's password, resetting its second factors, changing
-  its addresses, username, contact address or linked providers, deactivating it, ending its sessions or logins of apps, withdrawing its
+  its addresses, username, contact address or linked providers, deactivating it, ending its sessions or logins of apps, removing its app passwords, withdrawing its
   consents or handling a service account's secrets needs every permission that account holds – a user manager cannot
   reset the password of a tenant administrator. The same holds for changing an identity provider such an account logs in
   with. An account that holds any permission is never linked to a provider by its address alone; its owner confirms the

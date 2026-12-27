@@ -56,7 +56,8 @@ kernoid_runtime::commands! {
             secret_stdin: bool,
         },
         /// End every login of kernoid's own apps, or of another application, in INSTANCE: their tokens are gone at once and
-        /// people log in again. Asks before it does.
+        /// people log in again. Asks before it does. App passwords, with which mail programs log in, are not affected: see
+        /// `kernoid account app-password`.
         EndLogins {
             instance: Uuid,
             /// Only of this tenant's accounts.

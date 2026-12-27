@@ -656,7 +656,7 @@ impl Identity {
 
     /// Changes the password of the token's own account: needs a [`factor_session`](Self::factor_session) and the
     /// current password, which is checked – and limited – like a login. Every other session of the account ends, and so do
-    /// the logins of its apps, but for what it wants to `keep`.
+    /// the logins of its apps and its app passwords, but for what it wants to `keep`.
     pub async fn change_own_password(
         &self,
         instance: Uuid,
