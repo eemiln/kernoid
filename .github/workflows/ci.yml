@@ -156,7 +156,7 @@ jobs:
       - name: The kit
         working-directory: kit
         run: |
-          cargo check --locked --workspace --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown
+          cargo check --locked --workspace --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown,kernoid-embed/axum
           cargo check --locked -p kernoid-db --all-features
           cargo check --locked -p kernoid-runtime --all-features
       - name: The terminal app, the operator and the apps' bridge
@@ -323,7 +323,7 @@ jobs:
         run: ../scripts/kit-check.sh
       - run: cargo fmt --check
       # The SDK's sync and search's sources are features; no crate of the kit turns them on.
-      - run: cargo clippy --locked --all-targets --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown
+      - run: cargo clippy --locked --all-targets --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown,kernoid-embed/axum
       - run: cargo clippy --locked -p kernoid-crypt --target wasm32-unknown-unknown --no-default-features --features openpgp-wasm
       # A program in WebAssembly without a browser brings its own random numbers: no feature but `openpgp-wasm` chooses.
       - run: cargo check --locked -p kernoid-crypt --target wasm32-unknown-unknown --no-default-features --features seal,secret,spaces
@@ -335,7 +335,7 @@ jobs:
         env:
           CC_wasm32_unknown_unknown: clang
           AR_wasm32_unknown_unknown: llvm-ar
-      - run: cargo test --locked --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown
+      - run: cargo test --locked --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown,kernoid-embed/axum
       - name: WebAssembly for the web app
         run: |
           cargo install wasm-bindgen-cli --version "$(crypt/scripts/wasm-bindgen-version.sh)" --locked
@@ -396,7 +396,8 @@ jobs:
           for package in kernoid_*; do
             [ "$package" = kernoid_sdk ] && continue    # the job flutter-sdk
             echo "::group::$package"
-            (cd "$package" && flutter pub get && dart format --output=none --set-exit-if-changed lib $( [ -d test ] && echo test ) \
+            if [ -d "$package/test" ]; then set -- lib test; else set -- lib; fi
+            (cd "$package" && flutter pub get && dart format --output=none --set-exit-if-changed "$@" \
               && flutter analyze && if [ -d test ]; then flutter test; fi) || exit 1
             echo "::endgroup::"
           done
