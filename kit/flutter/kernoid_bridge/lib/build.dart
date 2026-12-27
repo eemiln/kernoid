@@ -157,7 +157,7 @@ Future<(String, Map<String, String>)> _toolchain(Directory crate, String triple)
   if (rustup == null) {
     final cargo = _find('cargo');
     if (cargo == null) throw StateError('there is no Rust to build kernoid with: install rustup, https://rustup.rs');
-    return (cargo, const <String, String>{});
+    return (cargo, _path(cargo));
   }
   // Names the toolchain of the crate's rust-toolchain.toml, and gets it if need be.
   final cargo = (await _run(rustup, ['which', 'cargo'], crate, const {})).trim();
@@ -165,13 +165,18 @@ Future<(String, Map<String, String>)> _toolchain(Directory crate, String triple)
   if (!installed.split('\n').map((line) => line.trim()).contains(triple)) {
     await _run(rustup, ['target', 'add', triple], crate, const {});
   }
+  return (cargo, _path(cargo));
+}
+
+/// The `PATH` for a cargo: its own programs come first.
+Map<String, String> _path(String cargo) {
   final path = [
     File(cargo).parent.path,
     // In a build phase of Xcode's the first `cc` is one that knows no SDK: the system's own finds it.
     if (Platform.isMacOS) '/usr/bin',
     ?Platform.environment['PATH'],
   ];
-  return (cargo, {'PATH': path.join(Platform.isWindows ? ';' : ':')});
+  return {'PATH': path.join(Platform.isWindows ? ';' : ':')};
 }
 
 /// A program on the `PATH`, or where rustup puts its own: Xcode and Android Studio do not read a shell's settings.
