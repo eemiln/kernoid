@@ -15,18 +15,16 @@ const programsSymbol = 'kernoid_programs';
 /// library is its own crate on `kernoid_bridge` – the library named `library`, whose part registers itself through
 /// [programsSymbol].
 ///
-/// On iOS and macOS the library is linked into the app inside the framework of the plugin package that builds it
-/// (`kernoid_native`, or the program's), named after that package: its symbols are found in the process. That is
-/// safe because an app has one library with flutter_rust_bridge's symbols.
+/// The library is the one the build hook of `kernoid_native`, or of the program's package, handed to Flutter
+/// (`build.dart`). Flutter puts it beside the app's other libraries, on iOS and macOS as a framework of its name.
 Future<void> loadKernoid({String? library}) async {
-  if (Platform.isIOS || Platform.isMacOS) {
-    return loadKernoidFrom(ExternalLibrary.process(iKnowHowToUseIt: true));
-  }
   final defaults = RustLib.kDefaultExternalLibraryLoaderConfig;
+  final name = library ?? defaults.stem;
+  if (Platform.isIOS || Platform.isMacOS) return loadKernoidFrom(ExternalLibrary.open('$name.framework/$name'));
   await loadKernoidFrom(
     await loadExternalLibrary(
       ExternalLibraryLoaderConfig(
-        stem: library ?? defaults.stem,
+        stem: name,
         ioDirectory: defaults.ioDirectory,
         webPrefix: defaults.webPrefix,
         wasmBindgenName: defaults.wasmBindgenName,

@@ -54,5 +54,21 @@ abstract interface class LoginWindow {
   Future<void> close();
 }
 
+/// Runs `work`, which hands a login's or logout's address to the browser. An error that quotes it – the system's, or
+/// one of the app's own way to open pages – becomes [instead]: the address carries secrets, and messages end up on
+/// screens and in logs.
+Future<T> withoutAddress<T>(Future<T> Function() work, {required Object instead}) async {
+  try {
+    return await work();
+  } catch (error, stack) {
+    // A FormatException shows a part of what it could not read, and has all of it.
+    final said = error is FormatException ? '$error ${error.source}' : '$error';
+    if (!_secret.hasMatch(said)) rethrow;
+    Error.throwWithStackTrace(instead, stack);
+  }
+}
+
+final _secret = RegExp('[?&](code|state|id_token_hint)=');
+
 /// The system the app runs on. Tests set their own.
 LoginPlatform platform = here.createPlatform();

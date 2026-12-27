@@ -70,7 +70,20 @@
   "date": "Date",
   "loadImages": "Load images",
   "imagesBlocked": "Images from the internet are not loaded until you ask for them.",
+  "pictureTooLarge": "This image is too large to show.",
+  "mailTooLarge": "This email is too large to show as it was designed. You can read its text.",
   "openLink": "Open this link?",
+  "linkLeadsTo": "This link leads to",
+  "linkHasUser": "What stands before the “@” in this address is not the site. It leads to {host}.",
+  "@linkHasUser": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "linkInvalid": "This link leads to no valid address and is not opened.",
+  "linkIsInternational": "The name of this site has letters outside of a–z. Some of them look just like others: check that it is the site you expect.",
   "asText": "As text",
   "asHtml": "Formatted",
   "mailboxes": "Folders",

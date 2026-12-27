@@ -43,11 +43,33 @@ Future<String> _shellDirectory(Kernoid account) async {
 /// Hands the vaults on spaces of `account` to a shell whose own login is `shell`, before that login is kept for it:
 /// the shell becomes a device of its own in each vault the app opens from now on (KPR 0006, 10). On Apple's systems
 /// the File Provider reads it only from the app group's container (**OPEN**: needs the signing team).
-Future<void> handVaultsToShell(Kernoid account, Kernoid shell) async {
+Future<void> _handVaultsToShell(Kernoid account, Kernoid shell) async {
   final directory = await _shellDirectory(account);
   final key = await KeptLogin.vaultsKey('shell|${account.server}|${account.username}');
   shell.giveShellVaults(directory: directory, key: key);
   account.shareVaultsWithShell(directory: directory, key: key);
+}
+
+/// What to keep of `shell`, a login made just now in the browser for a shell of `account`, and lets go of it: from here
+/// on the shell alone renews it. The browser may be logged in as somebody else: whoever that is gets no vaults of
+/// `account`, their login ends, and this throws.
+Future<String> loginForShell(
+  Kernoid account,
+  Kernoid shell, {
+  Future<void> Function(Kernoid account, Kernoid shell) handVaults = _handVaultsToShell,
+}) async {
+  try {
+    if (shell.username.toLowerCase() != account.username.toLowerCase()) {
+      final other = shell.username;
+      // Offline it ends by itself; that it is another one is what there is to say.
+      await shell.signOut().catchError((Object _) {});
+      throw StateError('signed in as $other, not as ${account.username}');
+    }
+    await handVaults(account, shell);
+    return shell.keptLogin() ?? (throw StateError('the login gave nothing to keep'));
+  } finally {
+    shell.dispose();
+  }
 }
 
 /// Keeps handing vaults to the shell of `account` that has them – at every start of the app.

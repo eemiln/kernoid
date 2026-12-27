@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_files/viewer.dart';
 
@@ -31,5 +33,23 @@ void main() {
     for (final name in ['Invoice.pdf', 'exe', 'letter.docx', 'film.mp4', 'page.html', 'my.exe.txt', 'archive.zip']) {
       expect(isProgram(name), isFalse, reason: name);
     }
+  });
+
+  test('a long name takes time in proportion to its length', () {
+    int time(int length) {
+      final name = '${'.' * length}x';
+      final watch = Stopwatch()..start();
+      isProgram(name);
+      return watch.elapsedMicroseconds;
+    }
+
+    // A machine that is busy may get in the way of one measurement, not of all of them.
+    var factor = double.infinity;
+    for (var i = 0; i < 12 && factor >= 24; i++) {
+      final small = time(10000);
+      final large = time(80000);
+      factor = min(factor, large / max(small, 200));
+    }
+    expect(factor, lessThan(24));
   });
 }

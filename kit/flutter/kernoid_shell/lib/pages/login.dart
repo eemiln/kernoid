@@ -1,34 +1,43 @@
 // SPDX-License-Identifier: MIT
+import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import '../app/format.dart';
+import '../app/window.dart';
 
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_bridge/kernoid_bridge.dart';
+import 'package:kernoid_sdk/browser_login.dart';
 import 'package:kernoid_ui/ui.dart';
 
-/// Where the browser comes back: the app's own scheme on Apple's systems and Android, a loopback address on a port of
-/// our choosing on desktops (RFC 8252, 7.1 and 7.3).
-(String, String) _redirect() {
-  if (Platform.isIOS || Platform.isMacOS || Platform.isAndroid) {
-    return ('dev.kernoid.kernoid:/oauth', 'dev.kernoid.kernoid');
-  }
-  final port = 49152 + Random.secure().nextInt(16000);
-  return ('http://127.0.0.1:$port/oauth', 'http://127.0.0.1:$port');
-}
+/// Where the browser comes back: the app's own scheme on Apple's systems and Android, a loopback address on Linux and
+/// Windows, at a port the system picks (RFC 8252, 7.1 and 7.3).
+final _redirect = Uri.parse(
+  Platform.isIOS || Platform.isMacOS || Platform.isAndroid ? 'dev.kernoid.kernoid:/oauth' : 'http://127.0.0.1/oauth',
+);
 
 /// A login with OpenID Connect in the system's browser – for the app, or a separate one for a shell of the system
-/// (Explorer's files), which renews its own refresh token. Throws `PlatformException` with `CANCELED` when the user
-/// closes the browser.
+/// (the system's file manager), which renews its own refresh token. Throws `PlatformException` with `CANCELED` when the
+/// user closes the browser, with `TIMEOUT` when nobody came back for ten minutes.
 Future<Kernoid> signInWithBrowser(String server, String? address) async {
-  final (redirect, scheme) = _redirect();
-  final login = await Kernoid.beginLogin(server: server, redirectUri: redirect, address: address);
-  final callback = await FlutterWebAuth2.authenticate(url: login.url, callbackUrlScheme: scheme);
-  return Kernoid.finishLogin(login: login, callback: callback);
+  // Before the login begins: on Linux and Windows its address has the port that was found.
+  final browser = await BrowserLogin.prepare(_redirect);
+  try {
+    final login = await Kernoid.beginLogin(server: server, redirectUri: '${browser.redirectUri}', address: address);
+    // An address that cannot be read is not quoted: it carries the login's secrets.
+    final page =
+        Uri.tryParse(login.url) ?? (throw PlatformException(code: 'LOGIN', message: 'not a page to log in at'));
+    final callback = await browser.open(page);
+    if (callback == null) throw PlatformException(code: 'CANCELED');
+    await bringToFront();
+    return await Kernoid.finishLogin(login: login, callback: '$callback');
+  } on TimeoutException catch (error) {
+    throw PlatformException(code: 'TIMEOUT', message: error.message);
+  } finally {
+    await browser.close();
+  }
 }
 
 /// Signing in: with OpenID Connect in the system's browser – kernoid's login page, with a passkey, a password or a

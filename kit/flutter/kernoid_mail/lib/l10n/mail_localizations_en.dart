@@ -123,7 +123,28 @@ class MailLocalizationsEn extends MailLocalizations {
   String get imagesBlocked => 'Images from the internet are not loaded until you ask for them.';
 
   @override
+  String get pictureTooLarge => 'This image is too large to show.';
+
+  @override
+  String get mailTooLarge => 'This email is too large to show as it was designed. You can read its text.';
+
+  @override
   String get openLink => 'Open this link?';
+
+  @override
+  String get linkLeadsTo => 'This link leads to';
+
+  @override
+  String linkHasUser(String host) {
+    return 'What stands before the “@” in this address is not the site. It leads to $host.';
+  }
+
+  @override
+  String get linkInvalid => 'This link leads to no valid address and is not opened.';
+
+  @override
+  String get linkIsInternational =>
+      'The name of this site has letters outside of a–z. Some of them look just like others: check that it is the site you expect.';
 
   @override
   String get asText => 'As text';

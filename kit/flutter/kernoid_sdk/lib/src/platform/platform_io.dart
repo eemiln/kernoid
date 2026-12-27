@@ -56,13 +56,27 @@ class _Native implements LoginPlatform {
   @override
   Future<void> open(Uri url) async {
     if (_hasSessions) return _channel.invokeMethod<void>('open', {'url': '$url'});
-    // Not through a shell: the URL is an argument, whatever is in it.
-    final (program, arguments) = Platform.isWindows
-        ? ('rundll32.exe', ['url.dll,FileProtocolHandler', '$url'])
-        : ('xdg-open', ['$url']);
-    final result = await Process.run(program, arguments);
-    if (result.exitCode != 0) throw ProcessException(program, arguments, 'no browser was opened', result.exitCode);
+    final (program, arguments) = browserCommand(isWindows: Platform.isWindows, environment: Platform.environment);
+    await openWith(program, arguments, url);
   }
+}
+
+/// What opens a page in the browser of Linux or Windows, the page's address to follow. Windows looks for a program
+/// without its folder beside the app first, and in the folder it was started in: it is named in full.
+(String, List<String>) browserCommand({required bool isWindows, required Map<String, String> environment}) => isWindows
+    ? ('${environment['SystemRoot'] ?? r'C:\Windows'}\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler'])
+    : ('xdg-open', const []);
+
+/// Has `program` open `url`. Not through a shell: the URL is an argument, whatever is in it. A failure does not name
+/// it, as it carries the login's secrets.
+Future<void> openWith(String program, List<String> arguments, Uri url) async {
+  final int code;
+  try {
+    code = (await Process.run(program, [...arguments, '$url'])).exitCode;
+  } on ProcessException catch (error) {
+    throw ProcessException(program, arguments, error.message, error.errorCode);
+  }
+  if (code != 0) throw ProcessException(program, arguments, 'no browser was opened', code);
 }
 
 /// The system's login window: ASWebAuthenticationSession on Apple's systems, the browser's tab over the app on Android.
@@ -70,6 +84,7 @@ class _SessionWindow implements LoginWindow {
   @override
   final Uri redirectUri;
   final LoginWindowOptions _options;
+  final _closed = Completer<Uri?>();
   bool _open = false;
 
   _SessionWindow(this.redirectUri, this._options);
@@ -78,19 +93,27 @@ class _SessionWindow implements LoginWindow {
   Future<Uri?> open(Uri url, {AuthorizationRequest? request}) async {
     _open = true;
     try {
-      final callback = await _channel.invokeMethod<String>('authenticate', {
-        'url': '$url',
-        'scheme': redirectUri.scheme,
-        'private': _options.private,
-      });
-      return callback == null ? null : Uri.parse(callback);
+      // Whether the system says that a window was closed by the app is not promised everywhere: who gives up, goes on.
+      return await Future.any([_closed.future, _authenticate(url)]);
     } finally {
       _open = false;
     }
   }
 
+  Future<Uri?> _authenticate(Uri url) async {
+    final callback = await _channel.invokeMethod<String>('authenticate', {
+      'url': '$url',
+      'scheme': redirectUri.scheme,
+      'private': _options.private,
+    });
+    if (callback == null) return null;
+    // An address that cannot be read is not quoted: it carries the login's secrets.
+    return Uri.tryParse(callback) ?? (throw const FormatException('what came back is no address'));
+  }
+
   @override
   Future<void> close() async {
+    if (!_closed.isCompleted) _closed.complete(null);
     if (_open) await _channel.invokeMethod<void>('cancel');
   }
 }
@@ -118,17 +141,28 @@ class LoopbackWindow implements LoginWindow {
 
   @override
   Future<Uri?> open(Uri url, {AuthorizationRequest? request}) async {
-    _server.listen((asked) => unawaited(_answer(asked, request)), onError: (Object _) {});
-    await _browser(url);
-    return _callback.future;
+    final state = request?.state ?? url.queryParameters['state'];
+    _server.listen((asked) => unawaited(_answer(asked, state)), onError: (Object _) {});
+    // The program that opens the browser may go on for as long as the browser does.
+    return Future.any([_callback.future, _browser(url).then((_) => _callback.future)]);
   }
 
-  Future<void> _answer(HttpRequest asked, AuthorizationRequest? request) async {
+  /// Whether `uri` can be read, has each of its parameters once, and is the answer to the login with `state`.
+  static bool _isAnswer(Uri uri, String? state) {
+    try {
+      final parameters = uri.queryParametersAll;
+      return parameters.values.every((values) => values.length == 1) &&
+          (state == null || parameters['state']?.single == state);
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  Future<void> _answer(HttpRequest asked, String? state) async {
     // Whatever else runs on this machine may knock here, too: only the login's own state is let in.
-    final expected =
-        asked.method == 'GET' &&
-        asked.uri.path == redirectUri.path &&
-        (request == null || asked.uri.queryParameters['state'] == request.state);
+    final expected = asked.method == 'GET' && asked.uri.path == redirectUri.path && _isAnswer(asked.uri, state);
     final response = asked.response;
     try {
       response.headers

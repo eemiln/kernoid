@@ -85,7 +85,12 @@ const _programs = {
 /// Whether opening a file of this name runs something – it is saved then, and the user decides.
 bool isProgram(String name) {
   // Windows drops dots and spaces at the end, and what follows a colon names a part of the file.
-  final plain = name.split(':').first.replaceAll(RegExp(r'[.\s]+$'), '');
+  var plain = name.split(':').first;
+  var end = plain.length;
+  while (end > 0 && (plain[end - 1] == '.' || plain[end - 1].trim().isEmpty)) {
+    end--;
+  }
+  plain = plain.substring(0, end);
   return plain.contains('.') && _programs.contains(plain.split('.').last.toLowerCase());
 }
 

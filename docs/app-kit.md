@@ -12,7 +12,8 @@ this page shows how an app is built from the packages.
 
 For an app of your own that only works with people's data there is the [Flutter SDK]({{ '/flutter/' | relative_url }}),
 `kernoid_sdk`: Dart alone, from pub.dev. The kit is for apps that take over whole features of kernoid's app, with its
-design, end-to-end encryption and Rust core; its packages come from git, at a release's tag. Neither needs the other.
+design, end-to-end encryption and Rust core; its packages come from git, at a release's tag. Of the SDK the kit
+takes the login window alone.
 
 ## Packages
 
@@ -20,9 +21,9 @@ design, end-to-end encryption and Rust core; its packages come from git, at a re
 |---|---|
 | `kernoid_ui` | the design system: `KApp`, `KTheme`/`KTokens`, text input, dialogs, menus, pickers, controls; IBM Plex and Lucide |
 | `kernoid_bridge` | the Rust crate `kernoid_bridge` (on the kit's crates) and the Dart code flutter_rust_bridge generates from it; a program's part (`program`); the core of the system file-manager integrations (`provider`). No native build |
-| `kernoid_native` | the FFI plugin that builds the bridge's crate into kernoid's app with cargokit, and its platform folders. No Dart |
+| `kernoid_native` | builds the bridge's crate into kernoid's app with a build hook of Dart's (`hook/build.dart`), and Android's key store. No Dart in the app |
 | `kernoid_l10n` | the shared strings of the kit, English and German, as `KernoidLocalizations` |
-| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the tray, the inbox of notices, what the server offers |
+| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the tray, the inbox of notices, what the server offers, files dropped onto the window (`KFileDrop`) |
 | `kernoid_mail` | mail: folders, list, reading (HTML, end to end), writing |
 | `kernoid_calendar` | calendars and events |
 | `kernoid_tasks` | task lists, tasks with subtasks and repetitions, reminders while the app is open |
@@ -86,13 +87,13 @@ An app contains exactly one Rust library. A program's Rust is therefore built to
   bridge's workspace is the root. A program needs no patch of its own.
 - A program's crate takes `kernoid_bridge` from git at the tag of the release whose Dart packages the app uses.
 
-**Dart code apart from the native build.** An FFI plugin's crate is built into every app that depends on the plugin.
-So `kernoid_bridge` holds the crate and the generated Dart code and is not a plugin; `kernoid_native` builds the crate
-into kernoid's app. kernoid's app depends on both; a program's app depends on `kernoid_bridge` and on a plugin of its
-own that builds its crate – never on `kernoid_native`. On iOS and macOS the static library is linked with
-`-force_load`, so `kernoid_programs` stays in it, and the framework is named after the plugin package; `loadKernoid`
-therefore finds the symbols in the process (`ExternalLibrary.process`), which is safe because an app has only one
-library with flutter_rust_bridge's symbols. Elsewhere it opens the library by name.
+**Dart code apart from the native build.** A package's build hook runs for every app that depends on the package. So
+`kernoid_bridge` holds the crate and the generated Dart code and has no hook; `kernoid_native` builds the crate into
+kernoid's app. kernoid's app depends on both; a program's app depends on `kernoid_bridge` and on a package of its own
+that builds its crate – never on `kernoid_native`. The hook is one line, as `package:kernoid_bridge/build.dart` holds
+what it does (`buildRustLibrary`): cargo builds the crate as a dynamic library, with the Rust its `rust-toolchain.toml`
+names, always optimised, and Flutter puts it into the app and signs it with the app. `loadKernoid` opens it by its name
+– on iOS and macOS as the framework Flutter makes of it.
 
 ## Building from two repositories
 

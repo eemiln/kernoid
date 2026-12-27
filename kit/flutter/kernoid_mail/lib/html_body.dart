@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart';
 
+import 'html/link.dart';
+import 'html/reader.dart';
+import 'html/view.dart';
 import 'l10n/mail_text.dart';
 
 /// The HTML of an email, drawn as Flutter widgets: nothing in it runs, and nothing is loaded from the internet until
 /// the user asks for its images. Files and assets of the device are never shown; a link opens only after the user saw
 /// where it goes.
 class HtmlBody extends StatefulWidget {
-  const HtmlBody({super.key, required this.html, this.onMailto});
+  const HtmlBody({super.key, required this.html, this.onMailto, this.onText});
 
   final String html;
 
   /// A `mailto:` link was followed: write to its address.
   final void Function(String address)? onMailto;
+
+  /// The mail is too large to draw, and its reader wants its text instead.
+  final VoidCallback? onText;
 
   @override
   State<HtmlBody> createState() => _HtmlBodyState();
@@ -25,28 +30,41 @@ class HtmlBody extends StatefulWidget {
 
 class _HtmlBodyState extends State<HtmlBody> {
   bool _remote = false;
+  late HtmlTree _tree = _read();
 
-  /// Whether the HTML has images from the internet – asked once, to offer loading them.
-  late final bool _hasRemote = RegExp(
-    r'''<img[^>]+src\s*=\s*["']?\s*(https?:)?//''',
-    caseSensitive: false,
-  ).hasMatch(widget.html);
+  HtmlTree _read() => readHtml(widget.html, nodes: maxNodes, text: maxText);
 
-  Future<bool> _tap(String url) async {
+  /// Whether the HTML has images from the internet, to offer loading them.
+  late bool _hasRemote = hasRemotePictures(_tree);
+
+  @override
+  void didUpdateWidget(HtmlBody old) {
+    super.didUpdateWidget(old);
+    if (old.html == widget.html) return;
+    // Another mail: what was allowed for the last one does not hold for it.
+    _remote = false;
+    _tree = _read();
+    _hasRemote = hasRemotePictures(_tree);
+  }
+
+  Future<void> _tap(String url) async {
     final uri = Uri.tryParse(url.trim());
-    if (uri == null) return true;
+    if (uri == null) return;
     if (uri.scheme == 'mailto') {
-      widget.onMailto?.call(Uri.decodeComponent(uri.path));
-      return true;
+      widget.onMailto?.call(_decoded(uri.path));
+      return;
     }
-    if (uri.scheme != 'https' && uri.scheme != 'http') return true;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return;
     final l = AppLocalizations.of(context);
+    final target = LinkTarget.of(uri);
+    if (target == null) return KToast.show(context, l.mailText.linkInvalid);
     final open = await showKDialog<bool>(
       context,
       builder: (context) => KDialog(
         title: l.mailText.openLink,
+        scrollable: true,
         // The address itself: the text of a link may say anything.
-        content: KSelectable.text(uri.toString()),
+        content: _Target(target),
         actions: [
           KButton(tone: KTone.quiet, onPressed: () => Navigator.of(context).pop(false), label: l.cancel),
           KButton(
@@ -59,12 +77,28 @@ class _HtmlBodyState extends State<HtmlBody> {
       ),
     );
     if (open ?? false) await launchUrl(uri, mode: LaunchMode.externalApplication);
-    return true;
+    return;
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (_tree.isCut) {
+      return KCard(
+        child: KListRow(
+          leading: const Icon(KIcons.alignLeft),
+          title: Text(l.mailText.mailTooLarge),
+          trailing: widget.onText == null
+              ? null
+              : KButton(
+                  key: const ValueKey('show-text'),
+                  tone: KTone.quiet,
+                  onPressed: widget.onText,
+                  label: l.mailText.asText,
+                ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -82,48 +116,68 @@ class _HtmlBodyState extends State<HtmlBody> {
               ),
             ),
           ),
-        HtmlWidget(
-          widget.html,
-          key: ValueKey(_remote),
-          factoryBuilder: () => _MailWidgetFactory(remote: _remote),
-          onTapUrl: _tap,
-          renderMode: RenderMode.column,
-          onLoadingBuilder: (context, element, progress) => const Padding(
-            padding: EdgeInsets.all(8),
-            child: Center(child: KSpinner(size: 18)),
-          ),
-          // Links in kernoid's accent (the package would take Material's theme for them).
-          customStylesBuilder: (element) => element.localName == 'a' && element.attributes['style'] == null
-              ? {'color': _css(context.k.accentSmall)}
-              : null,
+        // In a frame: what a mail draws may look like the app, and is seen to be the mail's.
+        KCard(
+          padding: const EdgeInsets.all(12),
+          child: HtmlView(tree: _tree, remote: _remote, onLink: _tap),
         ),
       ],
     );
   }
 }
 
-/// Images only from the message itself (`data:`), and from the internet once allowed.
-String _css(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+/// Where a link leads: the site by itself, as the one thing to look at, what may deceive about it, and the address.
+class _Target extends StatelessWidget {
+  const _Target(this.target);
 
-class _MailWidgetFactory extends WidgetFactory {
-  _MailWidgetFactory({required this.remote});
-
-  final bool remote;
-
-  /// A `title` as kernoid's tooltip, not Material's.
-  @override
-  Widget? buildTooltip(BuildTree tree, Widget child, String message) => KTooltip(message: message, child: child);
+  final LinkTarget target;
 
   @override
-  ImageProvider? imageProviderFromAsset(String url) => null;
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final l = AppLocalizations.of(context);
+    Widget warning(String key, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        key: ValueKey(key),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(KIcons.shieldAlert, size: 16, color: k.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: KText.small(k).copyWith(color: k.error)),
+          ),
+        ],
+      ),
+    );
+    return KSelectable(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.mailText.linkLeadsTo, style: KText.small(k)),
+          Text(
+            target.host,
+            key: const ValueKey('link-host'),
+            style: KText.body(k).copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (target.hasUser) warning('link-user', l.mailText.linkHasUser(target.host)),
+          if (target.isInternational) warning('link-international', l.mailText.linkIsInternational),
+          Text(target.address, style: KText.small(k)),
+        ],
+      ),
+    );
+  }
+}
 
-  @override
-  ImageProvider? imageProviderFromFileUri(String url) => null;
-
-  @override
-  ImageProvider? imageProviderFromNetwork(String url) {
-    final uri = Uri.tryParse(url);
-    if (!remote || uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) return null;
-    return super.imageProviderFromNetwork(url);
+/// `path` without its percent signs – as it is, where they stand for nothing.
+String _decoded(String path) {
+  try {
+    return Uri.decodeComponent(path);
+  } on ArgumentError {
+    return path;
+  } on FormatException {
+    return path;
   }
 }

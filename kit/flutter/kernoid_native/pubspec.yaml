@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# kernoid's native library (KPR 0008, 21): an FFI plugin that builds the crate of kernoid_bridge (../kernoid_bridge/rust)
-# for every platform with cargokit (cargokit/, MIT OR Apache-2.0) – and on Android the system's key store (Java).
+# kernoid's native library (KPR 0008, 21): a build hook (hook/build.dart) that builds the crate of kernoid_bridge
+# (../kernoid_bridge/rust) into kernoid's app on every platform – and on Android the system's key store (Java).
 # kernoid's app depends on it; a program built on kernoid has a package like it for its own crate on kernoid_bridge
 # instead – an app has one Rust library.
 name: kernoid_native
@@ -16,6 +16,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  kernoid_bridge:
+    path: ../kernoid_bridge
 
 dev_dependencies:
   flutter_lints: 6.0.0
@@ -23,17 +25,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
-      # On Android also the key store kernoid_shell's KeyStore talks to (android/src/main/java, Java – no Kotlin
-      # plugin for Gradle needed).
+      # The key store kernoid_shell's KeyStore talks to (android/src/main/java, Java – no Kotlin plugin for Gradle
+      # needed).
       android:
-        ffiPlugin: true
         package: dev.kernoid.kernoid_native
         pluginClass: KeyStorePlugin
-      ios:
-        ffiPlugin: true
-      linux:
-        ffiPlugin: true
-      macos:
-        ffiPlugin: true
-      windows:
-        ffiPlugin: true

@@ -15,6 +15,8 @@ import Security
 
 public class KernoidSdkPlugin: NSObject, FlutterPlugin, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
+    /// Tells whoever waits for the session that nothing came.
+    private var giveUp: (() -> Void)?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         #if os(iOS)
@@ -35,7 +37,7 @@ public class KernoidSdkPlugin: NSObject, FlutterPlugin, ASWebAuthenticationPrese
             }
             authenticate(url, scheme: scheme, isPrivate: arguments["private"] as? Bool ?? false, result: result)
         case "cancel":
-            session?.cancel()
+            cancel()
             result(nil)
         case "open":
             guard let url = url(arguments) else {
@@ -65,19 +67,28 @@ public class KernoidSdkPlugin: NSObject, FlutterPlugin, ASWebAuthenticationPrese
     // MARK: The login window
 
     private func authenticate(_ url: URL, scheme: String, isPrivate: Bool, result: @escaping FlutterResult) {
-        session?.cancel()
+        cancel()
+        // Told once: by the system, or before it, by giving up.
+        var waiting: FlutterResult? = result
+        let end = { (answer: Any?) in
+            waiting?(answer)
+            waiting = nil
+        }
         var own: ASWebAuthenticationSession?
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
             DispatchQueue.main.async {
-                if self?.session === own { self?.session = nil }
+                if let own = own, self?.session === own {
+                    self?.session = nil
+                    self?.giveUp = nil
+                }
                 own = nil
                 if let callback = callback {
-                    result(callback.absoluteString)
+                    end(callback.absoluteString)
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    result(nil)
+                    end(nil)
                 } else {
                     let message = error?.localizedDescription ?? "the login window failed"
-                    result(FlutterError(code: "login", message: message, details: nil))
+                    end(FlutterError(code: "login", message: message, details: nil))
                 }
             }
         }
@@ -85,8 +96,21 @@ public class KernoidSdkPlugin: NSObject, FlutterPlugin, ASWebAuthenticationPrese
         session.presentationContextProvider = self
         session.prefersEphemeralWebBrowserSession = isPrivate
         self.session = session
-        // Its end is told to the handler above, also when it cannot start.
-        session.start()
+        giveUp = { end(nil) }
+        // Why it cannot start is told to the handler above, if it is told.
+        if !session.start() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                end(FlutterError(code: "login", message: "the login window could not be shown", details: nil))
+            }
+        }
+    }
+
+    /// Closes the window. The system promises to tell the handler only when the person closed it, not when the app did.
+    private func cancel() {
+        session?.cancel()
+        session = nil
+        giveUp?()
+        giveUp = nil
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

@@ -139,7 +139,7 @@ class AppLogin implements Authorization {
         appState: appState,
       );
       if (_window != window) return false;
-      final callback = await window.open(request.url, request: request);
+      final callback = await _shown(() => window.open(request.url, request: request));
       if (callback == null) return false;
       await _begin(await oidc.handleCallback(callback, request));
       return true;
@@ -148,6 +148,9 @@ class AppLogin implements Authorization {
       await window.close();
     }
   }
+
+  static Future<T> _shown<T>(Future<T> Function() open) =>
+      withoutAddress(open, instead: StateError('the browser could not be opened'));
 
   /// Gives up a [login] that waits for the browser. On Linux and Windows the app cannot tell when the person closed the
   /// page, so offer it there.
@@ -175,11 +178,11 @@ class AppLogin implements Authorization {
     final back = loopback ? null : postLogoutRedirectUri;
     final url = await oidc.logoutUrl(idToken: tokens.idToken, postLogoutRedirectUri: back);
     if (back == null || back.isScheme('http') || back.isScheme('https')) {
-      return _options.openBrowser == null ? platform.open(url) : _options.openBrowser!(url);
+      return _shown(() => _options.openBrowser == null ? platform.open(url) : _options.openBrowser!(url));
     }
     final window = _window = await platform.window(back, _options);
     try {
-      await window.open(url);
+      await _shown(() => window.open(url));
     } finally {
       if (_window == window) _window = null;
       await window.close();

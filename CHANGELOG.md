@@ -46,7 +46,6 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **kernoid-http:** the feature `blocking` with `blocking::Client` for programs without an async runtime; its answers are
   read piece by piece or as a `std::io::Read`. New on both clients: `patch`, `delete` and
   `text_lossy`.
-
 - **`kernoid-dbus`** (kit, MIT): the D-Bus client of kernoid's key store as a crate of its own, in place of `zbus` and the
   like: the session bus, calls, signals, and objects that others call; blocking, without unsafe code. New in it: every type
   but file descriptors, and answers to `Properties`, `Introspectable` and `Peer`.
@@ -55,13 +54,26 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **`kernoid-desktop`**, the menu bar: `Tray`, an icon with a menu – entries, notes, separators, submenus, check marks –
   that changes while the program runs, and `run`, the event loop macOS wants for it, in place of `tao`, `tray-icon` and
   `ksni`. On Linux a StatusNotifierItem with dbusmenu, without GTK. The icon is plain RGBA.
+- **`package:kernoid_sdk/browser_login.dart`** (Flutter SDK): the browser's part of a login alone, for apps whose login
+  protocol runs elsewhere – the system's login window, or a port of this machine on Linux and Windows. It takes only the
+  answer to its own login – the same address, the same `state` – and ends after ten minutes.
 
 ### Changed
 
 - `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
   `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
   items.
-
+- **The app kit builds its Rust library with a build hook of Dart's** (`hook/build.dart`, `kernoid_bridge/build.dart`) in
+  place of cargokit and its platform folders, and is a dynamic library on every system. A program's app with a plugin
+  like `kernoid_native`: put the one-line hook in its place (`docs/app-kit.md`) and take the platform folders out; an
+  app's debug build has the optimised library, too.
+- **HTML mails in the apps are drawn by the kit itself** (`kernoid_mail`), in place of `flutter_widget_from_html_core`:
+  tables with columns as wide as they ask for, the mail's own background, text that can be read in the dark, quotations
+  with a line beside them. As before nothing is loaded before the person says so, nothing of a mail runs, and a link
+  shows where it leads before it opens. The allowance to load pictures now ends with the mail it was given for.
+- **Dropping files into the apps** is the kit's own (`KFileDrop` in `kernoid_shell`), in place of `desktop_drop`, on macOS,
+  Windows and Linux; files are no longer taken while a dialog or another page lies on top. Dropping onto the Android app,
+  which `desktop_drop` also had, is gone.
 - The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
@@ -71,11 +83,35 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   (`010.0.0.0/8`) is refused, and a network of IPv4 written in IPv6 (`::ffff:10.0.0.0/104`) holds its IPv4 addresses.
   `kernoid_mail::proxy::IpNet`, `serve::Listener` and `serve::Connections` have the new type; `contains` takes the
   address itself.
+- **The apps log in through the SDK's login window** (`BrowserLogin`) in place of `flutter_web_auth_2`. An app on the kit
+  names `kernoid_sdk` in its `dependency_overrides`, too, and takes `com.linusu.flutter_web_auth_2.CallbackActivity` out
+  of its Android manifest; one whose application id is not `dev.kernoid.kernoid` declares
+  `dev.kernoid.sdk.CallbackActivity` there with the scheme `dev.kernoid.kernoid`.
+- **Pictures of a mail are loaded over https only**, from public addresses, and after at most five redirects; an address
+  with http is asked for over https. Pictures beyond 32 megapixels or 20 MB, and more than a mail may hold together, are
+  not shown, and a very long mail is cut with a note that says so.
+- **A mail loads five pictures at a time**, 300 and 50 MB in all, and none once it is closed.
+- **An HTML mail stands in a frame** in the apps, so that nothing it draws looks like a part of the app.
+- **The question before a link of a mail opens** puts the host it leads to first, and says when the address has a user
+  name before the host or letters of another script.
+- **A login's callback has to name its issuer** if the server announces that it does (RFC 9207), as kernoid does, and may
+  have no parameter twice – in `kernoid-client` and in the Flutter SDK.
+- `KFileDrop.onDrop` may return a future: files another program made for the drop are there until it ends.
 
 ### Fixed
 
 - **kernoid-relay:** `node::InProcess` panicked on a thread that belonged to no tokio runtime (`there is no reactor
   running`). It works on every thread but a runtime's own workers now, as documented.
+- Apps: styles, addresses and file names of a mail that are made to be slow to read no longer hold the app up, and nothing
+  of a mail is drawn outside its own area.
+- Apps: a long text without breaks no longer holds the app up, and a link to a site whose name has signs in it that no
+  name can have – or that are not seen – is not opened.
+- Apps on Android: a callback that is not the waiting login's own no longer ends it, and the login opens in a browser
+  only, not in any app that says it has tabs. No error of a login shows its address.
+- Apps: setting up Explorer or Android's Files app ends a login of another account, which the browser may give, before any
+  vault is handed over. The File Provider did so already.
+- Apps on macOS: files another program made for a drop are removed after use, or at the next start.
+- Apps on Linux and Windows: the window comes to the front again after a login.
 
 ## [0.11.0] – 2026-12-26
 

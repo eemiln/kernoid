@@ -217,12 +217,17 @@ class OidcClient {
   /// Completes a login: checks state and issuer, exchanges the code, verifies the ID token. Throws an [OidcException]
   /// if the login was declined.
   Future<Tokens> handleCallback(Uri callback, AuthorizationRequest request) async {
-    final params = callback.queryParameters;
+    final params = _params(callback);
     if (params['state'] != request.state) {
       throw const OidcException('invalid_state', 'this callback was not expected');
     }
-    if (params['iss'] case final from? when from != '$issuer') {
+    final from = params['iss'];
+    if (from != null && from != '$issuer') {
       throw const OidcException('invalid_issuer', 'the callback comes from another issuer');
+    }
+    // A server that says it names itself always does (RFC 9207, 2.4).
+    if (from == null && (await discover())['authorization_response_iss_parameter_supported'] == true) {
+      throw const OidcException('invalid_issuer', 'the callback does not say which issuer it comes from');
     }
     if (params['error'] case final error?) throw OidcException(error, params['error_description']);
     final code = params['code'] ?? (throw const OidcException('invalid_request', 'the callback has no code'));
@@ -232,6 +237,24 @@ class OidcClient {
       'redirect_uri': '${request.redirectUri}',
       'code_verifier': request.verifier,
     }, request.nonce);
+  }
+
+  /// The parameters of a callback, each of them given once (RFC 6749, 3.1).
+  static Map<String, String> _params(Uri callback) {
+    final Map<String, List<String>> all;
+    try {
+      all = callback.queryParametersAll;
+    } on FormatException {
+      throw const OidcException('invalid_request', 'the callback cannot be read');
+    } on ArgumentError {
+      throw const OidcException('invalid_request', 'the callback cannot be read');
+    }
+    return {
+      for (final MapEntry(:key, :value) in all.entries)
+        key: value.length == 1
+            ? value.single
+            : throw const OidcException('invalid_request', 'the callback has a parameter twice'),
+    };
   }
 
   /// New tokens for a refresh token; the refresh token is replaced – keep the new one.

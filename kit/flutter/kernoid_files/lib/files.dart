@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import 'dart:async';
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 
@@ -13,6 +12,7 @@ import 'package:kernoid_shell/app/save.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_bridge/kernoid_bridge.dart';
 import 'package:kernoid_ui/ui.dart';
+import 'package:kernoid_shell/widgets/drop.dart';
 import 'package:kernoid_shell/widgets/e2e.dart';
 import 'package:kernoid_shell/widgets/states.dart';
 
@@ -318,11 +318,10 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   /// Files and directories dropped onto the list, uploaded where it is.
-  Future<void> _drop(DropDoneDetails details) async {
-    setState(() => _dropping = false);
+  Future<void> _drop(List<String> paths) async {
     final here = _here;
     if (!here.add || _inTrash || _query.isNotEmpty || _busy) return;
-    if (details.files.isNotEmpty) await _uploadAll([for (final f in details.files) f.path]);
+    await _uploadAll(paths);
   }
 
   /// Uploads files and directories (with all in them); the list of uploads grows as the bridge reaches each file.
@@ -575,11 +574,10 @@ class _FilesPageState extends State<FilesPage> {
                   (_nodes ?? const []).any((n) => n.space != null && !_spaceNames.containsKey(n.id)))
                 LockedNote(name: 'vault', text: l.filesText.vaultLocked, onUnlock: _unlock),
               Expanded(
-                child: DropTarget(
-                  enable: here.add && !_inTrash && _query.isEmpty,
-                  onDragEntered: (_) => setState(() => _dropping = true),
-                  onDragExited: (_) => setState(() => _dropping = false),
-                  onDragDone: _drop,
+                child: KFileDrop(
+                  enabled: here.add && !_inTrash && _query.isEmpty,
+                  onHover: (over) => setState(() => _dropping = over),
+                  onDrop: _drop,
                   child: Stack(
                     children: [
                       Positioned.fill(child: _list(l, k)),

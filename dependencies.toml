@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Why kernoid takes something from outside the falkOSS stack – each direct dependency with its reason. The rule is
+# "Own code first" (`own-code`) in falkoss/starterpack, docs/practices.md; its bin/check-project finds what is missing here
+# and what is no longer used. `OPEN:` begins the reason of what is still to be replaced.
+
+[pub]
+code_assets = "how a build hook hands Flutter a native library, by the Dart team; only for the build"
+crypto = "SHA-256 for PKCE and the ID token's signature, by the Dart team: cryptography stays with established libraries"
+fake_async = "time in tests, by the Dart team; only for the tests"
+file_selector = "the system's dialogs for opening and saving files, by the Flutter team, delicate on five systems"
+flutter_lints = "the lints Flutter's own project recommends; only for the analysis"
+flutter_rust_bridge = "the bridge between Dart and Rust with its generated code, far beyond 2000 lines"
+hooks = "Dart's build hooks, by the Dart team: they build the Rust library; only for the build"
+http = "the ecosystem's interface for HTTP, by the Dart team, so that an app can bring its own client"
+intl = "Dart's own package for plurals and dates, which Flutter's generated translations call"
+material_ui = "only the SDK's example, a to-do app as Flutter's template makes it"
+path_provider = "where a system keeps an app's data, by the Flutter team"
+pdfium_flutter = "OPEN: puts PDFium into the app, for pdfrx_engine; goes with it"
+pdfrx_engine = "OPEN: draws PDFs with PDFium; hayro over the bridge may replace it"
+share_plus = "OPEN: the system's sheet for sharing a file; small enough to write"
+tray_manager = "OPEN: the icon in the menu bar; kernoid-desktop 0.12 is to replace it"
+url_launcher = "opens an address in another app, by the Flutter team"
+web = "what a browser offers, by the Dart team; http brings it along anyway"
+window_manager = "OPEN: hides and shows the window with the icon in the menu bar; kernoid-desktop 0.12 is to replace it"

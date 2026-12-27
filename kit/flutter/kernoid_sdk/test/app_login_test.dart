@@ -148,7 +148,7 @@ void main() {
       system.browser = (_) => null;
       expect(await login.login(), isFalse);
       system.browser = (url) =>
-          Uri.parse('org.example.app:/login?error=access_denied&state=${url.queryParameters['state']}');
+          Uri.parse('org.example.app:/login?error=access_denied&iss=$issuer&state=${url.queryParameters['state']}');
       await expectLater(login.login(), throwsA(isA<OidcException>().having((e) => e.error, 'error', 'access_denied')));
       expect(login.loggedIn, isFalse);
     });
@@ -186,6 +186,21 @@ void main() {
       expect(system.opened.single.path, '/end_session');
       expect(system.opened.single.queryParameters['post_logout_redirect_uri'], 'org.example.app:/login');
       expect(everywhere.loggedIn, isFalse);
+    });
+
+    test('what goes wrong with the browser is said without the address', () async {
+      final login = await loggedIn();
+      system.browser = (url) => throw ProcessException('open', ['$url'], 'no browser');
+      for (final open in [login.login, login.logout]) {
+        Object? thrown;
+        try {
+          await open();
+        } catch (error) {
+          thrown = error;
+        }
+        expect('$thrown', contains('could not be opened'));
+        expect('$thrown', isNot(anyOf(contains('state='), contains('id_token_hint='))));
+      }
     });
 
     test('takes only a scheme that is its own', () {

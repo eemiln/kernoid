@@ -124,7 +124,28 @@ class MailLocalizationsDe extends MailLocalizations {
   String get imagesBlocked => 'Bilder aus dem Internet werden erst geladen, wenn du es willst.';
 
   @override
+  String get pictureTooLarge => 'Dieses Bild ist zu groß, um es anzuzeigen.';
+
+  @override
+  String get mailTooLarge => 'Diese E-Mail ist zu groß, um sie gestaltet anzuzeigen. Ihren Text kannst du lesen.';
+
+  @override
   String get openLink => 'Diesen Link öffnen?';
+
+  @override
+  String get linkLeadsTo => 'Dieser Link führt zu';
+
+  @override
+  String linkHasUser(String host) {
+    return 'Was in dieser Adresse vor dem „@“ steht, ist nicht die Website. Sie führt zu $host.';
+  }
+
+  @override
+  String get linkInvalid => 'Dieser Link führt zu keiner gültigen Adresse und wird nicht geöffnet.';
+
+  @override
+  String get linkIsInternational =>
+      'Der Name dieser Website enthält Buchstaben außerhalb von a–z. Manche sehen genauso aus wie andere: Prüfe, ob es die Website ist, die du erwartest.';
 
   @override
   String get asText => 'Als Text';
