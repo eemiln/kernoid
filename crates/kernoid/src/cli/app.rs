@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `kernoid app`, `kernoid project`: OpenID Connect clients and the projects they belong to (KPR 0001).
 
+use std::collections::BTreeSet;
+
+use kernoid_accounts::app_login::AppLogins;
 use kernoid_config::Config;
 use kernoid_passport::application::{ApplicationUpdate, ClientSecret, Kind as AppKind, NewApplication};
-use kernoid_runtime::error;
+use kernoid_runtime::{error, format_err};
 use uuid::Uuid;
 
 use super::{OPERATOR, identity, oidc, read_password};
@@ -51,6 +54,23 @@ kernoid_runtime::commands! {
             /// Take it from standard input instead of generating one: 32 to 256 random characters.
             #[arg(long)]
             secret_stdin: bool,
+        },
+        /// End every login of kernoid's own apps, or of another application, in INSTANCE: their tokens are gone at once and
+        /// people log in again. Asks before it does.
+        EndLogins {
+            instance: Uuid,
+            /// Only of this tenant's accounts.
+            #[arg(long)]
+            tenant: Option<Uuid>,
+            /// Another application than kernoid's own apps.
+            #[arg(long)]
+            application: Option<Uuid>,
+            /// Only count them.
+            #[arg(long)]
+            dry_run: bool,
+            /// Do not ask.
+            #[arg(long)]
+            yes: bool,
         },
         Deactivate {
             application: Uuid,
@@ -172,6 +192,9 @@ pub(crate) async fn run(config: &Config, command: AppCommand) -> error::Result<(
             let change = ApplicationUpdate { options: Some(options), ..ApplicationUpdate::default() };
             oidc.update_application(application, &change, OPERATOR).await?;
         }
+        AppCommand::EndLogins { instance, tenant, application, dry_run, yes } => {
+            end_logins(config, &oidc, (instance, tenant, application), dry_run, yes).await?;
+        }
         AppCommand::Deactivate { application } => {
             let change = ApplicationUpdate { active: Some(false), ..ApplicationUpdate::default() };
             oidc.update_application(application, &change, OPERATOR).await?;
@@ -182,6 +205,58 @@ pub(crate) async fn run(config: &Config, command: AppCommand) -> error::Result<(
         }
     }
     Ok(())
+}
+
+async fn end_logins(
+    config: &Config,
+    oidc: &kernoid_passport::Oidc,
+    (instance, tenant, application): (Uuid, Option<Uuid>, Option<Uuid>),
+    dry_run: bool,
+    yes: bool,
+) -> error::Result<()> {
+    let identity = identity(config).await?;
+    let of = identity.instances().await?.into_iter().find(|known| known.id == instance);
+    let of = of.ok_or_else(|| format_err!("no such instance"))?;
+    if let Some(tenant) = tenant {
+        // Refused if it is not one of the instance.
+        identity.tenant(instance, tenant).await?;
+    }
+    let application = match application {
+        Some(application) => application,
+        None => oidc
+            .apps_client(instance)
+            .await?
+            .ok_or_else(|| format_err!("the instance has no client of kernoid's own apps"))?,
+    };
+    let name = oidc.application(application).await?.name;
+    let which = AppLogins { instance: Some(instance), tenant, application: Some(application), ..AppLogins::default() };
+    let logins = identity.find_app_logins(which).await?;
+    let accounts = logins.iter().map(|login| login.account).collect::<BTreeSet<_>>().len();
+    let place = if tenant.is_some() { "the tenant" } else { of.name.as_str() };
+    println!("{name}: {} logins of {accounts} accounts in {place}", logins.len());
+    if dry_run {
+        return Ok(());
+    }
+    if !yes && !agreed("End them? They log in again. [y/N] ")? {
+        println!("Nothing was ended.");
+        return Ok(());
+    }
+    let ended = identity.end_logins_of_application(instance, tenant, application, OPERATOR).await?;
+    println!("Ended {} logins of {} accounts.", ended.logins, ended.accounts);
+    Ok(())
+}
+
+/// Asks on the terminal; a script says `--yes` instead.
+fn agreed(question: &str) -> error::Result<bool> {
+    use std::io::{IsTerminal as _, Write as _};
+    if !std::io::stdin().is_terminal() {
+        return Err(format_err!("not a terminal to ask on: say --yes, or --dry-run to count"));
+    }
+    print!("{question}");
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
 }
 
 pub(crate) async fn project(config: &Config, command: ProjectCommand) -> error::Result<()> {

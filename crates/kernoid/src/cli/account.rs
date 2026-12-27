@@ -123,6 +123,16 @@ kernoid_runtime::commands! {
         ResetSecondFactors {
             account: Uuid,
         },
+        /// The account's logins of apps that are still good: id, app, when it logged in and was last used, with what, and
+        /// what it may reach.
+        AppLogins {
+            account: Uuid,
+        },
+        /// End a login of an app, or with `all` every one of the account; their tokens are gone at once.
+        EndAppLogin {
+            account: Uuid,
+            login: String,
+        },
         /// App passwords for mail programs.
         AppPassword(AppPasswordCommand),
         /// Create a service account (KPR 0023, 5): software acting on its own, with project roles and secrets.
@@ -316,6 +326,26 @@ pub(crate) async fn run(config: &Config, command: AccountCommand) -> error::Resu
         }
         AccountCommand::ServiceSecret(ServiceSecretCommand::Remove { account, id }) => {
             identity.remove_service_secret(account, id, OPERATOR).await?;
+        }
+        AccountCommand::AppLogins { account } => {
+            for login in identity.app_logins(account).await? {
+                let with = login.user_agent.as_deref().unwrap_or("unknown device");
+                println!(
+                    "{}  {}  since {}  used {}  {with}  {}",
+                    login.id,
+                    login.application_name,
+                    login.created_at,
+                    login.last_used_at,
+                    login.scopes.join(" ")
+                );
+            }
+        }
+        AccountCommand::EndAppLogin { account, login } if login == "all" => {
+            identity.end_app_logins(account, OPERATOR).await?;
+        }
+        AccountCommand::EndAppLogin { account, login } => {
+            let login = login.parse().map_err(|_| format_err!("the login is an id, or `all`"))?;
+            identity.end_app_login(account, login, OPERATOR).await?;
         }
         AccountCommand::AppPassword(AppPasswordCommand::Add { account, name }) => {
             let (id, password) = identity.add_app_password(account, &name, OPERATOR).await?;
