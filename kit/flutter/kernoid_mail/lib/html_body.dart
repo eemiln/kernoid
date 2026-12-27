@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart';
 
+import 'html/reader.dart';
+import 'html/view.dart';
 import 'l10n/mail_text.dart';
 
 /// The HTML of an email, drawn as Flutter widgets: nothing in it runs, and nothing is loaded from the internet until
@@ -25,21 +26,29 @@ class HtmlBody extends StatefulWidget {
 
 class _HtmlBodyState extends State<HtmlBody> {
   bool _remote = false;
+  late HtmlElement _tree = readHtml(widget.html);
 
-  /// Whether the HTML has images from the internet – asked once, to offer loading them.
-  late final bool _hasRemote = RegExp(
-    r'''<img[^>]+src\s*=\s*["']?\s*(https?:)?//''',
-    caseSensitive: false,
-  ).hasMatch(widget.html);
+  /// Whether the HTML has images from the internet, to offer loading them.
+  late bool _hasRemote = hasRemotePictures(_tree);
 
-  Future<bool> _tap(String url) async {
+  @override
+  void didUpdateWidget(HtmlBody old) {
+    super.didUpdateWidget(old);
+    if (old.html == widget.html) return;
+    // Another mail: what was allowed for the last one does not hold for it.
+    _remote = false;
+    _tree = readHtml(widget.html);
+    _hasRemote = hasRemotePictures(_tree);
+  }
+
+  Future<void> _tap(String url) async {
     final uri = Uri.tryParse(url.trim());
-    if (uri == null) return true;
+    if (uri == null) return;
     if (uri.scheme == 'mailto') {
-      widget.onMailto?.call(Uri.decodeComponent(uri.path));
-      return true;
+      widget.onMailto?.call(_decoded(uri.path));
+      return;
     }
-    if (uri.scheme != 'https' && uri.scheme != 'http') return true;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return;
     final l = AppLocalizations.of(context);
     final open = await showKDialog<bool>(
       context,
@@ -59,7 +68,7 @@ class _HtmlBodyState extends State<HtmlBody> {
       ),
     );
     if (open ?? false) await launchUrl(uri, mode: LaunchMode.externalApplication);
-    return true;
+    return;
   }
 
   @override
@@ -82,48 +91,19 @@ class _HtmlBodyState extends State<HtmlBody> {
               ),
             ),
           ),
-        HtmlWidget(
-          widget.html,
-          key: ValueKey(_remote),
-          factoryBuilder: () => _MailWidgetFactory(remote: _remote),
-          onTapUrl: _tap,
-          renderMode: RenderMode.column,
-          onLoadingBuilder: (context, element, progress) => const Padding(
-            padding: EdgeInsets.all(8),
-            child: Center(child: KSpinner(size: 18)),
-          ),
-          // Links in kernoid's accent (the package would take Material's theme for them).
-          customStylesBuilder: (element) => element.localName == 'a' && element.attributes['style'] == null
-              ? {'color': _css(context.k.accentSmall)}
-              : null,
-        ),
+        HtmlView(tree: _tree, remote: _remote, onLink: _tap),
       ],
     );
   }
 }
 
-/// Images only from the message itself (`data:`), and from the internet once allowed.
-String _css(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-
-class _MailWidgetFactory extends WidgetFactory {
-  _MailWidgetFactory({required this.remote});
-
-  final bool remote;
-
-  /// A `title` as kernoid's tooltip, not Material's.
-  @override
-  Widget? buildTooltip(BuildTree tree, Widget child, String message) => KTooltip(message: message, child: child);
-
-  @override
-  ImageProvider? imageProviderFromAsset(String url) => null;
-
-  @override
-  ImageProvider? imageProviderFromFileUri(String url) => null;
-
-  @override
-  ImageProvider? imageProviderFromNetwork(String url) {
-    final uri = Uri.tryParse(url);
-    if (!remote || uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) return null;
-    return super.imageProviderFromNetwork(url);
+/// `path` without its percent signs – as it is, where they stand for nothing.
+String _decoded(String path) {
+  try {
+    return Uri.decodeComponent(path);
+  } on ArgumentError {
+    return path;
+  } on FormatException {
+    return path;
   }
 }

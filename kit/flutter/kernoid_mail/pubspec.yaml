@@ -26,7 +26,6 @@ dependencies:
     path: ../kernoid_ui
   intl: any
   file_selector: 1.1.0
-  flutter_widget_from_html_core: 0.17.4
   url_launcher: 6.3.3
 
 dev_dependencies:

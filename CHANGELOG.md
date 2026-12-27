@@ -23,6 +23,14 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ### Changed
 
+- **The app kit builds its Rust library with a build hook of Dart's** (`hook/build.dart`, `kernoid_bridge/build.dart`) in
+  place of cargokit and its platform folders, and is a dynamic library on every system. A program's app with a plugin
+  like `kernoid_native`: put the one-line hook in its place (`docs/app-kit.md`) and take the platform folders out; an
+  app's debug build has the optimised library, too.
+- **HTML mails in the apps are drawn by the kit itself** (`kernoid_mail`), in place of `flutter_widget_from_html_core`:
+  tables with columns as wide as they ask for, the mail's own background, text that can be read in the dark, quotations
+  with a line beside them. As before nothing is loaded before the person says so, nothing of a mail runs, and a link
+  shows where it leads before it opens. The allowance to load pictures now ends with the mail it was given for.
 - The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
