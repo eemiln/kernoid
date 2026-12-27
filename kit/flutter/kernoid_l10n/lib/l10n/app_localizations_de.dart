@@ -237,6 +237,18 @@ class AppLocalizationsDe extends AppLocalizations {
   String get drive => 'Ablage';
 
   @override
+  String get licenses => 'Lizenzen';
+
+  @override
+  String get licensesHint => 'Was von anderen in dieser App steckt.';
+
+  @override
+  String get licensesShow => 'Lizenzen zeigen';
+
+  @override
+  String get licensesFailed => 'Die Lizenzen lassen sich nicht lesen.';
+
+  @override
   String get appearance => 'Erscheinungsbild';
 
   @override

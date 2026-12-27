@@ -100,6 +100,10 @@ affected.
 
 ### Added
 
+- **The licences of what others made** can be read in the apps: `LicensesPage` in `kernoid_shell`, reached from the account page
+  and the settings (`LicensesSection`). Beside those of the Dart packages, which Flutter collects, the apps now bring those of
+  everything in the Rust library – its crates, hayro's fonts and colour profiles, Rust's standard library – and of IBM Plex and Lucide.
+  Until now an app had them nowhere. `scripts/app-licenses.py` collects them, CI checks that they are current.
 - **The web app replaces the OpenPGP key** (account page, *End-to-end encryption*): it says before what can no longer be
   read, shows the new recovery code in a dialog of its own, and changes nothing before the person has kept it. The new code opens the
   earlier key, too, if that was unlocked; if not, it keeps its old code. The code or a passkey of an earlier key opens

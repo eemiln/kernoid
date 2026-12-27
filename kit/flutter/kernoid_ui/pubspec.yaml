@@ -24,6 +24,9 @@ dev_dependencies:
     sdk: flutter
 
 flutter:
+  # IBM Plex's and Lucide's, from beside their files, written by scripts/app-licenses.py.
+  licenses:
+    - licenses/looks.txt
   # kernoid's look: IBM Plex (assets/fonts, OFL-1.1); pages name it through KFont, as this package's.
   fonts:
     - family: Plex Sans

@@ -24,3 +24,8 @@ fonts for Chinese, Japanese and Korean, which hayro does not bring.
 **OPEN:** iOS has Chinese only in PingFang, whose outlines are of Apple's own kind (`hvgl`), which hayro does not read. For a file that
 does not bring its Chinese font the Japanese one stands in: characters it lacks are boxes, and the person is told. CoreText could
 give the outlines.
+
+**Licences:** `licenses/rust.txt` holds the texts of everything in the library, which an app has to bring along; the pubspec names
+it, so Flutter puts it into the app, and `LicensesPage` of `kernoid_shell` shows it. After a change of `rust/Cargo.lock`, of the Rust
+version or of `hayro/`, `python3 scripts/app-licenses.py` (in kernoid/kernoid) writes it anew. A crate that brings no text needs one
+in `licenses/crates`. A program whose own crate builds on this one names the texts of what it adds in its own pubspec the same way.

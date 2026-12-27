@@ -235,6 +235,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get drive => 'Drive';
 
   @override
+  String get licenses => 'Licences';
+
+  @override
+  String get licensesHint => 'What others made that is in this app.';
+
+  @override
+  String get licensesShow => 'Show licences';
+
+  @override
+  String get licensesFailed => 'The licences cannot be read.';
+
+  @override
   String get appearance => 'Appearance';
 
   @override

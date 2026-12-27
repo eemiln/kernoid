@@ -19,6 +19,7 @@ export 'app/events.dart';
 export 'app/key_store.dart' show KeyStore;
 export 'app/notice_inbox.dart';
 export 'feature.dart';
+export 'pages/licenses.dart';
 
 /// Starts the app: the Rust side, the look kept on this device, then [KernoidApp] with `features`. A program's app names
 /// its own native library – its crate on `kernoid_bridge`, the app's only one – and its own name and look, `brand`
