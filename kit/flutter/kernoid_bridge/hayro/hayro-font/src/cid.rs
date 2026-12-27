@@ -2,7 +2,7 @@ use crate::CMapResolverFn;
 use crate::CharCode;
 use crate::FontLoader;
 use crate::GlyphId;
-use crate::generated::glyph_names;
+use crate::generated::{glyph_names, microsoft_glyph_order};
 use crate::program::{FontProgram, ProgramKind};
 use crate::standard_font::{StandardMatch, has_pictures, select_standard_font};
 use crate::{
@@ -257,7 +257,7 @@ impl Type0Font {
             return None;
         }
         let glyph = self.cid_to_gid_map.map(cid as u16).to_u32();
-        (3..=97).contains(&glyph).then(|| char::from_u32(glyph + 29))?
+        microsoft_glyph_order::get(glyph)
     }
 
     /// kernoid: whether a character that has no glyph would be seen, had the file brought its font.
@@ -405,9 +405,8 @@ impl Type0Font {
 const LIGATURES: [(&str, char); 5] =
     [("ff", '\u{fb00}'), ("fi", '\u{fb01}'), ("fl", '\u{fb02}'), ("ffi", '\u{fb03}'), ("ffl", '\u{fb04}')];
 
-/// kernoid: Microsoft's Arial, Times New Roman and Courier New number the characters of ASCII in their order, the space
-/// being the third, in all versions. A part of a font (`ABCDEF+Arial`) may be numbered anew, and others of the family
-/// (Arial Black, Arial Narrow, Arial Unicode) are not known to do so.
+/// kernoid: Microsoft's Arial, Times New Roman and Courier New number their first 655 glyphs alike, in all styles. A part
+/// of a font (`ABCDEF+Arial`) may be numbered anew, and others of the family (Arial Black, Arial Unicode) do it otherwise.
 fn is_numbered_as_usual(name: &str) -> bool {
     let name = name.replace(' ', "");
     let (family, style) = name.split_once([',', '-']).unwrap_or((&name, ""));

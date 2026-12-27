@@ -689,6 +689,11 @@ fn a_letter_of_a_font_that_is_not_there_is_the_right_one_or_missing() {
     // The file says nothing: the 36th glyph of Arial is its A, that of a font nobody knows is anything.
     let (_, told, usual) = shown("Arial", "0024", "");
     assert!(!told && usual == letter);
+    // Beyond ASCII: a quotation mark, and a Cyrillic letter that the font standing in lacks.
+    let (ink, told, _) = shown("TimesNewRomanPS-BoldMT", "00b3", "");
+    assert!(ink > 0 && !told);
+    let (ink, told, _) = shown("ArialMT", "025a", "");
+    assert!(ink == 0 && told);
     for name in ["Arial-Black", "ABCDEF+Arial", "Unknown"] {
         let (ink, told, _) = shown(name, "0024", "");
         assert!(ink == 0 && told, "{name}");
