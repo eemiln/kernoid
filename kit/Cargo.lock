@@ -2088,6 +2088,7 @@ dependencies = [
  "tracing",
  "tracing-core",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

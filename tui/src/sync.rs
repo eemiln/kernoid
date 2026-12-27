@@ -276,11 +276,11 @@ fn keys(command: &Command, passphrase: Option<PathBuf>) -> Result<Keys, String> 
             let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
             return Ok(text.trim_end_matches(['\r', '\n']).to_owned());
         }
-        let passphrase = read_hidden(if new { "New passphrase: " } else { "Passphrase: " })?;
+        let mut passphrase = read_hidden(if new { "New passphrase: " } else { "Passphrase: " })?;
         if new && read_hidden("Once more: ")? != passphrase {
             return Err("these are two different passphrases".into());
         }
-        Ok(passphrase)
+        Ok(std::mem::take(&mut *passphrase))
     });
     let (Command::Found { here: Here { key, .. }, .. }
     | Command::Join { here: Here { key, .. }, .. }

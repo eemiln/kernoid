@@ -3,7 +3,6 @@
 //! `cli` holds the commands, `serve` the roles of a process, `worker` the role `worker`.
 
 mod cli;
-mod no_echo;
 mod otlp;
 mod serve;
 mod worker;

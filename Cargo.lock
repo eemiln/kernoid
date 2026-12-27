@@ -2215,7 +2215,6 @@ dependencies = [
  "kernoid-server",
  "kernoid-smtp",
  "kernoid-store",
- "rustix",
  "serde",
  "serde_json",
  "tokio",
@@ -2746,6 +2745,7 @@ dependencies = [
  "http-body-util",
  "hyper-util",
  "log",
+ "rustix",
  "rustls",
  "rustls-pki-types",
  "serde",
@@ -2757,6 +2757,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-core",
+ "zeroize",
 ]
 
 [[package]]

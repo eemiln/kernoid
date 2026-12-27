@@ -9,6 +9,7 @@ use std::{
 };
 
 use serde::Deserialize;
+use zeroize::Zeroizing;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,11 +58,11 @@ pub fn downloads(configured: Option<PathBuf>) -> PathBuf {
 }
 
 /// The password: `KERNOID_PASSWORD`, the output of `command` (its first line), or asked for on the terminal.
-pub fn password(command: Option<&str>, address: &str) -> Result<String, String> {
+pub fn password(command: Option<&str>, address: &str) -> Result<Zeroizing<String>, String> {
     if let Ok(password) = std::env::var("KERNOID_PASSWORD")
         && !password.is_empty()
     {
-        return Ok(password);
+        return Ok(password.into());
     }
     if let Some(command) = command {
         let output = shell(command).output().map_err(|error| format!("the password command: {error}"))?;
@@ -73,7 +74,7 @@ pub fn password(command: Option<&str>, address: &str) -> Result<String, String> 
         if password.is_empty() {
             return Err("the password command printed nothing".into());
         }
-        return Ok(password);
+        return Ok(password.into());
     }
     crate::system::read_hidden(&format!("App password for {address}: "))
 }

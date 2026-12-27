@@ -155,7 +155,7 @@ docker compose run --rm -v "$PWD/setup:/setup" kernoid bootstrap --host login.ex
 | `kernoid account list <TENANT>` | with `person` or `shared` |
 | `kernoid account rename <ACCOUNT> <NAME>` | |
 | `kernoid account language <ACCOUNT> de\|en\|none` | the language of the emails kernoid writes for the account; `none` for the tenant's |
-| `kernoid account password <ACCOUNT>` | sets the password, read from standard input (no echo on a terminal) |
+| `kernoid account password <ACCOUNT>` | sets the password, asked for on the terminal without echo, or read from standard input if that is a pipe or a file |
 | `kernoid account password-link <ACCOUNT>` | prints a link with which the person sets the password, once, within 24 hours; an earlier link stops working |
 | `kernoid account add-alias <ACCOUNT> <ADDRESS>` / `remove-alias` | |
 | `kernoid account set-primary <ACCOUNT> <ADDRESS>` | makes an alias the login name |

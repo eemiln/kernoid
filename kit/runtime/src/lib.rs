@@ -12,6 +12,7 @@
 //! | `logging` | `logging`: a `tracing` subscriber that writes text or JSON, with a filter of targets and levels |
 //! | `net` | [`IpNet`]: a network of IPv4 or IPv6 addresses, read from settings and asked for an address |
 //! | `system` | [`system`]: the user's folders for data, settings and caches, the computer's name |
+//! | `terminal` | `terminal`: asks for a password without showing it, on Unix |
 //! | `block-on` | [`block_on`]: waits for a future without an async runtime |
 //! | `serve` | `serve`: HTTP, plain or over TLS, clients behind proxies, what one address may ask, certificates from files |
 //!
@@ -37,6 +38,8 @@ pub mod serve;
 mod settings;
 #[cfg(feature = "system")]
 pub mod system;
+#[cfg(all(feature = "terminal", unix))]
+pub mod terminal;
 
 #[cfg(feature = "block-on")]
 pub use block_on::block_on;
