@@ -35,5 +35,5 @@ give the outlines.
 
 **Licences:** `licenses/rust.txt` holds the texts of everything in the library, which an app has to bring along; the pubspec names
 it, so Flutter puts it into the app, and `LicensesPage` of `kernoid_shell` shows it. After a change of `rust/Cargo.lock`, of the Rust
-version or of `hayro/`, `python3 scripts/app-licenses.py` (in kernoid/kernoid) writes it anew. A crate that brings no text needs one
-in `licenses/crates`. A program whose own crate builds on this one names the texts of what it adds in its own pubspec the same way.
+version or of `hayro/`, `python3 scripts/licenses.py bridge` (in kernoid/kernoid) writes it anew. A crate that brings no text needs
+one, named in `licenses.toml`. A program whose own crate builds on this one names the texts of what it adds in its own pubspec the same way.
