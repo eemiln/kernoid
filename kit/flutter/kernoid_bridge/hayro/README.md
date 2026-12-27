@@ -40,6 +40,10 @@ the computing time stays below about 20 seconds.
 
 `OPEN`: a damaged outline in an embedded TrueType font that `skrifa` takes for an empty one is missing without a note.
 
+`OPEN`: under Linux, about 55 MB stay with the app after a page that takes as much as it may in small pieces, though nothing
+of it is held in Rust and `malloc_trim` was called. Opening such a file 42 times one after another took the app up to about
+1040 MB and then back to 610 MB (arm64, release). Why is not known; ordinary files left nothing like it.
+
 ## A new version of hayro
 
 ```sh
