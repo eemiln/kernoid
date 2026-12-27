@@ -74,6 +74,11 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **Dropping files into the apps** is the kit's own (`KFileDrop` in `kernoid_shell`), in place of `desktop_drop`, on macOS,
   Windows and Linux; files are no longer taken while a dialog or another page lies on top. Dropping onto the Android app,
   which `desktop_drop` also had, is gone.
+- **The icon in the menu bar of the apps** is `kernoid-desktop` over the bridge (`TrayIcon`), and hiding the window behind
+  it the kit's own (`AppWindow` in `kernoid_shell`), in place of `tray_manager` and `window_manager`. An app on the kit no
+  longer needs `libayatana-appindicator` on Linux, nor `assets/tray/tray.ico`: `assets/tray/tray.png` is the picture on
+  every system. On a Linux desktop without a place for icons, closing the window now minimises it instead of hiding it
+  where nothing could show it again; icons of the older kind (XEmbed) are no longer used there.
 - The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
@@ -112,6 +117,7 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   vault is handed over. The File Provider did so already.
 - Apps on macOS: files another program made for a drop are removed after use, or at the next start.
 - Apps on Linux and Windows: the window comes to the front again after a login.
+- Apps on macOS: closing the window while folders are kept in step hides the app, as meant, and no longer ends it.
 
 ## [0.11.0] – 2026-12-26
 

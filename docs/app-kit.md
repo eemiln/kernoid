@@ -23,12 +23,12 @@ takes the login window alone.
 | `kernoid_bridge` | the Rust crate `kernoid_bridge` (on the kit's crates) and the Dart code flutter_rust_bridge generates from it; a program's part (`program`); the core of the system file-manager integrations (`provider`). No native build |
 | `kernoid_native` | builds the bridge's crate into kernoid's app with a build hook of Dart's (`hook/build.dart`), and Android's key store. No Dart in the app |
 | `kernoid_l10n` | the shared strings of the kit, English and German, as `KernoidLocalizations` |
-| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the tray, the inbox of notices, what the server offers, files dropped onto the window (`KFileDrop`) |
+| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the inbox of notices, what the server offers, files dropped onto the window (`KFileDrop`), the window hidden when it is closed (`AppWindow`) |
 | `kernoid_mail` | mail: folders, list, reading (HTML, end to end), writing |
 | `kernoid_calendar` | calendars and events |
 | `kernoid_tasks` | task lists, tasks with subtasks and repetitions, reminders while the app is open |
 | `kernoid_contacts` | address books and contacts |
-| `kernoid_files` | file stores, drives, sharing, links, versions, vaults, the viewer, folders kept in step, the Dart side of the file-manager integrations |
+| `kernoid_files` | file stores, drives, sharing, links, versions, vaults, the viewer, folders kept in step with an icon in the menu bar meanwhile (`Tray`; its picture is the app's `assets/tray/tray.png`), the Dart side of the file-manager integrations |
 | `kernoid_credentials` | digital credentials held on the device |
 
 kernoid's app repository keeps only what belongs to one app bundle: `lib/main.dart` (which features, which brand),
