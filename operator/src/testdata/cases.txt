@@ -6,3 +6,4 @@ run --namespace a-namespace	Cli { command: Run { namespace: Some("a-namespace"),
 run --log-format a-log_format	Cli { command: Run { namespace: None, log_format: "a-log_format" } }
 run --namespace a-namespace --log-format a-log_format	Cli { command: Run { namespace: Some("a-namespace"), log_format: "a-log_format" } }
 crd	Cli { command: Crd }
+licenses	Cli { command: Licenses }

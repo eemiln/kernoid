@@ -63,6 +63,9 @@ main { width: 100%; max-width: 420px; }
   padding: 28px 24px;
 }
 
+.licenses { margin: 12px 0 0; text-align: center; font-size: 0.8rem; }
+.licenses a { color: var(--muted); }
+
 .wordmark { display: block; height: auto; margin-bottom: 20px; }
 .wordmark.own { margin-top: 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
 

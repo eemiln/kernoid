@@ -63,6 +63,8 @@ kernoid_runtime::commands! {
         Backup { file: PathBuf },
         /// Read the configuration, print it with secrets hidden, then exit.
         CheckConfig,
+        /// Print the licences of what others made and is in this program; needs no configuration.
+        Licenses,
     }
 }
 
@@ -89,13 +91,17 @@ kernoid_runtime::commands! {
     }
 }
 
-/// Runs the program called as `name` with `arguments`.
-pub async fn main(name: &str, arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
+/// Runs the program called as `name` with `arguments`; `licenses` is what `licenses` prints: those of what is in it.
+pub async fn main(name: &str, arguments: impl IntoIterator<Item = OsString>, licenses: &str) -> ExitCode {
     let version = env!("CARGO_PKG_VERSION");
     let program = match kernoid_runtime::cli::read::<Program>(name, version, arguments, |name| std::env::var_os(name)) {
         Ok(program) => program,
         Err(stop) => return stop.print(),
     };
+    if matches!(program.command, Command::Licenses) {
+        kernoid_runtime::cli::print_text(licenses);
+        return ExitCode::SUCCESS;
+    }
     match program.run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -135,6 +141,7 @@ impl Program {
             }
             Command::Spaces(command) => spaces(&Opened::existing(&config).await?, &config, command).await,
             Command::Keys(command) => keys(&config, command).await,
+            Command::Licenses => unreachable!("handled before the configuration"),
         }
     }
 }

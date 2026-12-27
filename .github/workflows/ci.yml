@@ -110,6 +110,8 @@ jobs:
         run: scripts/sqlx-crates.sh --check
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets
+      - name: The licences the server and the relay bring along are those of what is in them
+        run: python3 scripts/licenses.py --check server relay
       - name: Identity alone builds – kernoid-server without mail, calendars and files (KPR 0008, 9)
         run: cargo clippy --locked -p kernoid-server --no-default-features --all-targets
       # Its queries are checked against the database here: the workspace's .sqlx is made without the feature (its
@@ -356,6 +358,8 @@ jobs:
           cargo install wasm-bindgen-cli --version "$(crypt/scripts/wasm-bindgen-version.sh)" --locked
           crypt/scripts/build-wasm-e2e.sh
           spaces/scripts/build-wasm-vault.sh
+      - name: The licences of what is in the WebAssembly
+        run: python3 ../scripts/licenses.py --check webassembly
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-wasm
@@ -398,7 +402,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - name: The licences the apps bring along are those of what is in them
-        run: python3 scripts/app-licenses.py --check
+        run: python3 scripts/licenses.py --check bridge looks
       - name: Generated code up to date (flutter_rust_bridge, gen-l10n)
         run: |
           cargo install --locked "flutter_rust_bridge_codegen@$FRB_VERSION" "cargo-expand@$EXPAND_VERSION"
@@ -499,6 +503,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets
       - run: cargo test --locked
+      - name: The licences the app brings along are those of what is in it
+        run: python3 ../scripts/licenses.py --check tui
       - name: A folder without a server, among processes (scripts/peer-check.sh)
         working-directory: .
         run: scripts/peer-check.sh
@@ -527,6 +533,8 @@ jobs:
         run: |
           cargo run --locked -q -- crd | diff - ../deploy/kubernetes/crd.json
           diff ../deploy/kubernetes/crd.json ../deploy/helm/kernoid-operator/crds/kernoids.kernoid.dev.json
+      - name: The licences the operator brings along are those of what is in it
+        run: python3 ../scripts/licenses.py --check operator
       - name: The Helm chart
         run: |
           helm lint ../deploy/helm/kernoid-operator
@@ -559,6 +567,10 @@ jobs:
       - run: pnpm run check
       - run: pnpm test
       - run: pnpm run build
+      - name: The licences the web app and the login UI bring along are those of what is in them
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends python3
+          python3 ../scripts/licenses.py --check web-app login
 
   # The TypeScript SDK (kit/ts, MIT) with its example: types, tests, and the package as npm would get it. The job
   # `rust-live` runs it against a real kernoid.

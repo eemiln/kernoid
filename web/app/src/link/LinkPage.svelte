@@ -226,4 +226,5 @@
       onclose={() => (viewing = undefined)}
     />
   {/if}
+  <p class="pad"><a class="muted small" href="/app/licenses.txt" target="_blank" rel="noopener">{t("Licences")}</a></p>
 </main>

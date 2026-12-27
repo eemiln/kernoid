@@ -147,6 +147,12 @@ impl Stop {
     }
 }
 
+/// Prints a long text; whoever reads it may stop before its end (`| head`).
+pub fn print_text(text: &str) {
+    use std::io::Write;
+    let _ = std::io::stdout().write_all(text.as_bytes());
+}
+
 /// Reads the arguments and environment of this process; prints and exits for help, the version and errors.
 pub fn parse<T: Arguments>(name: &str, version: &str) -> T {
     match try_parse(name, version) {

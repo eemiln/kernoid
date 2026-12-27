@@ -34,6 +34,16 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
+licences() { # the texts are in the image, and the program prints them
+    step "the licences of what is in it"
+    docker run --rm "$image" licenses | grep -c "^Rust's standard library\$" >/dev/null || fail "the program does not print them"
+    container=$(docker create "$image")
+    for file in "$@"; do
+        docker cp "$container:/usr/share/doc/$file" "$work/licences" || fail "$file is not in the image"
+        grep -q "WITHOUT WARRANT" "$work/licences" || fail "$file has no licences in it"
+    done
+    docker rm "$container" >/dev/null
+}
 step() { printf '== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 start() { # URL: starts it, and waits until it says that it is ready
@@ -56,6 +66,7 @@ if [ "$what" = kernoid-relay ]; then
     step "a founding key"
     key=$(compose exec -T relay kernoid-relay keys add check)
     [ -n "$key" ] || fail "no founding key"
+    licences kernoid-relay/licenses.txt
     echo "$image: OK"
     exit 0
 fi
@@ -81,7 +92,9 @@ printf '%s\n' "$password" | compose exec -T kernoid kernoid account password "$a
 step "the login and the web app are in the image"
 for page in login app; do
     web -L "$base/$page/" | grep -qi '<script' || fail "/$page/ is not served"
+    web "$base/$page/licenses.txt" | grep -c '^svelte$' >/dev/null || fail "/$page/licenses.txt is not served"
 done
+licences kernoid/licenses.txt kernoid/web-app-licenses.txt kernoid/login-licenses.txt kernoid-operator/licenses.txt
 step "a message over SMTP"
 printf 'From: Bob <bob@remote.test>\r\nTo: %s\r\nSubject: The first one\r\nMessage-ID: <first@remote.test>\r\n\r\nHello.\r\n' \
     "$address" >"$work/mail.eml"

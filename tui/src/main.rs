@@ -66,6 +66,9 @@ kernoid_runtime::commands! {
         /// Forget the device login kept for the server, and log in anew.
         #[arg(long, requires = "device")]
         forget_login: bool,
+        /// Print the licences of what others made and is in this program, and quit.
+        #[arg(long)]
+        licenses: bool,
     }
 }
 
@@ -90,6 +93,10 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Args) -> Result<(), String> {
+    if args.licenses {
+        kernoid_runtime::cli::print_text(include_str!("../licenses.txt"));
+        return Ok(());
+    }
     let path = args.config.clone().or_else(config::path);
     let file = config::load(path.as_deref())?;
     let options = jmap::Options {

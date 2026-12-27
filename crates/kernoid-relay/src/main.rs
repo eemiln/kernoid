@@ -5,5 +5,5 @@ use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    kernoid_relay::program::main("kernoid-relay", std::env::args_os().skip(1)).await
+    kernoid_relay::program::main("kernoid-relay", std::env::args_os().skip(1), include_str!("../licenses.txt")).await
 }

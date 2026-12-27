@@ -65,6 +65,8 @@ kernoid_runtime::commands! {
         Openapi,
         /// Print the GraphQL schema (SDL); needs no configuration.
         GraphqlSchema,
+        /// Print the licences of what others made and is in this program; needs no configuration.
+        Licenses,
         /// Tenant keys and the main key.
         Keys(keys::KeysCommand),
         /// Instances: identity providers with their own domains.
@@ -185,7 +187,7 @@ pub(crate) async fn run(config: &Arc<Config>, command: Command) -> error::Result
         Command::Jobs(command) => jobs::run(config, command).await,
         Command::Webhooks(command) => webhooks::run(config, command).await,
         Command::Acme(keys::AcmeCommand::Status) => keys::acme_status(config).await,
-        Command::Openapi | Command::GraphqlSchema | Command::RelayAlone(_) => {
+        Command::Openapi | Command::GraphqlSchema | Command::Licenses | Command::RelayAlone(_) => {
             unreachable!("handled before the configuration")
         }
     }

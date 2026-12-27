@@ -9,6 +9,7 @@ const de: Record<string, string> = {
   Contacts: "Kontakte",
   "Your account": "Ihr Konto",
   "Log out": "Abmelden",
+  Licences: "Lizenzen",
   Theme: "Darstellung",
   System: "Wie System",
   Light: "Hell",

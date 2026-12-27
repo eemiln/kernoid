@@ -182,6 +182,7 @@ path = "/var/lib/kernoid-relay/originals"
 | `kernoid-relay spaces remove <SPACE>` | removes a space with all it holds, for good; its devices keep what they have, and are told (`SyncError::SpaceRemoved` in `kernoid-spaces`) |
 | `kernoid-relay backup <FILE>` | writes a copy of the relay's file |
 | `kernoid-relay check-config` | prints the configuration, without secrets |
+| `kernoid-relay licenses` | prints the licences of what others made and is in the program |
 
 They work beside a running relay. `serve` and `keys add` make a relay where none is, and say so; the others refuse and name
 the file they looked for. `GET /healthz` answers while the program runs, `GET /readyz` while its database

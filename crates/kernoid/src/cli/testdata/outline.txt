@@ -21,6 +21,7 @@ bootstrap
 check-config
 openapi
 graphql-schema
+licenses
 keys
 keys status
 keys rotate
@@ -557,6 +558,7 @@ relay-alone keys revoke
 relay-alone backup
   <file> required
 relay-alone check-config
+relay-alone licenses
 privacy
 privacy kinds
 privacy requests
