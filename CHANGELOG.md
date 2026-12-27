@@ -34,6 +34,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   tables with columns as wide as they ask for, the mail's own background, text that can be read in the dark, quotations
   with a line beside them. As before nothing is loaded before the person says so, nothing of a mail runs, and a link
   shows where it leads before it opens. The allowance to load pictures now ends with the mail it was given for.
+- **Dropping files into the apps** is the kit's own (`KFileDrop` in `kernoid_shell`), in place of `desktop_drop`, on macOS,
+  Windows and Linux; files are no longer taken while a dialog or another page lies on top. Dropping onto the Android app,
+  which `desktop_drop` also had, is gone.
 - The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no

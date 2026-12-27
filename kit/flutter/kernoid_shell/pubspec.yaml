@@ -32,3 +32,14 @@ dev_dependencies:
   flutter_lints: 6.0.0
   flutter_test:
     sdk: flutter
+
+# Files dragged onto the window (lib/widgets/drop.dart): the systems tell native code alone.
+flutter:
+  plugin:
+    platforms:
+      linux:
+        pluginClass: KernoidShellPlugin
+      macos:
+        pluginClass: KernoidShellPlugin
+      windows:
+        pluginClass: KernoidShellPlugin

@@ -22,7 +22,7 @@ design, end-to-end encryption and Rust core; its packages come from git, at a re
 | `kernoid_bridge` | the Rust crate `kernoid_bridge` (on the kit's crates) and the Dart code flutter_rust_bridge generates from it; a program's part (`program`); the core of the system file-manager integrations (`provider`). No native build |
 | `kernoid_native` | builds the bridge's crate into kernoid's app with a build hook of Dart's (`hook/build.dart`), and Android's key store. No Dart in the app |
 | `kernoid_l10n` | the shared strings of the kit, English and German, as `KernoidLocalizations` |
-| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the tray, the inbox of notices, what the server offers |
+| `kernoid_shell` | the frame of an app: login (OpenID Connect, app passwords, kept login), the home with its side bar built from features, the account page, appearance, the tray, the inbox of notices, what the server offers, files dropped onto the window (`KFileDrop`) |
 | `kernoid_mail` | mail: folders, list, reading (HTML, end to end), writing |
 | `kernoid_calendar` | calendars and events |
 | `kernoid_tasks` | task lists, tasks with subtasks and repetitions, reminders while the app is open |
