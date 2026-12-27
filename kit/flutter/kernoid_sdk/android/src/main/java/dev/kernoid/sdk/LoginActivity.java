@@ -10,7 +10,8 @@ import android.net.Uri;
 import android.os.Bundle;
 
 import java.util.Collections;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Lies, invisible, between the app and the browser's tab with the login. It comes to the front once the login came back
@@ -161,7 +162,7 @@ public final class LoginActivity extends Activity {
         }
     }
 
-    /** The person's browser; if they chose none, the first with tabs over an app; null: Android asks. */
+    /** The person's browser; if they chose none, the first browser with tabs over an app; null: Android asks. */
     private String browser() {
         PackageManager packages = getPackageManager();
         // Any page: the server's own may belong to an app.
@@ -170,12 +171,17 @@ public final class LoginActivity extends Activity {
         ResolveInfo own = packages.resolveActivity(any, PackageManager.MATCH_DEFAULT_ONLY);
         if (own == null) return null;
         String name = own.activityInfo.packageName;
-        for (ResolveInfo each : packages.queryIntentActivities(any, 0)) {
-            if (each.activityInfo.packageName.equals(name)) return name;
+        Set<String> browsers = new HashSet<>();
+        for (ResolveInfo each : packages.queryIntentActivities(any, PackageManager.MATCH_ALL)) {
+            browsers.add(each.activityInfo.packageName);
         }
-        // What was found is Android's own question which one to take.
-        List<ResolveInfo> tabs = packages.queryIntentServices(new Intent(CUSTOM_TABS), 0);
-        return tabs.isEmpty() ? null : tabs.get(0).serviceInfo.packageName;
+        if (browsers.contains(name)) return name;
+        // What was found is Android's own question which one to take. Any app can say that it has tabs: it has to be a
+        // browser, too.
+        for (ResolveInfo each : packages.queryIntentServices(new Intent(CUSTOM_TABS), 0)) {
+            if (browsers.contains(each.serviceInfo.packageName)) return each.serviceInfo.packageName;
+        }
+        return null;
     }
 
     private boolean hasAuthTab(String browser) {
