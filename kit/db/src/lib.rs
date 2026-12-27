@@ -32,7 +32,7 @@ pub use db::{Adapter, Capabilities, Clock, Db, Isolation, Listen, Listener, Manu
 pub use error::{Error, Result, Retry};
 pub use migrate::Migrated;
 pub use model::{Collection, Collections, Field, Index, Only, Part, Step};
-pub use op::{Changes, Cond, Find, FromValue, Object, One, Op, Operand, Reply, Row};
+pub use op::{Changes, Cond, Find, FromValue, Lock, Object, One, Op, Operand, Reply, Row};
 pub use value::{Kind, Value, to_micros};
 
 /// A future an adapter gives back.

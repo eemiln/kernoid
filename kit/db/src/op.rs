@@ -568,12 +568,22 @@ impl One {
     }
 }
 
+/// How an object read with [`Op::Get`] is held until the transaction ends. Either way no other transaction changes,
+/// removes or takes it; objects that belong to it may be added meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lock {
+    /// Beside others that hold it shared, too; nobody holds it exclusively meanwhile. Where one writes at a time, the
+    /// transactions wait for each other all the same.
+    Shared,
+    /// Alone: whoever holds it shared or exclusively is waited for, and waits.
+    Exclusive,
+}
+
 /// One operation, checked. Adapters take it as it is.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Op {
-    /// An object, or none → [`Reply::Row`]. With `lock`, no other transaction changes it until this one ends; objects
-    /// that belong to it may be added meanwhile.
-    Get { one: One, lock: bool },
+    /// An object, or none → [`Reply::Row`]. With `lock` it is held until the transaction ends.
+    Get { one: One, lock: Option<Lock> },
     /// → [`Reply::Rows`].
     Find(Find),
     /// How many there are, at most the limit; with `size_of` the bytes that field of them has in all → [`Reply::Count`].
