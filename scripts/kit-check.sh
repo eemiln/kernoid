@@ -40,9 +40,11 @@ for line in bad:
     print(line)
 sys.exit(1 if bad else 0)
 '
+# One file of the hayro in the bridge (REUSE.toml) has a header of its own: Apache-2.0 OR MIT.
 # REUSE-IgnoreStart – the patterns below are what this script looks for, not this file's licence.
 other=$(grep -rIl --exclude-dir=target --exclude-dir=build --exclude-dir=.dart_tool \
   --exclude-dir=node_modules --exclude-dir=dist "SPDX-License-Identifier:" . \
+  | grep -v "^\./flutter/kernoid_bridge/hayro/hayro-syntax/src/transform\.rs$" \
   | xargs grep -L "SPDX-License-Identifier: MIT" || true)
 if [ -n "$other" ]; then
   echo "files in kit/ with a licence other than MIT:"; echo "$other"; exit 1

@@ -6,3 +6,19 @@ the Dart code flutter_rust_bridge generates from `rust/src/api/` (`flutter_rust_
 edit it). This package has no native build: [`kernoid_native`](../kernoid_native) builds the crate into kernoid's app,
 and a program's app builds its own crate on this one (`rust/src/program.rs`, KPR 0008, 21). `rust/src/provider.rs` is
 the core of the file shells (File Provider, DocumentsProvider, Cloud Files) that kernoid's app links on its own.
+
+`rust/src/pdf.rs` draws PDFs with hayro – four of its crates with changes of ours lie in [`hayro/`](hayro/README.md) – in a
+thread of its own and within limits: one page at a time, 1 GiB of memory (512 MiB on iOS and Android), 20 seconds, 40 million
+pixels. `rust/src/pdf/appearance.rs` draws form fields and annotations that bring no appearance, `rust/src/pdf/fonts.rs` finds the system's
+fonts for Chinese, Japanese and Korean, which hayro does not bring.
+
+- `PdfFile.open` reads a file, `draw` gives a page as a `PdfPicture`, `close` stops what is being drawn. What does not work is a
+  `PdfError`, a panic included.
+- **Whose memory it is:** the pixels belong to the `PdfPicture` on the Rust side, from being drawn until `dispose`, and nothing
+  writes to them in between. `toImage` (`lib/pdf_image.dart`) is the only one to read them from Dart, through their address, and
+  disposes of the picture before it returns, also if it fails. A picture nobody asks for an image is freed by its finalizer.
+- `missingFonts` and `missingImages` say that something on the page is not shown; `PdfView` in `kernoid_files` tells the person.
+
+**OPEN:** iOS has Chinese only in PingFang, whose outlines are of Apple's own kind (`hvgl`), which hayro does not read. For a file that
+does not bring its Chinese font the Japanese one stands in: characters it lacks are boxes, and the person is told. CoreText could
+give the outlines.

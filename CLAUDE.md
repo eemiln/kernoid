@@ -684,3 +684,8 @@ docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint
   UserNotifications of macOS and the notification area of Windows (`kit/desktop/src/macos`, `kit/desktop/src/windows`; on
   every other system the crate forbids unsafe code), and the console's echo on Windows (`tui/src/system.rs`; on every other
   system the crate forbids unsafe code).
+  Of the hayro in the bridge (`kit/flutter/kernoid_bridge/hayro`, not ours), `hayro-syntax` has one `unsafe` block as it came
+  (`page.rs`, a lifetime); our changes there have none.
+- `publish`: `hayro`, `hayro-interpret`, `hayro-syntax` and `hayro-font` in `kit/flutter/kernoid_bridge/hayro` are copies of
+  hayro's crates with changes of ours, which only the bridge uses; the bridge comes from git, and the names on crates.io are
+  hayro's.

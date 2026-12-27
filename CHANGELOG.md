@@ -150,6 +150,15 @@ affected.
 
 ### Changed
 
+- **PDFs in the apps are drawn in Rust** (`kernoid_files`, `kernoid_bridge`), with
+  [hayro](https://github.com/LaurenzV/hayro), no longer with PDFium: an app needs no `pdfium_flutter`, `pdfrx_engine` and
+  `pdfium_dart` any more, nor their entries in `dependency_overrides`, and downloads no library when it is built.
+  `PdfView` is used as before. New: form fields and annotations without an appearance of their own are drawn; text whose Chinese,
+  Japanese or Korean font the file does not bring is drawn with the system's; layers follow expressions and what they are
+  for; what cannot be shown is said above the pages. A file that would take too much memory or time is stopped, without the
+  app. Pictures differ from PDFium's in edges and shades; a cut-off JBIG2 picture is missing, with a note, where
+  PDFium showed its beginning. Four of hayro's crates are in the bridge with changes of ours
+  (`kit/flutter/kernoid_bridge/hayro/README.md`).
 - **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
   does, and may have no parameter twice (RFC 6749).
 - **kernoid-auth:** the same, also for a callback that says the login failed. A callback that named another provider was
@@ -215,6 +224,8 @@ affected.
 
 ### Fixed
 
+- The bridge (`kernoid_bridge/build.dart`) builds on macOS also where cargo is there without rustup: C code in it found no
+  header (`stdlib.h`), as Xcode's first `cc` knows no SDK.
 - **kernoid-spaces**, and vaults in the apps: a relay at a name below `localhost` is reached on systems whose resolver does
   not know such names.
 - The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
