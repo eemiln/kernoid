@@ -24,7 +24,7 @@ what they sealed before. Tested with XChaCha20-Poly1305's vector of draft-irtf-c
 
 ## The system's key store (feature `keystore`)
 
-`kernoid_crypt::keystore::{get, set, delete}` keep secrets by a service and an account in the system's key store – the
+`kernoid_crypt::keystore::{get, has, set, delete}` keep secrets by a service and an account in the system's key store – the
 Keychain on macOS and iOS, the Credential Manager on Windows, the Secret Service over D-Bus elsewhere (the kit's own
 client). For a program that wants nothing else:
 
@@ -38,7 +38,8 @@ let kept = kernoid_crypt::keystore::get("my-app", "login")?; // None when nothin
 kernoid_crypt::keystore::delete("my-app", "login")?;
 ```
 
-The calls block, and the system may ask the person first. Android's Keystore is reached from Java, not from here: there
+The calls block, and the system may ask the person first – not for `has`, which unlocks nothing. An `Error` says whether
+there is no key store to reach (`Unreachable`), whether it stayed locked or refused (`Refused`), or what else (`Other`). Android's Keystore is reached from Java, not from here: there
 the functions answer with an error. The Windows part is the crate's only unsafe code; without the feature it is forbidden.
 
 ## OpenPGP (feature `openpgp`)

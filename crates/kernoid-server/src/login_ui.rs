@@ -142,7 +142,7 @@ mod tests {
         for path in ["/", "/index.html", "/account", "/idp"] {
             let response = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{path}");
-            assert_eq!(response.headers()[header::CONTENT_TYPE], "text/html");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "text/html; charset=utf-8");
             assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], CONTENT_SECURITY_POLICY);
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
             let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(again.headers()[header::CACHE_CONTROL], "no-cache");
         let asset = app.oneshot(Request::get("/assets/app-1234.js").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(asset.status(), StatusCode::OK);
-        assert_eq!(asset.headers()[header::CONTENT_TYPE], "text/javascript");
+        assert_eq!(asset.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
         assert_eq!(asset.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
         assert_eq!(asset.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     }

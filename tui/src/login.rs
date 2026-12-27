@@ -24,7 +24,7 @@ pub fn kept(origin: &str) -> Option<oidc::Saved> {
 pub fn keep(origin: &str, tokens: &oidc::Tokens) -> Result<(), String> {
     let Some(saved) = tokens.saved() else { return Ok(()) };
     let bytes = serde_json::to_vec(&saved).map_err(|error| error.to_string())?;
-    keystore::set(SERVICE, origin, &bytes)
+    keystore::set(SERVICE, origin, &bytes).map_err(|error| error.to_string())
 }
 
 /// Forgets the login kept for `origin` – after the server refused it.

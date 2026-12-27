@@ -24,8 +24,8 @@ static SERVICE: LazyLock<String> = LazyLock::new(|| {
         .unwrap_or_else(|| "kernoid".to_owned())
 });
 
-fn failed(message: String) -> KernoidError {
-    KernoidError { unauthorized: false, message }
+fn failed(error: impl ToString) -> KernoidError {
+    KernoidError { unauthorized: false, message: error.to_string() }
 }
 
 /// What is kept under `key`, if anything.

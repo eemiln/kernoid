@@ -232,7 +232,7 @@ environment, defaults –, `cli::parse`); a command is written in one place only
 in place of anyhow. `read`: settings from TOML and the environment, any prefix (`read`, `text_of`), with `Secret`
 (`secret`) and the settings `Tls`, `ForwardedHeaders` and `LogFormat`. `serve`: the HTTP listener, `Client` behind
 proxies – which believes one family of headers, `http.forwarded_headers` –, certificates from files, and `gate`, what one
-address may ask. `net`: `IpNet`, the one type for networks in settings (IPv4 in IPv6 counts as IPv4). `system`: the
+address may ask. `net`: `net::IpNet`, the one type for networks in settings (IPv4 in IPv6 counts as IPv4). `system`: the
 user's folders, where the crate `dirs` has them, and the computer's name. `terminal`: `read_hidden`, a password typed without echo, on Unix (rustix) – the server's and the terminal app's. `block-on`: `block_on`, for futures that need no runtime. `logging`: kernoid's own `tracing` subscriber – spans with ids, the filter of `log.filter`/`RUST_LOG`
 (targets and levels), lines as text or JSON in tracing-subscriber's former format with terminal controls escaped,
 records of the `log` crate, and a `Hook` for exporters (kernoid's OTLP). `log` as a feature is `kernoid-core`'s log of

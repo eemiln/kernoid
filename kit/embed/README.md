@@ -44,7 +44,7 @@ What `Web` answers:
 
 | Path | Answer |
 |---|---|
-| a file of the folder | the file, with its media type |
+| a file of the folder | the file, with its media type – texts as UTF-8 (`text/html; charset=utf-8`) |
 | below `assets/`, not there | 404: a page of another version asks for it, and must not keep the app's page in its place |
 | any other | `index.html`: the app finds its way from the address |
 | any, when there was no build | a page that says so, or yours (`not_built`) |

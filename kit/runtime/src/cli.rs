@@ -66,11 +66,15 @@
 //! | `global` | understood after every subcommand of the command, too |
 //! | `secret` | its value never appears in an error |
 //! | `command` | the field is the program's subcommand |
+//! | `command, alone` | the same, and either it is given or the command's own arguments are |
 //! | `flatten` | the field is a struct whose fields belong to this command |
 //!
 //! An option of the type `Option<Option<T>>` may be given with a value or without one: `--wait` is `Some(None)`,
 //! `--wait 600` and `--wait=600` are `Some(Some(600))`. A subcommand of the type `Option<Command>` may be left out; the
-//! command's own fields say what to do then.
+//! command's own fields say what to do then. With `#[arg(command, alone)]` the subcommand and the command's own
+//! arguments exclude each other (`list --all` or `list add`, not `list --all add`), but for `global` ones; what the
+//! command requires – `required_unless`, `#[one_of(…)]` – it requires without a subcommand. A field that must have a
+//! value (`T` without a default) has no place beside it.
 //!
 //! `#[command(…)]` on a variant changes the subcommand: `name = "rm"` calls it otherwise than the variant,
 //! `alias = "del"` gives it another name, which help does not show, and `hide` leaves the subcommand out of help.
@@ -99,9 +103,22 @@ const WIDTH: usize = 100;
 /// The widest column of names beside their help.
 const COLUMN: usize = 44;
 
-/// The end of the program before it began: help or the version asked for (0), or arguments it cannot use (2).
+/// Why a program ends before it began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// Help or the version was asked for.
+    Asked,
+    /// The command needs a subcommand and got none; the text is its help.
+    NoSubcommand,
+    /// It cannot use the arguments; the text says what is wrong, and the usage.
+    Wrong,
+}
+
+/// The end of the program before it began: help or the version asked for (0), or arguments it cannot use (2) – none
+/// where a subcommand is needed, too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stop {
+    pub why: Why,
     /// What to print: to standard output for 0, to standard error otherwise.
     pub text: String,
     /// The exit code.
@@ -158,7 +175,7 @@ pub fn read<T: Arguments>(
     let mut reader =
         Reader { name, version, arguments: &mut arguments, environment: &environment, back: None, globals: Vec::new() };
     let matches = reader.command(&program, name, &[])?;
-    T::read(&matches).map_err(|error| usage_error(&program, name, &error))
+    T::read(&matches).map_err(|error| program.wrong(name, &error))
 }
 
 /// The description of a program: for documentation and tests.
@@ -253,6 +270,8 @@ pub struct Command {
     pub subcommands: Vec<Command>,
     /// It does without a subcommand, too.
     pub subcommand_optional: bool,
+    /// Either a subcommand or arguments of its own, but for global ones.
+    pub subcommand_alone: bool,
     /// Other names it is called by.
     pub aliases: Vec<&'static str>,
     /// Left out of help.
@@ -346,6 +365,7 @@ impl Command {
             one_of: Vec::new(),
             subcommands: Vec::new(),
             subcommand_optional: false,
+            subcommand_alone: false,
             aliases: Vec::new(),
             hidden: false,
             id: kebab(name),
@@ -398,6 +418,13 @@ impl Command {
         self
     }
 
+    /// Whether a subcommand and arguments of the command's own exclude each other.
+    #[must_use]
+    pub fn alone(mut self, alone: bool) -> Self {
+        self.subcommand_alone = alone;
+        self
+    }
+
     /// The options understood below this command: its own global ones, and those of the commands above it.
     fn globals(&self, above: &[Arg]) -> Vec<Arg> {
         let mut all: Vec<Arg> = self.args.iter().filter(|arg| arg.global).cloned().collect();
@@ -410,7 +437,8 @@ impl Command {
         all
     }
 
-    fn subcommand(&self, name: &str) -> Option<&Command> {
+    /// The subcommand called `name`, by its name or an alias.
+    pub fn subcommand(&self, name: &str) -> Option<&Command> {
         self.subcommands.iter().find(|command| command.name == name || command.aliases.contains(&name))
     }
 
@@ -427,6 +455,9 @@ impl Command {
             }
             if command.subcommand_optional {
                 notes.push_str(" optional-subcommand");
+            }
+            if command.subcommand_alone {
+                notes.push_str(" subcommand-alone");
             }
             let _ = writeln!(out, "{}{notes}", if path.is_empty() { "(program)" } else { path });
             for arg in &command.args {
@@ -507,7 +538,18 @@ impl Command {
         out
     }
 
-    fn usage(&self, path: &str) -> String {
+    /// The end of a program that finds arguments wrong by itself, after they were read: `message` and the usage of the
+    /// command called as `path`, as for every other error.
+    pub fn wrong(&self, path: &str, message: &str) -> Stop {
+        let usage = self.usage(path);
+        let text = format!("error: {message}\n\n{usage}\n\nFor more information, try '--help'.\n");
+        Stop { why: Why::Wrong, text, code: 2 }
+    }
+
+    /// How the command is called, `path` being its name with those of the commands above it:
+    /// `Usage: notes list [OPTIONS]`, without a line break at the end. Where a subcommand stands
+    /// [alone](Self::subcommand_alone), a second line has it.
+    pub fn usage(&self, path: &str) -> String {
         let mut out = format!("Usage: {path}");
         let grouped = |id: &str| self.one_of.iter().flatten().any(|other| *other == id);
         if self.args.iter().any(|a| !a.is_positional() && !a.hidden && !a.required && !grouped(a.id)) {
@@ -527,7 +569,9 @@ impl Command {
                 (false, repeated) => write!(out, " [{}]{}", arg.named_value(), if repeated { "..." } else { "" }),
             };
         }
-        if !self.subcommands.is_empty() {
+        if self.subcommand_alone {
+            let _ = write!(out, "\n       {path} <COMMAND>");
+        } else if !self.subcommands.is_empty() {
             out.push_str(if self.subcommand_optional { " [COMMAND]" } else { " <COMMAND>" });
         }
         out
@@ -954,11 +998,6 @@ struct Reader<'a> {
     globals: Vec<(&'static str, Option<OsString>)>,
 }
 
-fn usage_error(command: &Command, path: &str, message: &str) -> Stop {
-    let usage = command.usage(path);
-    Stop { text: format!("error: {message}\n\n{usage}\n\nFor more information, try '--help'.\n"), code: 2 }
-}
-
 /// The rest of an argument from the byte `at`, which follows an ASCII character.
 #[cfg(unix)]
 fn rest(raw: &OsStr, at: usize) -> Option<OsString> {
@@ -1022,8 +1061,8 @@ impl Reader<'_> {
     /// Reads the arguments of one command, and of the subcommand they lead to.
     fn command(&mut self, command: &Command, path: &str, globals: &[Arg]) -> Result<Matches, Stop> {
         let root = path == self.name;
-        let error = |message: &str| usage_error(command, path, message);
-        let help = |code| Stop { text: command.help(path, globals, root), code };
+        let error = |message: &str| command.wrong(path, message);
+        let help = |why, code| Stop { why, text: command.help(path, globals, root), code };
         let mut matches = Matches::default();
         let mut positional = command.args.iter().filter(|a| a.is_positional()).peekable();
         let (mut raw_only, mut count) = (false, 0);
@@ -1052,6 +1091,11 @@ impl Reader<'_> {
                     let below = command.globals(globals);
                     let path = format!("{path} {}", found.name);
                     let inner = self.command(found, &path, &below)?;
+                    let own = |arg: &&Arg| !arg.global && matches.values.contains_key(arg.id);
+                    if let Some(arg) = command.args.iter().find(own).filter(|_| command.subcommand_alone) {
+                        let message = format!("'{}' cannot be used with the subcommand '{}'", arg.label(), found.name);
+                        return Err(error(&message));
+                    }
                     matches.subcommand = Some((found.id.clone(), Box::new(inner)));
                     break;
                 }
@@ -1074,7 +1118,7 @@ impl Reader<'_> {
             self.option(command, path, globals, &raw, &mut matches, &help)?;
         }
         if !command.subcommands.is_empty() && !command.subcommand_optional && matches.subcommand.is_none() {
-            return Err(help(2));
+            return Err(help(Why::NoSubcommand, 2));
         }
         for (id, value) in std::mem::take(&mut self.globals) {
             if command.args.iter().any(|arg| arg.global && arg.id == id) {
@@ -1092,14 +1136,14 @@ impl Reader<'_> {
         let (mut at, mut path, mut globals) = (command, path.to_owned(), globals.to_vec());
         for name in &mut *self.arguments {
             let Some(found) = at.subcommand(&name.to_string_lossy()) else {
-                return usage_error(at, &path, &format!("unrecognized subcommand '{}'", name.to_string_lossy()));
+                return at.wrong(&path, &format!("unrecognized subcommand '{}'", name.to_string_lossy()));
             };
             let _ = write!(path, " {}", found.name);
             globals = at.globals(&globals);
             at = found;
         }
         let top = std::ptr::eq(at, command);
-        Stop { text: at.help(&path, &globals, root && top), code: 0 }
+        Stop { why: Why::Asked, text: at.help(&path, &globals, root && top), code: 0 }
     }
 
     /// One argument that begins with `-`: a long option, or short ones.
@@ -1110,9 +1154,9 @@ impl Reader<'_> {
         globals: &[Arg],
         raw: &OsStr,
         matches: &mut Matches,
-        help: &dyn Fn(u8) -> Stop,
+        help: &dyn Fn(Why, u8) -> Stop,
     ) -> Result<(), Stop> {
-        let error = |message: &str| usage_error(command, path, message);
+        let error = |message: &str| command.wrong(path, message);
         let known = || command.args.iter().chain(globals).filter(|a| !a.is_positional());
         let root = path == self.name;
         let bytes = raw.as_encoded_bytes();
@@ -1124,7 +1168,7 @@ impl Reader<'_> {
                 .then(|| rest(raw, end + 1).ok_or_else(|| error(&format!("the value of '--{name}' is not UTF-8"))))
                 .transpose()?;
             if name == "help" {
-                return Err(help(0));
+                return Err(help(Why::Asked, 0));
             }
             if name == "version" && root {
                 return Err(self.version(path));
@@ -1142,7 +1186,7 @@ impl Reader<'_> {
             let letter = char::from(bytes[at]);
             at += 1;
             if letter == 'h' {
-                return Err(help(0));
+                return Err(help(Why::Asked, 0));
             }
             if letter == 'V' && root {
                 return Err(self.version(path));
@@ -1166,7 +1210,7 @@ impl Reader<'_> {
     }
 
     fn version(&self, path: &str) -> Stop {
-        Stop { text: format!("{path} {}\n", self.version), code: 0 }
+        Stop { why: Why::Asked, text: format!("{path} {}\n", self.version), code: 0 }
     }
 
     /// Takes an option's value: what followed `=`, or the next argument.
@@ -1235,11 +1279,13 @@ impl Reader<'_> {
             }
         }
         let given = |id: &str| matches.values.contains_key(id);
+        // Its own arguments are for when no subcommand is given.
+        let aside = command.subcommand_alone && matches.subcommand.is_some();
         let mut missing: Vec<String> = Vec::new();
         for arg in &command.args {
             if !given(arg.id) {
                 let unless = &arg.required_unless;
-                if arg.required || (!unless.is_empty() && !unless.iter().any(|id| given(id))) {
+                if arg.required || (!aside && !unless.is_empty() && !unless.iter().any(|id| given(id))) {
                     missing.push(arg.label());
                 }
                 continue;
@@ -1258,6 +1304,7 @@ impl Reader<'_> {
                 ids.map(|id| command.find(id).label()).collect::<Vec<_>>()
             };
             match group.iter().filter(|id| given(id)).count() {
+                0 if aside => {}
                 0 => missing.push(format!("<{}>", labels(&mut group.iter()).join("|"))),
                 1 => {}
                 _ => {
@@ -1494,6 +1541,9 @@ macro_rules! commands {
             .subcommands(<$ty as $crate::cli::Subcommands>::describe())
             .optional(<$ty as $crate::cli::Subcommands>::OPTIONAL)
     };
+    (@describe $command:ident (command, alone) $field:ident ($ty:ty) $help:tt) => {
+        $crate::commands!(@describe $command (command) $field ($ty) $help).alone(true)
+    };
     (@describe $command:ident (flatten) $field:ident ($ty:ty) $help:tt) => {
         <$ty as $crate::cli::Arguments>::describe($command)
     };
@@ -1508,6 +1558,9 @@ macro_rules! commands {
     (@set $arg:ident $key:ident $($value:expr)?) => { $arg.$key($($value)?) };
 
     (@read $matches:ident (command) $field:ident ($ty:ty)) => {
+        <$ty as $crate::cli::Subcommands>::read($matches)?
+    };
+    (@read $matches:ident (command, alone) $field:ident ($ty:ty)) => {
         <$ty as $crate::cli::Subcommands>::read($matches)?
     };
     (@read $matches:ident (flatten) $field:ident ($ty:ty)) => {

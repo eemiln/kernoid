@@ -53,7 +53,7 @@ affected.
   faster, and `deflate::Inflater` inflates a stream of any size as it is read. New: `deflate::zlib` (RFC 1950) and
   `deflate::gzip` (RFC 1952), each with `deflate` and `inflate_at_most`, and `checksum` (CRC-32, Adler-32).
 - **kernoid-runtime:** the feature `system` – the user's folders (`system::{home_dir, data_dir, config_dir, cache_dir}`,
-  the same as the crate `dirs` gives) and `system::host_name` – and the feature `net` with `IpNet`, a network such as
+  the same as the crate `dirs` gives) and `system::host_name` – and the feature `net` with `net::IpNet`, a network such as
   `10.0.0.0/8` or `fd00::/8`.
 - **kernoid-runtime:** the feature `terminal` with `terminal::read_hidden`, which asks for a password on the terminal
   without showing it, on Unix. What was typed is overwritten in memory; the password comes as `Zeroizing<String>`.
@@ -65,7 +65,12 @@ affected.
   names a subcommand. `global` works in every command, for those below it; `range` limits whole numbers. A program
   whose usage errors do not exit with 2 takes `cli::try_parse` and `Stop::with_usage_code`. `#[cfg(…)]` may stand on
   fields and variants, `choices!` makes an enum of the words an argument may be, and `cli::differences_with` tests a
-  program that reads its arguments in its own way.
+  program that reads its arguments in its own way. `#[arg(command, alone)]` keeps a subcommand and the command's own
+  arguments apart. `Stop::why` says whether help was asked for, a subcommand is missing or the arguments are wrong;
+  `Command::{subcommand, usage, wrong}` give a program the usage of a command and an error like the others for its own
+  checks.
+- **kernoid-crypt:** `keystore::has` says whether the system's key store keeps a secret, without reading it and without
+  asking the person to unlock anything; the same on `keystore::secret_service::Secrets`.
 - **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context, and
   `ensure!` does without a message.
   `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
@@ -92,8 +97,16 @@ affected.
   taken before; the ID token was checked and is still. `RelyingParty::finish` takes a `relying::Callback`
   (`Callback::parse` reads it from the URL's query) in place of the code and the state; the routes of `web` need no change.
 - `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
-  `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
-  items.
+  `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same items.
+- The functions of `kernoid_crypt::keystore` fail with `keystore::Error` in place of a text: `Unreachable` (there is no key
+  store), `Refused` (it stayed locked, or it or the person refused) or `Other`, each with a text for the
+  person.
+- On Linux, a Secret Service without a default collection keeps secrets in its first one that lasts longer than the login;
+  it was an error.
+- **kernoid-http** reads the system's trust store at the first HTTPS connection, no longer when a client is built. A
+  system without root certificates gets a client, for plain HTTP; its HTTPS requests fail (`Kind::Tls`). `tls::trust` may
+  be called until then.
+- **kernoid-runtime:** `cli::Stop` has the field `why`.
 - **The app kit builds its Rust library with a build hook of Dart's** (`hook/build.dart`, `kernoid_bridge/build.dart`) in
   place of cargokit and its platform folders, and is a dynamic library on every system. A program's app with a plugin
   like `kernoid_native`: put the one-line hook in its place (`docs/app-kit.md`) and take the platform folders out; an
@@ -116,11 +129,12 @@ affected.
   longer needs `libayatana-appindicator` on Linux, nor `assets/tray/tray.ico`: `assets/tray/tray.png` is the picture on
   every system. On a Linux desktop without a place for icons, closing the window now minimises it instead of hiding it
   where nothing could show it again; icons of the older kind (XEmbed) are no longer used there.
-- The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
+- The login UI and the web app built into kernoid name the encoding of their texts (`text/html; charset=utf-8`), and are
+  sent with an `ETag`; a browser that has the page already gets `304`.
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
   longer has to last for both.
-- **Networks in the settings** (`http.trusted_proxies`, `mail.trusted_proxies`) are read by kernoid's own `IpNet`, no
+- **Networks in the settings** (`http.trusted_proxies`, `mail.trusted_proxies`) are read by kernoid's own `net::IpNet`, no
   longer by the crate `ipnet`. They mean the same, with two differences: an IPv4 address with a leading zero
   (`010.0.0.0/8`) is refused, and a network of IPv4 written in IPv6 (`::ffff:10.0.0.0/104`) holds its IPv4 addresses.
   `kernoid_mail::proxy::IpNet`, `serve::Listener` and `serve::Connections` have the new type; `contains` takes the

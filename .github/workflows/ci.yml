@@ -127,14 +127,15 @@ jobs:
         run: df -h .
 
   # The oldest Rust the crates name (`rust-version` in their Cargo.toml): programs that build on them may be behind
-  # rust-toolchain.toml. sqlx asks for this one. Each workspace is checked, the parts behind features that take more
-  # dependencies, too; the tests run with rust-toolchain.toml's.
+  # rust-toolchain.toml. sqlx asks for this one. Exactly that version, not a later patch of it. Each workspace is checked,
+  # the server's and the kit's with every feature, so that a new crate or feature needs no line here; the tests run with
+  # rust-toolchain.toml's.
   oldest-rust:
     needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-latest
     env:
-      RUSTUP_TOOLCHAIN: "1.94.1"
+      RUSTUP_TOOLCHAIN: "1.94.0"
       SQLX_OFFLINE: "true"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
@@ -151,14 +152,12 @@ jobs:
       - name: The server
         run: |
           cargo check --locked --workspace
-          cargo check --locked -p kernoid-relay --features node,sqlite
-          cargo check --locked -p kernoid-platform --all-features
+          cargo check --locked --workspace --all-features
       - name: The kit
         working-directory: kit
         run: |
-          cargo check --locked --workspace --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown,kernoid-embed/axum
-          cargo check --locked -p kernoid-db --all-features
-          cargo check --locked -p kernoid-runtime --all-features
+          cargo check --locked --workspace
+          cargo check --locked --workspace --all-features
       - name: The terminal app, the operator and the apps' bridge
         run: |
           for workspace in tui operator kit/flutter/kernoid_bridge/rust; do (cd "$workspace" && cargo check --locked); done

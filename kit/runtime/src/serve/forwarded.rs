@@ -19,7 +19,7 @@ use axum::{
     response::Response,
 };
 
-use crate::IpNet;
+use crate::net::IpNet;
 
 pub use crate::ForwardedHeaders;
 

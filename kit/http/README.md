@@ -41,7 +41,9 @@ println!("{}: {} bytes", answer.status(), answer.bytes(1 << 20).await?.len());
   would resolve the name – unless `trust_proxy` leaves the check of resolved addresses to it: then still only HTTPS,
   and no URL that itself names a private address or `localhost`. No SOCKS.
 - **TLS** 1.2 and 1.3 by rustls on AWS-LC, the post-quantum key exchange X25519MLKEM768 preferred, certificates checked
-  by the operating system (rustls-platform-verifier) – or a `rustls::ClientConfig` of one's own.
+  by the operating system (rustls-platform-verifier) – or a `rustls::ClientConfig` of one's own. The trust store is read
+  at the first HTTPS connection: a system without root certificates has a client for plain HTTP, and its HTTPS requests
+  fail (`Kind::Tls`) – none is ever sent unchecked.
 - **Without an async runtime**: `blocking::Client` (feature `blocking`) sends the same requests, and each call waits. Its
   answers are read piece by piece – a download shows its progress and stops when asked – or as a `std::io::Read`.
 

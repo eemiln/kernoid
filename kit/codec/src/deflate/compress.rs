@@ -367,7 +367,7 @@ impl Chains {
 
     /// The input moves forward by `by` bytes, a multiple of the window.
     fn slide(&mut self, by: usize) {
-        for position in self.head.iter_mut().chain(&mut self.previous) {
+        for position in self.head.iter_mut().chain(self.previous.iter_mut()) {
             *position = position.saturating_sub(by as u32);
         }
     }

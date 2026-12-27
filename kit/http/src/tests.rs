@@ -876,6 +876,51 @@ async fn secure(certified: &Certified) -> SocketAddr {
     .await
 }
 
+/// A system without root certificates: plain HTTP works, HTTPS fails when it is asked for, before anything is sent – to
+/// a proxy, too – and works once there are some.
+#[tokio::test]
+async fn without_a_trust_store() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static THERE: AtomicBool = AtomicBool::new(false);
+    let make = || match THERE.load(Ordering::SeqCst) {
+        true => Ok(Arc::new(trusting(None))),
+        false => Err(crate::Error::new(Kind::Tls, "no root certificates")),
+    };
+    let seen = Arc::new(AtomicBool::new(false));
+    let touched = seen.clone();
+    let quiet = server(move |_, _| {
+        touched.store(true, Ordering::SeqCst);
+        async {}
+    })
+    .await;
+    let without = |mut builder: ClientBuilder| {
+        builder.tls = Some(crate::tls::Settings::Shared(make));
+        builder.redirects(1)
+    };
+    let client = client(without);
+    let plain = server(|_, mut stream| async move { say(&mut stream, &answer("hello")).await }).await;
+    assert_eq!(text(&client, &format!("http://{plain}/")).await.unwrap(), "hello");
+    let https = format!("https://{quiet}/");
+    let error = text(&client, &https).await.unwrap_err();
+    assert_eq!(error.kind(), Kind::Tls, "{error}");
+    // A redirect there is no way around it.
+    let moved = format!("HTTP/1.1 302 Found\r\nlocation: {https}\r\ncontent-length: 0\r\n\r\n");
+    let moved = server(move |_, mut stream| {
+        let moved = moved.clone();
+        async move { say(&mut stream, &moved).await }
+    })
+    .await;
+    let error = text(&client, &format!("http://{moved}/")).await.unwrap_err();
+    assert_eq!(error.kind(), Kind::Tls, "{error}");
+    let proxied = without(Client::builder()).build_with(Proxies::for_tests(&https)).unwrap();
+    let error = text(&proxied, "http://a.example/").await.unwrap_err();
+    assert_eq!(error.kind(), Kind::Tls, "{error}");
+    assert!(!seen.load(Ordering::SeqCst), "nothing was sent");
+    THERE.store(true, Ordering::SeqCst);
+    let error = text(&client, &https).await.unwrap_err();
+    assert!(seen.load(Ordering::SeqCst) && error.kind() == Kind::Tls, "{error}");
+}
+
 #[tokio::test]
 async fn tls() {
     let certified = certified("a.example");

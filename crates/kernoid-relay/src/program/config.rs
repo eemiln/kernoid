@@ -9,8 +9,9 @@ use std::{
 
 use kernoid_config::Blob;
 use kernoid_runtime::{
-    ForwardedHeaders, IpNet, LogFormat, Secret, Tls, bail,
+    ForwardedHeaders, LogFormat, Secret, Tls, bail,
     error::{self, Context},
+    net::IpNet,
 };
 use serde::Deserialize;
 

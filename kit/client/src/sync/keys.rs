@@ -75,15 +75,15 @@ struct System;
 #[cfg(feature = "keystore")]
 impl KeyStore for System {
     fn get(&self, name: &str) -> std::result::Result<Option<Vec<u8>>, String> {
-        crate::keystore::get(SERVICE, name)
+        crate::keystore::get(SERVICE, name).map_err(|error| error.to_string())
     }
 
     fn set(&self, name: &str, secret: &[u8]) -> std::result::Result<(), String> {
-        crate::keystore::set(SERVICE, name, secret)
+        crate::keystore::set(SERVICE, name, secret).map_err(|error| error.to_string())
     }
 
     fn delete(&self, name: &str) -> std::result::Result<(), String> {
-        crate::keystore::delete(SERVICE, name)
+        crate::keystore::delete(SERVICE, name).map_err(|error| error.to_string())
     }
 }
 

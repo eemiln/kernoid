@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-pub use kernoid_runtime::IpNet;
+pub use kernoid_runtime::net::IpNet;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// How long a proxy has to send its header; it sends it at once.
