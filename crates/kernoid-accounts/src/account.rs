@@ -691,9 +691,13 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
                 sqlx::query!("DELETE FROM credential_authorizations WHERE account_id = $1", id)
                     .execute(&mut *connection)
                     .await?;
-                sqlx::query!("UPDATE accounts SET active = false, deactivated_at = now() WHERE id = $1", id)
-                    .execute(&mut *connection)
-                    .await?;
+                // Not when the transaction began: a token may have been issued while it waited (`hold_active`).
+                sqlx::query!(
+                    "UPDATE accounts SET active = false, deactivated_at = clock_timestamp() WHERE id = $1",
+                    id,
+                )
+                .execute(&mut *connection)
+                .await?;
             }
             AccountEvent::Reactivated | AccountEvent::RestrictionLifted { active: true } => {
                 sqlx::query!("UPDATE accounts SET active = true WHERE id = $1", id).execute(&mut *connection).await?;

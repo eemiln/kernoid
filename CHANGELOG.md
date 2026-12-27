@@ -35,6 +35,9 @@ affected.
 - **A new password ends the logins of apps**, too – kernoid's own and registered applications' –, where only the account's
   sessions ended before; so does resetting its second factors. Who changes their own password can keep them
   (`keep_app_logins`); after a forgotten password, or with one set by an administrator, all end.
+- **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
+  deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
+  account was deactivated, once it was active again.
 - **Deactivating an account ends its logins of apps for good.** Their tokens were refused only while the account was
   inactive, and good again once it was reactivated. The same goes for a service account's tokens and a wallet's for
   credentials to be issued.

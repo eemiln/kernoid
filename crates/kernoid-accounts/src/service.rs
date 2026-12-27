@@ -5,7 +5,11 @@
 
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
-use kernoid_store::events::{Error, InlineFuture, aggregate::CommandError, inline};
+use kernoid_store::events::{
+    AggregateId, Error, InlineFuture,
+    aggregate::{Aggregate as _, CommandError},
+    inline,
+};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -269,6 +273,20 @@ impl Identity {
             }
             None => Err(IdentityError::InvalidCredentials),
         }
+    }
+
+    /// Holds `account` for the rest of the transaction in which it is given a token, and returns the time (Unix time, the
+    /// database's) – `None` if it is not active any more. A deactivation comes before, and nothing is issued, or after, and
+    /// ends the token; without this, one on its way could be good again with the account.
+    pub async fn hold_active(connection: &mut PgConnection, instance: Uuid, account: Uuid) -> Result<Option<i64>> {
+        let id = AggregateId::new(instance, Account::TYPE, account.to_string());
+        kernoid_store::events::lock(&mut *connection, &id).await.map_err(IdentityError::Store)?;
+        let now = sqlx::query_scalar!(
+            r#"SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS "now!" FROM accounts
+               WHERE id = $1 AND active"#,
+            account,
+        );
+        Ok(now.fetch_optional(connection).await?)
     }
 
     /// Whether `account` is an active service account, for a token `issued` to it then (Unix time), checked again on use:

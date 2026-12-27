@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use jiff::Timestamp;
-use kernoid_accounts::{IdentityError, InstanceInfo};
+use kernoid_accounts::{Identity, IdentityError, InstanceInfo};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -80,7 +80,11 @@ impl Oidc {
         let mut audience = vec![Value::String(project.to_string())];
         audience.extend(applications.into_iter().map(|id| Value::String(id.to_string())));
         let scope = format!("{PROJECT_SCOPE}{project}");
-        let now = Timestamp::now().as_second();
+        // Only while the account is still active: one deactivated meanwhile gets nothing that is good later on.
+        let mut tx = self.pool().begin().await.map_err(crate::internal)?;
+        let now = Identity::hold_active(&mut tx, instance.id, principal.account).await?;
+        tx.commit().await.map_err(crate::internal)?;
+        let now = now.ok_or(OidcError::InvalidClient)?;
         let mut claims = json!({
             "iss": self.issuer(&instance.primary_domain),
             "sub": principal.account.to_string(),

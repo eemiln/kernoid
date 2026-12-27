@@ -117,7 +117,21 @@ pub async fn remove_tokens(
     application: Option<Uuid>,
     login: Option<Uuid>,
 ) -> std::result::Result<BTreeMap<Uuid, u32>, sqlx::Error> {
-    // Their locks first, in one order: a token on its way is there once they are held.
+    if login.is_none() {
+        // A device the person said yes to that has not fetched its tokens yet. First of all: one that is fetching them
+        // holds its request, and has them once this has waited for it – to be found below.
+        sqlx::query!(
+            "UPDATE auth_requests SET denied_at = now(), user_code = NULL
+             WHERE device_code_hash IS NOT NULL AND device_used_at IS NULL AND denied_at IS NULL
+               AND ($2::uuid IS NULL OR application_id = $2)
+               AND session_id IN (SELECT id FROM sessions WHERE account_id = $1)",
+            account,
+            application,
+        )
+        .execute(&mut *connection)
+        .await?;
+    }
+    // Then the logins' locks, in one order: a token on its way is there once they are held.
     let families = sqlx::query_scalar!(
         "SELECT id FROM auth_requests
          WHERE ($2::uuid IS NULL OR application_id = $2) AND ($3::uuid IS NULL OR login_id = $3)
@@ -142,19 +156,6 @@ pub async fn remove_tokens(
     sqlx::query!("DELETE FROM authorization_codes WHERE auth_request_id = ANY($1)", &families)
         .execute(&mut *connection)
         .await?;
-    if login.is_none() {
-        // A device the person said yes to that has not fetched its tokens yet.
-        sqlx::query!(
-            "UPDATE auth_requests SET denied_at = now(), user_code = NULL
-             WHERE device_code_hash IS NOT NULL AND device_used_at IS NULL AND denied_at IS NULL
-               AND ($2::uuid IS NULL OR application_id = $2)
-               AND session_id IN (SELECT id FROM sessions WHERE account_id = $1)",
-            account,
-            application,
-        )
-        .execute(&mut *connection)
-        .await?;
-    }
     // What is open with one of the tokens hears that it is gone.
     if !families.is_empty() {
         kernoid_store::feed::publish(connection, account).await?;

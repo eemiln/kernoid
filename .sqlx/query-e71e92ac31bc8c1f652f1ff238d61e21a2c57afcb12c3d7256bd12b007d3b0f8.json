@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "CREATE OR REPLACE FUNCTION wait_at_the_gate() RETURNS trigger LANGUAGE plpgsql AS\n         $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e71e92ac31bc8c1f652f1ff238d61e21a2c57afcb12c3d7256bd12b007d3b0f8"
+}

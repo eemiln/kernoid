@@ -1913,3 +1913,93 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     // Entering a code needs a session.
     assert!(setup.oidc.device_request(&setup.instance, "ks1.nothing", &fresh.user_code).await.is_err());
 }
+
+/// Holds whoever writes a refresh token until the transaction handed back ends.
+async fn hold_new_tokens(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::query!(
+        "CREATE OR REPLACE FUNCTION wait_at_the_gate() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE OR REPLACE TRIGGER gate BEFORE INSERT ON refresh_tokens
+         FOR EACH ROW EXECUTE FUNCTION wait_at_the_gate()"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query!(r#"SELECT 1 AS "held!" FROM pg_advisory_xact_lock(1)"#).fetch_one(&mut *gate).await.unwrap();
+    gate
+}
+
+/// Until `count` connections wait for a lock, or two seconds are over: not everybody has to wait.
+async fn until_waiting(pool: &PgPool, count: i64) {
+    for _ in 0..40 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// A device that is just fetching its tokens does not get them past the end of its login, whatever ends it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_device_fetching_its_tokens_does_not_outlive_the_end(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let options = AppOptions { offline_access: true, ..AppOptions::default() };
+    let update = ApplicationUpdate { options: Some(options), ..Default::default() };
+    s.oidc.update_application(s.app, &update, "test").await.unwrap();
+    let alice = s.identity.session(s.instance.id, &s.session).await.unwrap().account.id;
+    let app = s.app.to_string();
+    let mut outlived = Vec::new();
+    for how in ["a new password", "ending all", "deactivating", "ending the application's"] {
+        s.identity.set_account_active(alice, true, "test").await.unwrap();
+        s.identity.set_password(alice, PASSWORD, "test").await.unwrap();
+        let meta = ClientMeta::default();
+        let session =
+            s.identity.create_session(s.instance.id, "alice@firma.de", PASSWORD, None, &meta).await.unwrap().token;
+        let (secret, scope) = (Some(s.secret.as_str()), Some("openid offline_access"));
+        let device = s.oidc.device_authorization(&s.instance, Some(&app), secret, scope, None).await.unwrap();
+        let id = s.oidc.device_request(&s.instance, &session, &device.user_code).await.unwrap();
+        s.oidc.finish(&s.instance, &id, &session, CONSENT).await.unwrap();
+
+        let gate = hold_new_tokens(&pool).await;
+        let ask = device_token_request(&s, &device.device_code);
+        let end = async {
+            until_waiting(&pool, 1).await;
+            match how {
+                "a new password" => s.identity.set_password(alice, "another long password", "test").await.unwrap(),
+                "ending all" => s.identity.end_app_logins(alice, "test").await.unwrap(),
+                "deactivating" => s.identity.set_account_active(alice, false, "test").await.unwrap(),
+                _ => drop(s.identity.end_logins_of_application(s.instance.id, None, s.app, "test").await.unwrap()),
+            }
+        };
+        let open = async {
+            until_waiting(&pool, 2).await;
+            gate.commit().await.unwrap();
+        };
+        let (tokens, (), ()) = tokio::join!(s.oidc.token(&s.instance, &ask), end, open);
+        s.identity.set_account_active(alice, true, "test").await.unwrap();
+        let again = match tokens {
+            Ok(tokens) => {
+                let refresh = refresh_request(&s, tokens.refresh_token.as_ref().unwrap());
+                s.oidc.token(&s.instance, &refresh).await.is_ok()
+            }
+            Err(_) => false,
+        };
+        if again || !s.identity.app_logins(alice).await.unwrap().is_empty() {
+            outlived.push(how);
+        }
+    }
+    assert!(outlived.is_empty(), "a login outlived {outlived:?}");
+}
