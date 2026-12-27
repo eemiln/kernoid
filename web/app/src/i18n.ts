@@ -256,7 +256,7 @@ const de: Record<string, string> = {
   "Logins of apps": "Anmeldungen von Apps",
   "No app is logged in.": "Keine App ist angemeldet.",
   "Logged in {since}, last used {used}. Access: {access}": "Angemeldet {since}, zuletzt benutzt {used}. Zugriff: {access}",
-  "mail, calendars, contacts and files": "E-Mails, Kalender, Kontakte und Dateien",
+  "mail, calendars, tasks, contacts and files": "E-Mails, Kalender, Aufgaben, Kontakte und Dateien",
   mail: "E-Mails",
   tasks: "Aufgaben",
   "name and email address": "Name und E-Mail-Adresse",

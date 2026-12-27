@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { access } from "../src/appLogins.js";
 
 it("kernoid's own app reaches everything", () => {
-  expect(access(["openid", "profile", "email", "offline_access", "urn:kernoid:data"])).toBe("mail, calendars, contacts and files");
+  expect(access(["openid", "profile", "email", "offline_access", "urn:kernoid:data"])).toBe("mail, calendars, tasks, contacts and files");
 });
 
 it("less is said as less", () => {
