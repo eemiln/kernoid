@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# The desktop interfaces of macOS (UserNotifications) and Windows (the shell's notification area) behind safe
+# The desktop interfaces of macOS (AppKit, UserNotifications) and Windows (the shell's notification area) behind safe
 # functions, for kernoid-desktop alone. Everything that is not a call of the system is there. Empty on other systems.
 [package]
 name = "kernoid-desktop-ffi"
@@ -13,7 +13,7 @@ homepage.workspace = true
 # A crate at a foreign boundary; see kernoid-desktop's Cargo.toml.
 publish = false
 
-# The kit's lints, but `unsafe_code` allowed instead of forbidden: UserNotifications is Objective-C and the notification area a C
+# The kit's lints, but `unsafe_code` allowed instead of forbidden: AppKit is Objective-C and the notification area a C
 # interface, neither with a safe form. Every unsafe block says what it relies on (`undocumented_unsafe_blocks`).
 [lints.rust]
 unsafe_code = "allow"
@@ -25,7 +25,7 @@ all = { level = "warn", priority = -1 }
 undocumented_unsafe_blocks = "deny"
 
 # Descriptions of the systems' interfaces: Objective-C's runtime and Foundation (MIT, Zlib OR Apache-2.0 OR MIT), Win32
-# (MIT OR Apache-2.0). UserNotifications is called by message, without a crate for it.
+# (MIT OR Apache-2.0). AppKit and UserNotifications are called by message, without a crate for each.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6.2"
 objc2 = "0.6.4"
@@ -39,3 +39,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[[test]]
+name = "menu_bar"
+harness = false

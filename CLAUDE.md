@@ -74,7 +74,7 @@ PKCE, the built-in client of the apps, the scope `urn:kernoid:data`, refresh (`o
 against a recording HTTP server (`tests/`).
 
 **The kit** (`kit/`, KPR 0008, 1) is a **Cargo workspace of its own** with one `Cargo.lock` – the SDK,
-`kernoid-pim`, `kernoid-mime`, `kernoid-codec` (binary encodings), `kernoid-http` (HTTP), `kernoid-markup` (markup), `kernoid-runtime` (what programs need to run, below), `kernoid-embed` (web apps in programs, below), `kernoid-dbus` (the session bus of Linux, below), `kernoid-desktop` (notifications, below), the foundation (`kernoid-db`: the database interface with its adapters, below; KPR 0012: `kernoid-core` (with the feature `log` the event log of a space, `kernoid_core::log`), `-blob`, `-crypt` (with the feature `spaces` – on by default, on `seal` – the keys and streams of spaces, with `openpgp` the apps' OpenPGP, with `jose` and `cose` kernoid's one JOSE and COSE, with `pki` checking and issuing X.509, with `seal` kernoid's one sealing, `kernoid_crypt::seal`, with `secret` and `pkce` tokens, lookup hashes, comparing in constant time, keyed hashes, codes and PKCE), `-spaces` (a device's spaces: their store in SQLite and their synchronisation – local first, an outbox sent when the relay is reached, KPR 0012, 10 and 11); with
+`kernoid-pim`, `kernoid-mime`, `kernoid-codec` (binary encodings), `kernoid-http` (HTTP), `kernoid-markup` (markup), `kernoid-runtime` (what programs need to run, below), `kernoid-embed` (web apps in programs, below), `kernoid-dbus` (the session bus of Linux, below), `kernoid-desktop` (notifications and the menu bar, below), the foundation (`kernoid-db`: the database interface with its adapters, below; KPR 0012: `kernoid-core` (with the feature `log` the event log of a space, `kernoid_core::log`), `-blob`, `-crypt` (with the feature `spaces` – on by default, on `seal` – the keys and streams of spaces, with `openpgp` the apps' OpenPGP, with `jose` and `cose` kernoid's one JOSE and COSE, with `pki` checking and issuing X.509, with `seal` kernoid's one sealing, `kernoid_crypt::seal`, with `secret` and `pkce` tokens, lookup hashes, comparing in constant time, keyed hashes, codes and PKCE), `-spaces` (a device's spaces: their store in SQLite and their synchronisation – local first, an outbox sent when the relay is reached, KPR 0012, 10 and 11); with
 `vault` vaults on spaces, with `wasm` their web build), the building blocks for programs (KPR 0008: `kernoid-proof`, `kernoid-access`, `kernoid-search`, `kernoid-jobs`, `kernoid-privacy`) and the Flutter packages of `kit/flutter/` (KPR 0008, `kit/flutter/README.md`; not Cargo
 members – the bridge's crate `kit/flutter/kernoid_bridge/rust` is a workspace of its own on the kit by path, with its own
 lock and `deny.toml`): everything apps use, all MIT. The server takes the
@@ -245,9 +245,14 @@ one's own (`Object`, `Bus::serve`), answered whenever the bus waits. kernoid-cry
 no file descriptors. Its tests on a real bus run with `KERNOID_TEST_SESSION_BUS=1` (`dbus-run-session -- cargo test`; CI's job
 `kit`), the key store's against a Secret Service with `KERNOID_TEST_SECRET_SERVICE=1`.
 
-`kit/desktop` (MIT) is `kernoid-desktop`, what programs without a window toolkit want of the desktop: `Notification`. Linux
-over kernoid-dbus; macOS (UserNotifications by message, on objc2) and Windows (windows-sys) are in `kit/desktop/ffi`,
-`kernoid-desktop-ffi`, the only unsafe code, every block with what it relies on.
+`kit/desktop` (MIT) is `kernoid-desktop`, what programs without a window toolkit want of the desktop: `Notification`, and
+`Tray`, an icon with a menu in the menu bar or system tray (`menu`: items with the program's own messages, numbered so that
+a line that stays keeps its number and a click on an old menu never means something else; `run`: the main thread's event loop
+macOS wants). Linux over kernoid-dbus (`linux/`: StatusNotifierItem and dbusmenu). macOS (AppKit and UserNotifications by
+message, on objc2) and Windows (the shell's notification area, windows-sys) are in `kit/desktop/ffi`, `kernoid-desktop-ffi`,
+the only unsafe code, every block with what it relies on; there no logic, here none of the systems' calls. Tests: on a
+session bus with a panel that is played (`tests/session_bus.rs`, `KERNOID_TEST_SESSION_BUS=1`), in the real menu bar of a Mac
+(`ffi/tests/menu_bar.rs`, `KERNOID_TEST_DESKTOP=1`); CI only compiles the Windows part.
 OPEN: neither crate is published yet – kernoid-desktop needs the other, and a crate at a foreign boundary does not go to
 crates.io.
 

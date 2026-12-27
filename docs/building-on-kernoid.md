@@ -652,6 +652,27 @@ Paths that are no files get `index.html`, missing assets a 404, and a program bu
 The [crate's page](https://crates.io/crates/kernoid-embed) has the rest. The web app calls the program's API with the
 [client of the TypeScript SDK]({{ '/sdk/' | relative_url }}#an-openapi-client).
 
+### Notifications and the menu bar
+
+`kernoid-desktop` (MIT) shows notifications and an icon with a menu in the menu bar of macOS or the system tray of Windows
+and Linux, without GTK or a window toolkit. The menu is a list of items with the program's own messages, and is shown anew
+when something changes:
+
+```rust
+kernoid_desktop::run(|| {
+    let icon = Icon::rgba(36, 36, include_bytes!("icon-36.rgba"))?;
+    let view = |login| View {
+        tooltip: "example".into(),
+        menu: vec![Item::check("Start at login", login, Message::Login), Item::new("Quit", Message::Quit)],
+    };
+    let tray = Tray::start(Look::new("example", vec![icon]), view(false), move |message| { let _ = sender.send(message); })?;
+    // For each message: tray.set(view(…)).
+    Ok(())
+})?
+```
+
+The [crate's README](https://github.com/kernoid/kernoid/blob/main/kit/desktop/README.md) has the rest.
+
 ### Limits
 
 [KPR 0021](https://github.com/kernoid/kernoid/blob/main/kpr/0021-limits.md): meters, quotas and rate limits shared by all

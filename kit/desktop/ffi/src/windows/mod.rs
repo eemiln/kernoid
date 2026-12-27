@@ -2,9 +2,11 @@
 //! Windows: the notification area of the shell, spoken to from a hidden window on a thread of its own.
 
 mod notification;
+mod status_icon;
 mod window;
 
 pub use notification::notify;
+pub use status_icon::StatusIcon;
 
 /// `text` as UTF-16 in a field of fixed size, cut at a character and ended by a zero.
 fn fill<const N: usize>(field: &mut [u16; N], text: &str) {

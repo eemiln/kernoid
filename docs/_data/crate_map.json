@@ -1117,7 +1117,7 @@
    "layer": "kit",
    "area": "apps",
    "licence": "MIT",
-   "description": "The desktop for programs of any kind: notifications on Linux, macOS and Windows",
+   "description": "The desktop for programs of any kind: notifications, and an icon with a menu in the menu bar or system tray, on Linux, macOS and Windows",
    "path": "kit/desktop",
    "default": [],
    "features": [],

@@ -665,6 +665,9 @@ jobs:
         run: |
           cargo clippy --locked --all-targets
           cargo test --locked
+        env:
+          # The icon in the menu bar, for a second.
+          KERNOID_TEST_DESKTOP: 1
       - name: Terminal app
         working-directory: tui
         run: |
