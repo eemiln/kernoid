@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- The account's menu behind its avatar: who is logged in, the account, the administration, appearance (theme and
-     density) and logging out. Escape or a click elsewhere closes it. -->
+     density), the licences of what others made and logging out. Escape or a click elsewhere closes it. -->
 <script lang="ts">
-  import { LogOut, Monitor, Moon, Rows3, Rows4, Shield, Sun, UserRound } from "./icons.js";
+  import { FileText, LogOut, Monitor, Moon, Rows3, Rows4, Shield, Sun, UserRound } from "./icons.js";
   import Icon from "./Icon.svelte";
 
   import { type Density, density, setDensity } from "../density.svelte.js";
@@ -97,6 +97,7 @@
           {/each}
         </div>
       </div>
+      <a role="menuitem" href="/app/licenses.txt" target="_blank" rel="noopener"><Icon icon={FileText} size={18} />{t("Licences")}</a>
       <button type="button" role="menuitem" class="menu-item" onclick={onlogout}><Icon icon={LogOut} size={18} />{t("Log out")}</button>
     </div>
   {/if}

@@ -4,6 +4,7 @@
 //! - `kernoid-operator run [--namespace <NS>]` – the controller, in the cluster with its service account or outside
 //!   with a kubeconfig.
 //! - `kernoid-operator crd` – the CustomResourceDefinition of `Kernoid`, as JSON for `kubectl apply -f -`.
+//! - `kernoid-operator licenses` – the licences of what others made and is in it.
 
 mod controller;
 mod crd;
@@ -33,6 +34,8 @@ kernoid_runtime::commands! {
         },
         /// Prints the CustomResourceDefinition of `Kernoid`.
         Crd,
+        /// Prints the licences of what others made and is in this program.
+        Licenses,
     }
 }
 
@@ -41,6 +44,10 @@ async fn main() -> error::Result<()> {
     match kernoid_runtime::cli::parse::<Cli>("kernoid-operator", env!("CARGO_PKG_VERSION")).command {
         Command::Crd => {
             println!("{}", serde_json::to_string_pretty(&crd::Kernoid::crd())?);
+            Ok(())
+        }
+        Command::Licenses => {
+            kernoid_runtime::cli::print_text(include_str!("../licenses.txt"));
             Ok(())
         }
         Command::Run { namespace, log_format } => {

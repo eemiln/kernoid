@@ -5,3 +5,4 @@ run
   --namespace env=KERNOID_OPERATOR_NAMESPACE
   --log-format env=KERNOID_OPERATOR_LOG_FORMAT default=text
 crd
+licenses

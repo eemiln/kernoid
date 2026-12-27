@@ -85,6 +85,7 @@ kernoid-tui --address alice@firma.example --server https://login.firma.example
 - **HTTPS only:** plain HTTP is allowed to this machine (`localhost`, `*.localhost`, loopback addresses) – for trying
   kernoid out – and elsewhere only with `--allow-http`, as the password would travel readable.
 - `--check` logs in, lists the accounts of the session and quits – to check the settings.
+- `--licenses` prints the licences of what others made and is in the program, and quits.
 
 ### As a device, without a password
 

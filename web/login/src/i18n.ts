@@ -9,6 +9,7 @@ export type Lang = "en" | "de";
 
 const de = {
   "Loading…": "Wird geladen …",
+  Licences: "Lizenzen",
   // Frame and errors
   "Log in – {product}": "Anmelden – {product}",
   "Your account – {product}": "Ihr Konto – {product}",

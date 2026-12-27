@@ -41,7 +41,7 @@ for line in bad:
 sys.exit(1 if bad else 0)
 '
 # One file of the hayro in the bridge (REUSE.toml) has a header of its own: Apache-2.0 OR MIT. And the licences collected for
-# the apps (scripts/app-licenses.py) quote such lines.
+# the apps (scripts/licenses.py) quote such lines.
 # REUSE-IgnoreStart – the patterns below are what this script looks for, not this file's licence.
 other=$(grep -rIl --exclude-dir=target --exclude-dir=build --exclude-dir=.dart_tool \
   --exclude-dir=node_modules --exclude-dir=dist "SPDX-License-Identifier:" . \

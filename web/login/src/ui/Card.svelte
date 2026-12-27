@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- The page frame: wordmark – kernoid's, or the brand of the program it is built into –, heading, content. -->
+<!-- The page frame: wordmark – kernoid's, or the brand of the program it is built into –, heading, content, and
+     below it the licences of what others made. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { t } from "../i18n.js";
   import { brand, LOGO_ON_DARK, LOGO_ON_LIGHT } from "../../../brand.js";
 
   let { title, children }: { title: string; children?: Snippet } = $props();
@@ -28,3 +30,4 @@
   <h1 tabindex="-1">{title}</h1>
   {@render children?.()}
 </section>
+<p class="licenses"><a href="/login/licenses.txt" target="_blank" rel="noopener">{t("Licences")}</a></p>

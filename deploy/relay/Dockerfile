@@ -15,6 +15,8 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:83b9b50586253821cf63ffcec87d3d
 COPY --from=build /kernoid-relay /usr/local/bin/kernoid-relay
 # A new volume takes the owner and the rights of the directory it covers.
 COPY --from=build --chown=65532:65532 --chmod=700 /data /data
+# The licences of what others made and is in the program; what the base has in it brings its own (/usr/share/doc).
+COPY LICENSE crates/kernoid-relay/licenses.txt /usr/share/doc/kernoid-relay/
 ENV KERNOID_RELAY__DATA=/data KERNOID_RELAY__HTTP__LISTEN=0.0.0.0:8480
 VOLUME /data
 EXPOSE 8480

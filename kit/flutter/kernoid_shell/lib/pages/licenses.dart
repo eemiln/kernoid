@@ -28,7 +28,7 @@ class LicensesSection extends StatelessWidget {
 
 /// Everything others made that is in the app, by name, each with its licences: what Flutter's [LicenseRegistry] holds –
 /// the Dart packages', and with them those the kit's packages name for the Rust side, the fonts and the icons
-/// (`scripts/app-licenses.py` in kernoid/kernoid).
+/// (`scripts/licenses.py` in kernoid/kernoid).
 class LicensesPage extends StatefulWidget {
   const LicensesPage({super.key});
 

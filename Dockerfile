@@ -54,6 +54,11 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:83b9b50586253821cf63ffcec87d3d
 COPY --from=build /kernoid /usr/local/bin/kernoid
 COPY --from=build /kernoid-operator /usr/local/bin/kernoid-operator
 COPY --from=build --chown=65532:65532 --chmod=700 /data /data
+# The licences of what others made and is in the programs; what the base has in it brings its own (/usr/share/doc).
+COPY LICENSE crates/kernoid/licenses.txt /usr/share/doc/kernoid/
+COPY web/app/public/licenses.txt /usr/share/doc/kernoid/web-app-licenses.txt
+COPY web/login/public/licenses.txt /usr/share/doc/kernoid/login-licenses.txt
+COPY LICENSE operator/licenses.txt /usr/share/doc/kernoid-operator/
 EXPOSE 8080 2525
 ENTRYPOINT ["/usr/local/bin/kernoid"]
 CMD ["serve"]

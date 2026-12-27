@@ -80,6 +80,14 @@ scripts/restore-check.sh   # a backup from before an erasure restored: erased ag
 scripts/fuzz.sh 60         # libFuzzer on kernoid's own parsers, a minute each (fuzz/README.md)
 ```
 
+After changing dependencies, their features or the Rust version, collect the licences anew that each program brings along – for the
+web app and the login pages after `pnpm run build` in `web/`:
+
+```sh
+python3 scripts/licenses.py            # all of licenses.toml, or the programs named: server, tui, …
+python3 scripts/licenses.py --check    # whether they are current, as CI asks
+```
+
 After changing the API, regenerate the files this site serves:
 
 ```sh
@@ -89,7 +97,7 @@ cargo run -q -- graphql-schema > docs/api/schema.graphql
 
 CI checks formatting, lints, that the query caches match queries and schema, the tests of every workspace, the SDK
 against a real kernoid, identity alone, that the images start and work (`scripts/image-check.sh`), the S3 client against Garage (`scripts/s3-check.sh`), that the Nix
-flake evaluates, that the API files on this site are current, [REUSE](https://reuse.software) compliance, that no code under the Stalwart Enterprise License
+flake evaluates, that the API files on this site and the licences the programs bring along are current, [REUSE](https://reuse.software) compliance, that no code under the Stalwart Enterprise License
 enters (`scripts/check-sel.sh`), and the dependencies: known vulnerabilities, licences and sources with
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) (`deny.toml`) and `pnpm audit`.
 

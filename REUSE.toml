@@ -191,10 +191,12 @@ precedence = "override"
 SPDX-FileCopyrightText = "NONE"
 SPDX-License-Identifier = "CC0-1.0"
 
-# The licences an app of the kit brings along, collected by scripts/app-licenses.py, and those taken by hand from the
-# repositories of crates that come without: the texts of their authors, each under the name of what it is for.
+# The licences the programs, the web app and the apps bring along, collected by scripts/licenses.py, and those taken by hand
+# from the repositories of crates that come without: the texts of their authors, each under the name of what it is for.
 [[annotations]]
-path = ["kit/flutter/kernoid_bridge/licenses/**", "kit/flutter/kernoid_ui/licenses/**"]
+path = ["crates/kernoid/licenses.txt", "crates/kernoid-relay/licenses.txt", "operator/licenses.txt", "tui/licenses.txt",
+        "web/app/webassembly-licenses.txt", "web/app/public/licenses.txt", "web/login/public/licenses.txt",
+        "kit/flutter/kernoid_bridge/licenses/**", "kit/flutter/kernoid_ui/licenses/**", "scripts/licenses/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "The authors named in the texts"
 SPDX-License-Identifier = "MIT"

@@ -161,6 +161,7 @@ let
     preBuild = "export AWS_LC_SYS_USE_SYSTEM=0 LIBSQLITE3_SYS_USE_PKG_CONFIG=0";
     nativeBuildInputs = [ pkgs.cmake ];
     doCheck = false;
+    postInstall = "install -Dm644 crates/kernoid-relay/licenses.txt -t $out/share/doc/kernoid-relay";
     meta = {
       description = "A relay of end-to-end encrypted spaces by itself";
       homepage = "https://kernoid.dev/relay/";
@@ -195,6 +196,7 @@ let
     env.SQLX_OFFLINE = "true";
     # The tests need PostgreSQL with a superuser; CI runs them (and the NixOS test runs the binary).
     doCheck = false;
+    postInstall = "install -Dm644 crates/kernoid/licenses.txt -t $out/share/doc/kernoid";
     meta = {
       description = "One core for email, identity and storage";
       homepage = "https://kernoid.dev";

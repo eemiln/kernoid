@@ -6,6 +6,7 @@ migrate	Cli { config: None, command: Migrate }
 check-config	Cli { config: None, command: CheckConfig }
 openapi	Cli { config: None, command: Openapi }
 graphql-schema	Cli { config: None, command: GraphqlSchema }
+licenses	Cli { config: None, command: Licenses }
 keys	exit 2
 keys status	Cli { config: None, command: Keys(Status) }
 keys rotate 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command: Keys(Rotate { tenant: 0192f1e4-0000-7000-8000-000000000001 }) }

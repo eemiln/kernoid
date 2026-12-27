@@ -10,3 +10,4 @@
   --check switch
   --device switch
   --forget-login switch
+  --licenses switch

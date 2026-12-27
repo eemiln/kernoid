@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The licences of what others made, for each program kernoid gives out: what it is built of, and the file its texts go to.
+# scripts/licenses.py reads this and explains it; CI's jobs compare each file with `--check`.
+
+# The systems the server's programs are for, unless a program names others.
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+# The licences of the repository's own crates; another one is an error.
+ours = ["AGPL-3.0-or-later", "MIT"]
+# Folders of crates others made, though they lie in the repository: named below, as works.
+vendored = ["kit/flutter/kernoid_bridge/hayro"]
+
+# kernoid's server; the web app and the login UI in it have files of their own.
+[programs.server]
+file = "crates/kernoid/licenses.txt"
+crates = [{ manifest = "Cargo.toml", package = "kernoid" }]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its server are the works of others below, each with its licence.
+"""
+
+[programs.relay]
+file = "crates/kernoid-relay/licenses.txt"
+crates = [{ manifest = "Cargo.toml", package = "kernoid-relay", default-features = false, features = ["program"] }]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its relay are the works of others below, each with its licence.
+"""
+
+[programs.operator]
+file = "operator/licenses.txt"
+crates = [{ manifest = "operator/Cargo.toml" }]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its operator are the works of others below, each with its licence.
+"""
+
+[programs.tui]
+file = "tui/licenses.txt"
+crates = [{ manifest = "tui/Cargo.toml", targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"] }]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its terminal app are the works of others below, each with its licence.
+"""
+
+# The WebAssembly in the web app. A file apart, because CI knows it where Rust is and the web app where Node is.
+[programs.webassembly]
+file = "web/app/webassembly-licenses.txt"
+crates = [
+  { manifest = "kit/crypt/Cargo.toml", targets = ["wasm32-unknown-unknown"], default-features = false, features = ["openpgp-wasm"] },
+  { manifest = "kit/spaces/Cargo.toml", targets = ["wasm32-unknown-unknown"], default-features = false, features = ["wasm"] },
+]
+
+# Both need the build (`pnpm run build` in web/), which takes the file along from public/.
+[programs.web-app]
+file = "web/app/public/licenses.txt"
+npm = [{ bundle = "web/app/dist", without-map = ["push-worker.js"] }]
+works = ["ibm-plex-web", "lucide", "vite"]
+with = ["web/app/webassembly-licenses.txt"]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its web app are the works of others below, each with its licence.
+"""
+
+[programs.login]
+file = "web/login/public/licenses.txt"
+npm = [{ bundle = "web/login/dist" }]
+works = ["ibm-plex-web", "vite"]
+head = """
+kernoid is free software under the GNU Affero General Public License, version 3 or later: https://github.com/kernoid/kernoid
+In its login pages are the works of others below, each with its licence.
+"""
+
+# What the apps bring along: the pubspecs of kernoid_bridge and kernoid_ui name the two files (`flutter: licenses:`), so Flutter
+# puts them beside those of the Dart packages, and `LicensesPage` of kernoid_shell shows them.
+[programs.bridge]
+file = "kit/flutter/kernoid_bridge/licenses/rust.txt"
+
+[[programs.bridge.crates]]
+manifest = "kit/flutter/kernoid_bridge/rust/Cargo.toml"
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-apple-ios",
+  "aarch64-linux-android",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+ours = ["MIT"]
+
+[programs.looks]
+file = "kit/flutter/kernoid_ui/licenses/looks.txt"
+works = ["ibm-plex", "lucide"]
+
+# What is no crate and no package of npm. With `in` it comes along with a crate of the repository.
+[works]
+compact-icc = { in = ["hayro-interpret"], name = "Compact ICC Profiles (in hayro)", file = "kit/flutter/kernoid_bridge/hayro/hayro-interpret/assets/CGATS_LICENSE.txt" }
+foxit-fonts = { in = ["hayro-font"], name = "Foxit fonts (in hayro)", file = "scripts/licenses/foxit-fonts.txt" }
+hayro = { in = ["hayro"], name = "hayro", file = "kit/flutter/kernoid_bridge/hayro/LICENSE-MIT" }
+ibm-plex = { name = "IBM Plex", file = "kit/flutter/kernoid_ui/assets/fonts/OFL.txt" }
+ibm-plex-web = { name = "IBM Plex", file = "web/fonts/OFL.txt" }
+kurbo = { in = ["hayro-syntax"], name = "kurbo (in hayro)", file = "scripts/licenses/kurbo.txt" }
+lucide = { name = "Lucide", file = "kit/flutter/kernoid_ui/assets/icons/LICENSE" }
+pdfjs = { in = ["hayro-syntax"], name = "pdf.js (in hayro)", file = "kit/flutter/kernoid_bridge/hayro/LICENSE-APACHE", before = "Copyright 2012 Mozilla Foundation\n\nChanged: ported to Rust for hayro.\n\n" }
+# The tables made from its files.
+unicode = { in = ["kernoid-codec/idna", "kernoid-markup/markdown", "kernoid-search"], name = "Unicode's data (in kernoid's tables)", file = "LICENSES/Unicode-3.0.txt" }
+# A few lines of its own in what it builds.
+vite = { name = "Vite", file = "scripts/licenses/vite.txt" }
