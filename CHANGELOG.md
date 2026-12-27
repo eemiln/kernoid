@@ -11,7 +11,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
 an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
 kernoid-accounts takes what is kept (`account::Keep`),
-`Identity::active_service` when the token was issued.
+`Identity::active_service` when the token was issued. `Identity::add_openpgp_key`, `retire_openpgp_key`, `set_openpgp_key_copy` and
+`remove_openpgp_key_copy` take the login (`LoggedIn`), `IdentityError` has `SessionRequired`, and the events
+`AccountEvent::OpenPgpKeyAdded` and `OpenPgpKeyRetired` have `login`.
 
 **Required after the update: end the logins of apps on people's devices.** The update ends no login except those of
 accounts that are deactivated: whoever took one before keeps it (see Security). Once **all** processes of the old version
@@ -50,6 +52,12 @@ affected.
 - **A new password removes app passwords**, too, with which mail programs and other devices log in; before, they stayed.
   Who changes their own password sees them by name and can keep them (`keep_app_passwords`, in the audit log like the other); after a forgotten password, or
   with one set by an administrator, all go, and what is connected with them ends.
+- **An app's login no longer replaces the OpenPGP key.** An app's token for the account's data or an app password could put a
+  key of its own in place of the account's, or retire it; what others shared with the account after that was encrypted to the
+  foreign key, also once the login was ended. Now that takes a login with the browser of the last 15 minutes, with the
+  second factor where the account has one (in JMAP `loginRequired`, `mfaRequired`), and changing the protected copies of a key a session. An app can still
+  make an account's first key. The audit log says what a key was added or retired with. How to find such a key and get back to one's own is in
+  [Operations](https://kernoid.dev/operations/#an-openpgp-key-that-is-not-the-persons).
 - **Submission and POP3 end with the login they were opened with.** A connection that was open went on after a new password, a
   removed app password or an ended app login, for as long as it was kept open: it could send mail as the account, read
   the inbox and delete from it. So did one with an app's token after its account was deactivated and activated again.
@@ -85,6 +93,9 @@ affected.
 
 ### Added
 
+- **The web app replaces the OpenPGP key** (account page, *End-to-end encryption*): it says before what can no longer be
+  read, and the new recovery code opens the earlier key, too, if that is unlocked. The recovery code of an earlier key opens it, and the app says so
+  if the key in use is another. A passkey added to a second key no longer fails to unlock it.
 - `kernoid app end-logins --on-device` ends the logins of all applications that are answered on the person's device.
 - **Logins of apps**: the account page lists the logins of applications that keep their tokens – with the device, when they
   were made and last used, and what they reach –, to end one or all; administrators have the same for an account. In the
