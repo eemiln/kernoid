@@ -234,6 +234,16 @@ impl Callback {
         let mut take = |name| parameters.remove(name);
         Ok(Self { code: take("code"), state: take("state"), error: take("error"), iss: take("iss") })
     }
+
+    /// Refuses an answer that names another issuer than this provider's, or none although the provider says it always
+    /// does (RFC 9207, 2.4). To be asked before anything else in the answer is believed, an error included.
+    pub fn comes_from(&self, provider: &ProviderMetadata) -> Result<()> {
+        match &self.iss {
+            Some(iss) if *iss != provider.issuer => Err(AuthError::Callback("it comes from another provider")),
+            None if provider.names_issuer => Err(AuthError::Callback("it does not say which provider it comes from")),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// A finished login.
@@ -408,15 +418,7 @@ impl RelyingParty {
             return Err(AuthError::State);
         }
         let known = self.known(false).await?;
-        match &callback.iss {
-            Some(iss) if *iss != known.metadata.issuer => {
-                return Err(AuthError::Callback("it comes from another provider"));
-            }
-            None if known.metadata.names_issuer => {
-                return Err(AuthError::Callback("it does not say which provider it comes from"));
-            }
-            _ => {}
-        }
+        callback.comes_from(&known.metadata)?;
         if let Some(error) = &callback.error {
             return Err(AuthError::Denied(error.clone()));
         }

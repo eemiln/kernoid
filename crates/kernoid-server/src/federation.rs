@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use axum::{
     Json,
-    extract::{Extension, Path, Query, State},
+    extract::{Extension, Path, Query, RawQuery, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
 };
+use kernoid_passport::federation::Callback;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -119,23 +120,19 @@ pub(crate) async fn start_in_browser(
     response
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Callback {
-    state: Option<String>,
-    code: Option<String>,
-    error: Option<String>,
-}
-
 /// Where the identity provider sends the browser back to; kernoid answers with a redirect to the login UI.
 pub(crate) async fn callback(
     State(state): State<AppState>,
     CurrentInstance(instance): CurrentInstance,
     headers: HeaderMap,
-    Query(query): Query<Callback>,
+    RawQuery(query): RawQuery,
 ) -> Response {
+    let callback = match Callback::parse(query.as_deref().unwrap_or_default()) {
+        Ok(callback) => callback,
+        Err(error) => return Problem::new(StatusCode::BAD_REQUEST).detail(error.to_string()).into_response(),
+    };
     let browser = crate::cookie::login(&state, &headers);
-    let (code, error) = (query.code.as_deref(), query.error.as_deref());
-    let target = state.oidc.idp_callback(&instance, query.state.as_deref(), code, error, browser.as_deref()).await;
+    let target = state.oidc.idp_callback(&instance, &callback, browser.as_deref()).await;
     Redirect::to(&target).into_response()
 }
 

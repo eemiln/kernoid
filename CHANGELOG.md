@@ -9,7 +9,7 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
-an `Answer` in place of `consent`.
+an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`.
 
 **Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
@@ -26,6 +26,10 @@ affected.
   request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
   ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they were. All earlier versions are
   affected – kernoid's own apps since 0.2.0 –: update.
+- **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
+  not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
+  the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
+  twice is refused. Providers that neither announce nor send it log in as before.
 
 ### Added
 

@@ -36,7 +36,10 @@ found, linked or created in the tenant whose domain the address is on. Tenants s
 
 What to register at the provider is in the provider's view (`GET /v1/identity-providers/<id>`):
 
-- **OpenID Connect:** the redirect URI `https://<instance domain>/idp/callback`.
+- **OpenID Connect:** the redirect URI `https://<instance domain>/idp/callback`. A provider that names itself in its
+  answer (`iss`, RFC 9207) has to name the issuer of its discovery document; one that announces
+  `authorization_response_iss_parameter_supported` there has to do so in every answer, a proxy in between must not drop
+  it. Providers that do neither need nothing.
 - **SAML:** the Assertion Consumer Service `https://<instance domain>/idp/saml/acs`, the entity ID
   `https://<instance domain>/idp/saml` and the single logout service `https://<instance domain>/idp/saml/slo` – or
   simply the metadata at `https://<instance domain>/idp/saml/metadata`, which also carries kernoid's certificate (for

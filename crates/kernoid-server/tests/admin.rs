@@ -678,6 +678,13 @@ async fn identity_providers_are_administered(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let location = response.headers()["location"].to_str().unwrap();
     assert!(location.starts_with("https://login.firma.de/login/idp#error="), "{location}");
+    // A parameter given twice is no answer of a provider (RFC 6749, 3.1), whichever it is.
+    for query in
+        ["state=a&state=b&code=x", "state=a&code=x&code=y", "state=a&error=x&error=y", "state=a&code=x&iss=y&iss=z"]
+    {
+        let twice = Request::get(format!("/idp/callback?{query}")).header("host", HOST).body(Body::empty()).unwrap();
+        assert_eq!(s.app.clone().oneshot(twice).await.unwrap().status(), StatusCode::BAD_REQUEST, "{query}");
+    }
     // A one-time code that does not exist gets no session.
     let exchange = Some(json!({ "login": format!("{}.nothing", Uuid::now_v7()) }));
     assert_eq!(anonymous.status("POST", "/v1/idp-logins/session", exchange).await, 401);

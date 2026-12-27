@@ -137,7 +137,10 @@ RFC 8174) when, and only when, they appear in all capitals.
   external identity is linked to one account; a provider with linked accounts cannot be removed.
 - **Flow:** the login UI asks where a name logs in (`GET /v1/login-options` – by domain, saying nothing about whether
   the account exists), starts the login (`POST /v1/idp-logins`: PKCE, `state`, `nonce`, `login_hint`), the provider
-  sends the browser to `https://<instance>/idp/callback`, kernoid exchanges the code, verifies the ID token against the
+  sends the browser to `https://<instance>/idp/callback`, kernoid makes sure that the answer is this provider's (RFC 9207,
+  2.4: `iss` MUST be its issuer if it is there, and MUST be there if the provider's metadata say
+  `authorization_response_iss_parameter_supported`; also for an error, before anything of it is believed; an answer with
+  a parameter twice is refused with `400`), exchanges the code, verifies the ID token against the
   provider's keys (RS256/384/512, PS256, ES256/384; issuer, audience, `azp`, expiry, nonce) and sends the browser to
   `/login/idp` with a one-time code in the fragment, which the UI exchanges for a session
   (`POST /v1/idp-logins/session`). No session token ever appears in a URL.
