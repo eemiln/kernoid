@@ -393,6 +393,9 @@ try {
 
 `KernoidError.kind` says what to do: `login-required` (log in again), `mfa-required` (ask for a second factor),
 `consent-required` (show what the application asks for, then `finishAuthRequest(id, { consent: true })`),
+`confirmation-required` (the answer goes to a program on this device, `request.confirmation`: name the application, say
+to go on only with a login one started oneself, then `finishAuthRequest(id, { confirmed: true })` – see
+[Logging in]({{ '/login/' | relative_url }}#logins-of-programs-on-a-device)),
 `unauthenticated`, `forbidden`, `not-found`, `conflict`, `too-many-attempts` (with `retryAfter`), `bad-request`,
 `unavailable`. The account methods – `secondFactors`, `startTotp`/`confirmTotp`, `registerPasskey`,
 `generateRecoveryCodes`, `changePassword`, `consents`/`revokeConsent`, `sessions`, `endSession` – follow the

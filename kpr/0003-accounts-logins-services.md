@@ -277,6 +277,9 @@ tasks, contacts, files and spaces (KPR 0020, 3.1) – and keeps the id.
   the login is kept in the system's key store, and only one renewal runs at a time.
 - **Consent screen:** on `consent-required` the UI shows what the application asks for and finishes with the consent;
   the account page lists the applications allowed and withdraws consents.
+- **Confirmation screen:** on `confirmation-required` (KPR 0023, 1) the UI names the application, says to continue only with
+  a login one started oneself, and finishes once the person goes on. The login form says the same for such a request, so
+  that logging in there confirms it.
 - **Languages:** English and German; the browser's first language of the two, overridden by `?lang=`.
 - **Passkeys in autofill** (WebAuthn conditional mediation): the login field has `autocomplete="username webauthn"`;
   where supported, the page asks for a passkey with `mediation: "conditional"` and aborts that request before any

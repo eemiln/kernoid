@@ -8,7 +8,24 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 ## [Unreleased]
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
-`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone.
+`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
+an `Answer` in place of `consent`.
+
+**Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
+has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
+apps' included – are refused. Web applications with `https` redirect URIs, device logins and logins that stand are not
+affected.
+
+### Security
+
+- **Logins of apps on a device are confirmed by the person** (RFC 8252, 8.6). Where the answer to a login goes to a private
+  scheme or a loopback address, kernoid cannot tell which program on the device asked for it; a session in the browser was
+  enough to finish such a login without asking – for kernoid's own apps, and for other applications whose consent was given
+  earlier or not needed. Now the server finishes it only after the person confirmed this one login, on a page that names
+  the application, or logged in for it there; `prompt=none` gets `interaction_required`. In the API: `confirmation` in an auth
+  request, `confirmed` when finishing it, the problem type `confirmation-required`. All earlier versions are affected (kernoid's own apps since 0.2.0); update.
+  Web applications on `http://localhost` ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they
+  were.
 
 ### Added
 
