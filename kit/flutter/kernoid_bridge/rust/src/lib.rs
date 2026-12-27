@@ -4,6 +4,7 @@
 
 pub mod api;
 mod frb_generated;
+pub mod pdf;
 pub mod program;
 pub mod provider;
 mod sealed;

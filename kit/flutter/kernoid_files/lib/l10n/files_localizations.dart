@@ -392,6 +392,36 @@ abstract class FilesLocalizations {
   /// **'This file cannot be shown here.'**
   String get cannotShow;
 
+  /// No description provided for @pdfTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This page needs too much memory to be shown here. Save the file to open it in another app.'**
+  String get pdfTooLarge;
+
+  /// No description provided for @pdfTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'This page takes too long to be shown here. Save the file to open it in another app.'**
+  String get pdfTooSlow;
+
+  /// No description provided for @pdfFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This page cannot be shown here. Save the file to open it in another app.'**
+  String get pdfFailed;
+
+  /// No description provided for @pdfMissingFonts.
+  ///
+  /// In en, this message translates to:
+  /// **'Some text may be missing: the file does not bring its font, and this device has none for it.'**
+  String get pdfMissingFonts;
+
+  /// No description provided for @pdfMissingImages.
+  ///
+  /// In en, this message translates to:
+  /// **'A picture in this file is damaged and cannot be shown.'**
+  String get pdfMissingImages;
+
   /// No description provided for @dropToUpload.
   ///
   /// In en, this message translates to:

@@ -5,6 +5,7 @@ pub mod credentials;
 pub mod kernoid;
 pub mod key_store;
 pub mod notifications;
+pub mod pdf;
 pub mod program;
 pub mod tasks;
 pub mod tray;

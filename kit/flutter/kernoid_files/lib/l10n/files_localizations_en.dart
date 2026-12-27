@@ -176,6 +176,23 @@ class FilesLocalizationsEn extends FilesLocalizations {
   String get cannotShow => 'This file cannot be shown here.';
 
   @override
+  String get pdfTooLarge =>
+      'This page needs too much memory to be shown here. Save the file to open it in another app.';
+
+  @override
+  String get pdfTooSlow => 'This page takes too long to be shown here. Save the file to open it in another app.';
+
+  @override
+  String get pdfFailed => 'This page cannot be shown here. Save the file to open it in another app.';
+
+  @override
+  String get pdfMissingFonts =>
+      'Some text may be missing: the file does not bring its font, and this device has none for it.';
+
+  @override
+  String get pdfMissingImages => 'A picture in this file is damaged and cannot be shown.';
+
+  @override
   String get dropToUpload => 'Drop to upload here';
 
   @override

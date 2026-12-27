@@ -4,10 +4,12 @@
 library;
 
 export 'load.dart' show loadKernoid, programsSymbol;
+export 'pdf_pixels.dart';
 export 'src/rust/api/credentials.dart';
 export 'src/rust/api/kernoid.dart';
 export 'src/rust/api/key_store.dart';
 export 'src/rust/api/notifications.dart';
+export 'src/rust/api/pdf.dart';
 export 'src/rust/api/program.dart';
 export 'src/rust/api/tasks.dart';
 export 'src/rust/api/tray.dart';
