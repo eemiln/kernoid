@@ -143,8 +143,7 @@ impl Identity {
             .map(|email| email.as_str().to_owned());
         let (instance, tenant) = self.account_owner(account).await?;
         if let Some(email) = email.as_deref().filter(|_| verified)
-            && let Some(holder) = self.contact_holder(instance, email).await?
-            && holder != account
+            && self.contact_taken(instance, email, Some(account)).await?
         {
             return Err(IdentityError::Exists("an account with this address").at("email"));
         }
@@ -168,12 +167,28 @@ impl Identity {
         .await?)
     }
 
+    /// Whether an address belongs to somebody else than `account` in the instance: to another account, as
+    /// [`contact_holder`](Self::contact_holder) says, or to a group.
+    pub(crate) async fn contact_taken(&self, instance: Uuid, email: &str, account: Option<Uuid>) -> Result<bool> {
+        if let Some(holder) = self.contact_holder(instance, email).await? {
+            return Ok(Some(holder) != account);
+        }
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM addresses ad JOIN tenants t ON t.id = ad.tenant_id
+               WHERE ad.address = lower(trim($2)) AND t.instance_id = $1) AS "taken!""#,
+            instance,
+            email,
+        )
+        .fetch_one(self.pool())
+        .await?)
+    }
+
     /// The account an address belongs to in the instance: as a native address or a verified contact address.
     pub async fn contact_holder(&self, instance: Uuid, email: &str) -> Result<Option<Uuid>> {
         let email = email.trim().to_lowercase();
         sqlx::query_scalar!(
             r#"SELECT ad.account_id AS "id!" FROM addresses ad JOIN tenants t ON t.id = ad.tenant_id
-               WHERE ad.address = $2 AND t.instance_id = $1
+               WHERE ad.address = $2 AND t.instance_id = $1 AND ad.account_id IS NOT NULL
                UNION ALL
                SELECT account_id FROM account_emails WHERE instance_id = $1 AND email = $2
                LIMIT 1"#,
@@ -235,7 +250,7 @@ impl Identity {
             })
             .transpose()?;
         if let Some((email, true)) = &email
-            && self.contact_holder(instance, email).await?.is_some()
+            && self.contact_taken(instance, email, None).await?
         {
             return Err(IdentityError::Exists("an account with this address").at("email"));
         }

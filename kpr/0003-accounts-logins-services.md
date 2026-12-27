@@ -303,6 +303,9 @@ tasks, contacts, files and spaces (KPR 0020, 3.1) – and keeps the id.
   - An administrator has a link sent to the same address (`POST /v1/accounts/{id}/password-link`), whatever the
     tenant's rule; it is good for 24 hours and the administrator does not see it. This needs what setting the password
     needs: every permission the account holds (KPR 0001, 7.4).
+  - No link, asked for or sent by an administrator, goes to an address whose mail the account reads in kernoid: its own
+    addresses, groups it is a member of, mailboxes it has a grant for. Whoever may read its mail could set its password. This is
+    looked at when the link would be sent. Asking is answered as always; an administrator is refused with the reason.
   - The account is told, always at the contact address, as with every security notice (KPR 0019, 2).
 - **Recovery** of an instance whose administrators have all lost access is the operator's CLI: it talks to the
   database directly, its changes are events naming `operator`, and kernoid refuses changes that would leave nobody

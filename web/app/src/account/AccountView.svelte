@@ -4,6 +4,8 @@
 <script lang="ts">
   import type { KernoidError } from "@kernoid/sdk";
   import { Check, Copy, ImageUp, Trash2 } from "../ui/icons.js";
+  import KeepCode from "../ui/KeepCode.svelte";
+  import { sure } from "../ui/sure.svelte.js";
   import Icon from "../ui/Icon.svelte";
 
   import { emptyText, loaded, useJmap } from "../app.svelte.js";
@@ -20,13 +22,15 @@
   import Connect from "./Connect.svelte";
   import MailSettings from "./MailSettings.svelte";
   import Encryption from "./Encryption.svelte";
+  import { beforeRemoval } from "../e2e/ways.js";
   import Vacation from "./Vacation.svelte";
   import Preferences from "../notifications/Preferences.svelte";
   import Privacy from "../privacy/Privacy.svelte";
   import { hasJmap, services } from "../services.svelte.js";
   import { MAIL } from "../jmap.js";
 
-  const hasMail = hasJmap() && Boolean(useJmap().session.primaryAccounts[MAIL]);
+  const jmap = hasJmap() ? useJmap() : undefined;
+  const hasMail = Boolean(jmap?.session.primaryAccounts[MAIL]);
   const session = loaded(() => client.session());
   const contact = loaded(() => client.contact());
   const emailLanguage = loaded(() => client.emailLanguage());
@@ -100,6 +104,30 @@
     } finally {
       busy = false;
     }
+  }
+
+  /** The server puts new recovery codes in place of the earlier ones as it makes them. */
+  async function newCodes(): Promise<undefined> {
+    if ((factors.value?.recovery_codes_left ?? 0) > 0 && !(await sure(t("Make new recovery codes? The earlier ones stop working at once."), t("Make new recovery codes")))) return undefined;
+    codes = await client.generateRecoveryCodes();
+    return undefined;
+  }
+
+  function codesKept(): void {
+    codes = undefined;
+    void factors.refetch();
+  }
+
+  /** A passkey may unlock the keys for end-to-end encryption, too: said before, and its copies of them go with it. */
+  async function dropPasskey(passkey: { id: string; name: string }): Promise<string | undefined> {
+    const keys = jmap && (await beforeRemoval(jmap));
+    const question = [t("Remove the passkey “{name}”? You can then no longer log in with it.", { name: passkey.name }), keys?.note ?? ""].join(" ").trim();
+    if (!(await sure(question, t("Remove"), { details: keys?.details ?? [] }))) return undefined;
+    await client.removePasskey(passkey.id);
+    // Without the passkey they open nothing; where they stay it is no harm.
+    await keys?.after().catch(() => undefined);
+    await passkeys.refetch();
+    return t("The passkey was removed.");
   }
 
   /** Whether there are app passwords, or it is not known. */
@@ -406,11 +434,7 @@
               class="quiet danger"
               disabled={busy}
               onclick={() =>
-                run(async () => {
-                  await client.removePasskey(passkey.id);
-                  await passkeys.refetch();
-                  return t("The passkey was removed.");
-                })}
+                run(() => dropPasskey(passkey))}
             >
               {t("Remove")}
             </button>
@@ -482,30 +506,26 @@
 
     <section>
       <h2>{t("Recovery codes")}</h2>
+      <p class="muted">{t("{count} left.", { count: factors.value?.recovery_codes_left ?? 0 })}</p>
+      <button type="button" disabled={busy} onclick={() => void run(newCodes)}>
+        {t("Make new recovery codes")}
+      </button>
       {#if codes}
-        <div class="stack">
+        <KeepCode
+          title={t("Recovery codes")}
+          action={t("Done")}
+          leave={[t("Close? These codes are not shown again, and the earlier ones no longer work."), t("Close")]}
+          cancel={t("Close")}
+          onkept={codesKept}
+          onleave={codesKept}
+        >
           <p>{t("If you lose your devices, each of these codes lets you log in once. Keep them somewhere safe – they are shown only now.")}</p>
           <ol class="codes">
             {#each codes as code (code)}
               <li>{code}</li>
             {/each}
           </ol>
-          <button
-            type="button"
-            class="primary"
-            onclick={() => {
-              codes = undefined;
-              void factors.refetch();
-            }}
-          >
-            {t("I have saved them")}
-          </button>
-        </div>
-      {:else}
-        <p class="muted">{t("{count} left.", { count: factors.value?.recovery_codes_left ?? 0 })}</p>
-        <button type="button" disabled={busy} onclick={() => run(async () => ((codes = await client.generateRecoveryCodes()), undefined))}>
-          {t("Make new recovery codes")}
-        </button>
+        </KeepCode>
       {/if}
     </section>
 

@@ -161,7 +161,7 @@ impl Identity {
             return Err(IdentityError::Refused("this tenant does not use usernames".into()).at("username"));
         }
         // Duplicates: a taken address leads to logging in to that account instead.
-        if self.contact_holder(instance, email.as_str()).await?.is_some() {
+        if self.contact_taken(instance, email.as_str(), None).await? {
             return Err(IdentityError::Exists("an account with this address").at("email"));
         }
         if let Some(native) = &native

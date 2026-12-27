@@ -8179,7 +8179,7 @@
             "description": "the link is on its way"
           },
           "400": {
-            "description": "no confirmed contact address, or this kernoid sends no mail",
+            "description": "no confirmed contact address, one whose mail the account reads itself, or this kernoid sends no mail",
             "content": {
               "application/problem+json": {
                 "schema": {

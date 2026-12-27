@@ -48,6 +48,7 @@
   import { formatSize } from "../files/model.js";
   import { locale, t } from "../i18n.js";
   import { MAIL } from "../jmap.js";
+  import { guardLeaving } from "../ui/leaving.js";
   import { sure } from "../ui/sure.svelte.js";
   import FileIcon from "../ui/FileIcon.svelte";
   import Editor from "./Editor.svelte";
@@ -221,22 +222,16 @@
   }
 
   /** The browser's Back, or a link: what is written stays until somebody says it may go. */
-  function leaving(event: HashChangeEvent): void {
-    const target = window.location.hash;
-    if (!written || ["", "mail"].includes(target.replace(/^#\/?/, "").split("/")[0] ?? "")) return;
-    // Heard before the page follows the address (`capture`).
-    event.stopImmediatePropagation();
-    history.pushState(null, "", new URL(event.oldURL).hash || "#/mail");
+  function leaving(target: string): boolean {
+    if (!written || ["", "mail"].includes(target.replace(/^#\/?/, "").split("/")[0] ?? "")) return false;
     void discard().then((yes) => {
       if (!yes) return;
       onclose();
       window.location.hash = target;
     });
+    return true;
   }
-  $effect(() => {
-    window.addEventListener("hashchange", leaving, true);
-    return () => window.removeEventListener("hashchange", leaving, true);
-  });
+  $effect(() => guardLeaving(leaving));
 </script>
 
 <svelte:window onbeforeunload={(event) => written && event.preventDefault()} />

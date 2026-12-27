@@ -9,7 +9,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use kernoid_accounts::{Address, CHALLENGE_LABEL, DomainName, Identity, TxtLookup};
+use kernoid_accounts::{Address, CHALLENGE_LABEL, DomainName, Identity, TxtLookup, logged_in::LoggedIn};
 use kernoid_codec::base64::STANDARD;
 use kernoid_crypt::openpgp::{Kind, SecretKey, mime};
 use kernoid_jmap::{Caller, Jmap};
@@ -18,6 +18,7 @@ use kernoid_store::events::EventStore;
 use kernoid_store::{BlobStore, MainKeys, TenantKeys, crypto::Key};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 const WHO: &str = "operator";
 const USING: [&str; 3] = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "https://kernoid.dev/jmap/openpgp"];
@@ -104,7 +105,8 @@ async fn mail_arrives_encrypted_to_the_key_the_client_made(pool: PgPool) {
         relay: false,
         tasks_only: false,
         program: None,
-        login: None,
+        // Switching encryption of mail takes a session.
+        login: Some(LoggedIn::Session(Uuid::now_v7())),
     };
     let id = account.to_string();
 
@@ -250,7 +252,7 @@ async fn sent_mail_announces_a_compatible_key(pool: PgPool) {
         let address = format!("{local}@firma.example");
         let account = identity.add_account(tenant, &Address::parse(&address).unwrap(), local, WHO).await.unwrap();
         let key = SecretKey::generate(kind, &[&address]).unwrap().public().to_bytes().unwrap();
-        identity.add_openpgp_key(account, &key, copy(), WHO).await.unwrap();
+        identity.add_openpgp_key(account, &key, copy(), None, WHO).await.unwrap();
         let raw = format!("From: {address}\r\nTo: x@elsewhere.example\r\nSubject: Hi\r\n\r\nHello\r\n");
         let id = mail
             .enqueue(kernoid_mail::Outgoing {

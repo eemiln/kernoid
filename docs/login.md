@@ -120,6 +120,17 @@ An administrator has such a link sent to the same address with `POST /v1/account
 `sendPasswordLink`), whatever the tenant's rule: it needs `accounts.manage` and every permission the account holds, and
 is good for 24 hours. The operator prints one with `kernoid account password-link`.
 
+<a id="no-link-to-oneself"></a>**No link goes to a mailbox the account reads in kernoid.** Whoever may read the account's
+mail – an app its person logged in to, a mail program with an app password – could otherwise set its password. So kernoid
+sends none if the contact address is one of the account's own addresses or aliases, a group the account is a member of, or a mailbox
+shared with it, by itself or through a group. Who asks gets the same answer as always; an administrator is told why.
+Such an address may be a contact address, for codes and notices all the same; for links the account needs one elsewhere. Without
+one, an administrator sets the password, or the operator prints a link.
+
+What kernoid cannot see, it does not stop: an address elsewhere whose provider forwards to the account's mailbox, a filter
+or a member's rule in kernoid that passes mail on from another mailbox, and a program that reads the mailbox elsewhere.
+Whoever reads the contact address can set the password – a second factor still stands in the way.
+
 ### What a new password ends
 
 A new password ends what was logged in with the old one, or could have been set up by somebody who knew it. Who changes

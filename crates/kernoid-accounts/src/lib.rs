@@ -130,6 +130,9 @@ pub enum IdentityError {
     /// is about how it logs in.
     #[error("this needs a login with a second factor")]
     MfaRequired,
+    /// It takes a session: neither an application's login nor a password a program has is enough.
+    #[error("log in with a browser to do this: an app's login is not enough")]
+    SessionRequired,
     #[error("another request had this idempotency key")]
     KeyReused,
     #[error("a request with this idempotency key is still being worked on")]

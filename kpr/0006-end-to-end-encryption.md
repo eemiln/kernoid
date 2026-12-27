@@ -80,9 +80,22 @@ Only `pqc` protects recorded mail against later decryption. An account may make 
   - `device:<id>` – a passphrase the client keeps on the device.
   - `tenant` – section 8.2, only if the tenant's policy asks for it.
 - A copy is data of the account, not an event. The event `account.openpgp_key_added` says that a key exists, with its
-  fingerprint and kind.
+  fingerprint and kind, and what whoever added it was logged in with (`login`); so does `account.openpgp_key_retired`.
 - Without a copy it can unlock, an account can no longer read what was encrypted to it. The client MUST say so before
-  it makes the key.
+  it makes the key, and before it replaces one.
+- No way to a key is lost before there is another that the person has: a client MUST show a new recovery code and have
+  the person say that they kept it before it replaces a key, or puts the code in place of an earlier one. It SHOULD do so for the first key, too.
+- A client that replaces a key it has unlocked SHOULD then protect the earlier one under the new recovery code as well, so that
+  one code opens both. If that fails it says so, and the earlier key keeps its old code. A key that is not
+  unlocked keeps its copies.
+- A client changes keys only as it has read them (`ifInState`), so that it does not replace a key it does not know. An error
+  is not proof that nothing was changed: a browser may send a request again whose connection broke off, and the answer is then the
+  second one's. So after any error the client reads the keys again.
+- A client MUST NOT say of a recovery code for an OpenPGP key that it opens nothing, is not needed or can be thrown away, whatever
+  became of a change: it may know less than the server, and a mistake costs the person their keys. After a change, and after an error, it
+  says to keep the new code and any older one.
+- Before a passkey is removed from the account, the client SHOULD say which keys nothing else opens, or only the recovery code; it then
+  removes the passkey's copies.
 
 ### 4.3 JMAP extension
 
@@ -93,6 +106,13 @@ with its tenant's policy are the singleton `E2eSettings` (`/get`, `/set` of `mai
 - `OpenPgpKey/set` – add a key with its copies (at least one; every address of the key MUST be the account's), retire
   one (`retired: true`), add or remove a copy (`copies/<label>`). Keys are never destroyed. The last copy of the key in
   use cannot be removed, nor the `tenant` copy while the tenant recovers keys.
+  Others encrypt to the key, so who may change it is part of who gets to read:
+  - The **first** key of an account may be made with any login that reaches the account's data. Of several made at once, one is the first.
+  - Once the account had a key, in use or retired, adding or retiring one takes a session of the last 15 minutes with the
+    account's second factor, as changing how it logs in does. Otherwise the error is `loginRequired` or `mfaRequired`, and
+    the client sends the person to log in again.
+  - Adding or removing a copy takes a session, of any age.
+  - An application's token, an app password or the password given by a program is no session: `forbidden`.
 - `OpenPgpKey/lookup` – public keys for a list of addresses: local accounts from the directory; others through their
   domain's Web Key Directory, asked over HTTPS (KPR 0024, 9). Public key servers
   are not used: they would learn whom an account writes to.
@@ -112,7 +132,10 @@ with its tenant's policy are the singleton `E2eSettings` (`/get`, `/set` of `mai
 ### 5.1 The setting
 
 An account switches end-to-end encrypted mail on; the tenant's policy may forbid or require it (section 8). It needs
-a key (section 4).
+a key (section 4). Switching it on or off takes a session, of any age, as the copies of the key do (4.3): an application's
+token, an app password or the password given by a program gets `forbidden`. Switched off by an app, mail would be stored readable
+without the person noticing; switched on with a first key the app made, it would be lost to them. The event `account.mail_e2e_set`
+says what whoever switched it was logged in with (`login`).
 
 | | Off | On |
 |---|---|---|

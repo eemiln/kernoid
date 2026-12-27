@@ -8,14 +8,14 @@
   import { touch, useJmap } from "../app.svelte.js";
   import Failure from "../Failure.svelte";
   import { t } from "../i18n.js";
-  import { current, unlockWithCode, unlockWithPasskey } from "./e2e.svelte.js";
+  import { passkeyHelps, unlockWithCode, unlockWithPasskey } from "./e2e.svelte.js";
 
   let { onunlock = () => {} }: { onunlock?: () => void } = $props();
   const jmap = useJmap();
   let code = $state("");
   let busy = $state(false);
   let error = $state<unknown>();
-  const passkeys = $derived(Object.keys(current()?.copies ?? {}).some((label) => label.startsWith("passkey:")));
+  const passkeys = $derived(passkeyHelps());
 
   async function run(unlock: () => Promise<void>): Promise<void> {
     busy = true;

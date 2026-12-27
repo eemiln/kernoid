@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ad.account_id AS \"id!\" FROM addresses ad JOIN tenants t ON t.id = ad.tenant_id\n               WHERE ad.address = $2 AND t.instance_id = $1 AND ad.account_id IS NOT NULL\n               UNION ALL\n               SELECT account_id FROM account_emails WHERE instance_id = $1 AND email = $2\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e8fd50ae3aa0bc8dd0f8b636099146cc43348e703e657869da90d61a7fdd8563"
+}

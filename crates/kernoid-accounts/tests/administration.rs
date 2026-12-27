@@ -328,3 +328,65 @@ async fn a_late_answer_does_not_replace_the_one_given(pool: PgPool) {
     identity.finish_request(key, slow, &answer("later still")).await.unwrap();
     assert_eq!(identity.begin_request(key, b"asked").await.unwrap(), Begun::Repeated(answer("given")));
 }
+
+/// Whoever reads the account's mail – an app of its person, say – would set its password: no link goes where the
+/// account itself reads.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn no_link_goes_to_a_mailbox_the_account_reads(pool: PgPool) {
+    let Resets { identity, instance, tenant, alice } = resets(pool.clone()).await;
+    let bob = person(&identity, tenant, "bob@firma.de").await;
+    let role = Role::parse("tenant_admin").unwrap();
+    identity.grant_role(tenant, Principal::Account(bob), &role, WHO).await.unwrap();
+    let meta = ClientMeta::default();
+    let session = identity.create_session(instance, "bob@firma.de", PASSWORD, None, &meta).await.unwrap();
+    let admin = identity.admin(instance, &session.token, None).await.unwrap();
+    let address = |address: &str| Address::parse(address).unwrap();
+
+    identity.add_alias(alice, &address("a.example@firma.de"), WHO).await.unwrap();
+    // A list the account is on, and mailboxes it reads by a grant to itself and to a group of its own. Setting such an
+    // address is refused, but it may be there from before.
+    let contact_is = async |contact: &str| {
+        sqlx::query!("UPDATE accounts SET email = $2 WHERE id = $1", alice, contact).execute(&pool).await.unwrap();
+    };
+    let (list, shared, team) = ("list@firma.de", "office@firma.de", "team@firma.de");
+    let group = identity.add_group(tenant, "List", WHO).await.unwrap();
+    identity.add_group_member(tenant, group, alice, WHO).await.unwrap();
+    let foreign = identity.add_group(tenant, "Others", WHO).await.unwrap();
+    identity.add_group_member(tenant, foreign, bob, WHO).await.unwrap();
+    let mut answers = Vec::new();
+    let mut ask = async |contact: &str| {
+        sqlx::query!("DELETE FROM login_failures").execute(&pool).await.unwrap();
+        let asked = identity.request_password_link(instance, "alice@firma.de").await.unwrap().is_some();
+        let sent = identity.admin_password_link(&admin, alice).await;
+        answers.push((contact.to_owned(), asked, sent.is_ok()));
+        if let Err(error) = sent {
+            assert!(error.to_string().contains("reads itself"), "{error}");
+        }
+    };
+    for contact in ["alice@firma.de", "Alice@Firma.DE", "a.example@firma.de"] {
+        identity.set_contact_email(alice, Some(contact), true, WHO).await.unwrap();
+        ask(contact).await;
+    }
+    identity.add_group_address(tenant, group, &address(list), WHO).await.unwrap();
+    let set = identity.set_contact_email(alice, Some(list), true, WHO).await.map_err(IdentityError::into_cause);
+    assert!(matches!(set, Err(IdentityError::Exists(_))), "{set:?}");
+    contact_is(list).await;
+    ask(list).await;
+    for (contact, grantee) in [(shared, Principal::Account(alice)), (team, Principal::Group(group))] {
+        contact_is(contact).await;
+        let owner = person(&identity, tenant, contact).await;
+        identity.set_mail_access(owner, grantee, None, "lr", false, WHO).await.unwrap();
+        ask(contact).await;
+    }
+    assert!(answers.iter().all(|(_, asked, sent)| !asked && !sent), "{answers:?}");
+    let left = sqlx::query_scalar!(r#"SELECT count(*) AS "left!" FROM password_links"#).fetch_one(&pool).await.unwrap();
+    assert_eq!(left, 0, "none was made either");
+
+    // Of others' mailboxes it says nothing: a list the account is not on, and any address elsewhere.
+    let others = "others@firma.de";
+    contact_is(others).await;
+    identity.add_group_address(tenant, foreign, &address(others), WHO).await.unwrap();
+    assert!(identity.request_password_link(instance, "alice@firma.de").await.unwrap().is_some());
+    identity.set_contact_email(alice, Some("alice@home.example"), true, WHO).await.unwrap();
+    assert!(identity.admin_password_link(&admin, alice).await.is_ok());
+}

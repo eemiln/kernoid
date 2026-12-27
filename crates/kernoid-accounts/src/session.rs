@@ -30,6 +30,7 @@ pub use crate::throttle::{FAILURE_WINDOW, FAILURES_PER_ADDRESS, FAILURES_PER_NAM
 use crate::{
     Identity, IdentityError, Result,
     account::{AccountInfo, Keep},
+    logged_in::LoggedIn,
     throttle::name_key,
 };
 
@@ -66,8 +67,15 @@ pub(crate) fn has_own_factor(checks: &[String]) -> bool {
     checks.iter().any(|check| [CHECK_TOTP, CHECK_PASSKEY, CHECK_RECOVERY].contains(&check.as_str()))
 }
 
+/// Why a login is not enough, for where the answer is needed later, and maybe more than once.
+pub(crate) type Refusal = fn() -> IdentityError;
+
 /// How fresh a session must be to change how its account logs in.
 pub const RECENT: Duration = Duration::from_secs(15 * 60);
+
+fn is_recent(created_at: Timestamp) -> bool {
+    Timestamp::now() - created_at <= jiff::SignedDuration::try_from(RECENT).expect("small")
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
@@ -712,8 +720,7 @@ impl Identity {
     /// [`Identity::factor_session`].
     pub async fn recent_session(&self, instance: Uuid, token: &str) -> Result<SessionInfo> {
         let session = self.session(instance, token).await?;
-        let recent = jiff::SignedDuration::try_from(RECENT).expect("small");
-        if Timestamp::now() - session.created_at > recent {
+        if !is_recent(session.created_at) {
             return Err(IdentityError::RecentLoginRequired);
         }
         Ok(session)
@@ -729,6 +736,28 @@ impl Identity {
             return Err(IdentityError::MfaRequired);
         }
         Ok(session)
+    }
+
+    /// The same for a login that was checked already: what refuses it, if it is no [`factor_session`](Self::factor_session)
+    /// of the account.
+    pub(crate) async fn factor_login(&self, account: Uuid, login: Option<&LoggedIn>) -> Result<Option<Refusal>> {
+        let Some(LoggedIn::Session(id)) = login else { return Ok(Some(|| IdentityError::SessionRequired)) };
+        let session = sqlx::query!(
+            "SELECT checks, created_at FROM sessions
+             WHERE id = $1 AND account_id = $2 AND terminated_at IS NULL AND expires_at > now()",
+            id,
+            account,
+        )
+        .fetch_optional(self.pool())
+        .await?;
+        let Some(session) = session else { return Ok(Some(|| IdentityError::InvalidSession)) };
+        if !is_recent(session.created_at.to_jiff()) {
+            return Ok(Some(|| IdentityError::RecentLoginRequired));
+        }
+        if self.mfa_status(account).await?.asks_own(&session.checks) {
+            return Ok(Some(|| IdentityError::MfaRequired));
+        }
+        Ok(None)
     }
 
     /// Removes sessions that ended or expired more than a day ago and failure counts of past windows. Run
