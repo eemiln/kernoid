@@ -97,7 +97,10 @@ affected.
 - **The app kit builds its Rust library with a build hook of Dart's** (`hook/build.dart`, `kernoid_bridge/build.dart`) in
   place of cargokit and its platform folders, and is a dynamic library on every system. A program's app with a plugin
   like `kernoid_native`: put the one-line hook in its place (`docs/app-kit.md`) and take the platform folders out; an
-  app's debug build has the optimised library, too.
+  app's debug build has the optimised library, too. The hook builds for the processors kernoid's apps are made for and
+  stops at others: an iOS app leaves other simulators out (`EXCLUDED_ARCHS`, `docs/app-kit.md`).
+- **An app on the kit needs neither CocoaPods nor WebKitGTK:** every plugin of the kit is a Swift package, so that the
+  Podfiles can go, and on Linux `libgtk-3-dev` is enough to build (no `libwebkit2gtk-4.1-dev`).
 - **kernoid-http:** `localhost` and every name below it are this machine (RFC 6761), without asking the system's resolver.
   `kernoid-client` had that for its own server alone. An entry of the hosts file or of a container network that gives such
   a name to another machine no longer counts; `ClientBuilder::resolve` still does.

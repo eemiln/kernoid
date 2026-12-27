@@ -95,6 +95,20 @@ what it does (`buildRustLibrary`): cargo builds the crate as a dynamic library, 
 names, always optimised, and Flutter puts it into the app and signs it with the app. `loadKernoid` opens it by its name
 – on iOS and macOS as the framework Flutter makes of it.
 
+What an app has to know about the hook:
+
+- **Processors.** It builds for arm64 on macOS, iOS and Android, for x64 and arm64 on Linux and for x64 on Windows, and
+  stops at others, which Flutter asks for unless the app leaves them out: `ARCHS = arm64` in `macos/Runner/Configs/`,
+  `EXCLUDED_ARCHS[sdk=iphonesimulator*] = i386 x86_64` in `ios/Flutter/Debug.xcconfig` and `Release.xcconfig`, and
+  `flutter build apk --target-platform android-arm64`.
+- **Environment.** Dart hands a hook only some variables: among them `PATH`, `HOME` and those that begin with `CARGO_` or
+  `RUSTUP_` – not `RUSTFLAGS`, `CC` or `CFLAGS`. Flags for Rust, such as `--remap-path-prefix` in a release, go into
+  `CARGO_ENCODED_RUSTFLAGS`, separated by the character U+001F.
+- **Place.** cargo's target folder is `.dart_tool/hooks_runner/shared/<package>/build/cargo` in the app: what a cache in
+  CI has to keep.
+- **No CocoaPods, no WebKitGTK.** Every plugin of the kit is a Swift package; an app whose other plugins are, too, needs
+  no Podfile. On Linux `libgtk-3-dev` is enough.
+
 ## Building from two repositories
 
 - **Releases:** kernoid's app depends on the packages by git – this repository at a release tag, with `path:
