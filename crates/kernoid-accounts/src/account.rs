@@ -173,11 +173,21 @@ pub enum AccountEvent {
     ServiceRevoked { service: Service },
     /// An OpenPGP key made by the account's client (KPR 0006, 4); the public key and the protected copies of its
     /// secret key are in `openpgp_keys` and `openpgp_key_copies`. Any earlier key in use is retired in the same command.
+    /// `login`: what whoever added it was logged in with.
     #[serde(rename = "account.openpgp_key_added")]
-    OpenPgpKeyAdded { fingerprint: String, kind: String },
+    OpenPgpKeyAdded {
+        fingerprint: String,
+        kind: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<crate::openpgp::KeyLogin>,
+    },
     /// The key decrypts what was encrypted to it; nothing is encrypted to it again.
     #[serde(rename = "account.openpgp_key_retired")]
-    OpenPgpKeyRetired { fingerprint: String },
+    OpenPgpKeyRetired {
+        fingerprint: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<crate::openpgp::KeyLogin>,
+    },
     /// A protected copy of the key's secret key, added or replaced (`label`: `recovery`, `tenant`, `passkey:…`, …).
     #[serde(rename = "account.openpgp_key_copy_set")]
     OpenPgpKeyCopySet { fingerprint: String, label: String },
@@ -346,7 +356,7 @@ impl Aggregate for Account {
             AccountEvent::OpenPgpKeyAdded { fingerprint, .. } => {
                 self.openpgp_keys.insert(fingerprint, false);
             }
-            AccountEvent::OpenPgpKeyRetired { fingerprint } => {
+            AccountEvent::OpenPgpKeyRetired { fingerprint, .. } => {
                 self.openpgp_keys.insert(fingerprint, true);
             }
             AccountEvent::OpenPgpKeyCopySet { fingerprint, label } => {
@@ -616,7 +626,7 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
             }
             // Keys and copies are written by the command, which holds their bytes.
             AccountEvent::OpenPgpKeyAdded { .. } | AccountEvent::OpenPgpKeyCopySet { .. } => {}
-            AccountEvent::OpenPgpKeyRetired { fingerprint } => {
+            AccountEvent::OpenPgpKeyRetired { fingerprint, .. } => {
                 sqlx::query!(
                     "UPDATE openpgp_keys SET retired_at = coalesce(retired_at, now())
                      WHERE fingerprint = $1 AND account_id = $2",

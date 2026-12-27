@@ -1013,3 +1013,192 @@ async fn a_token_that_may_not_change_settings_is_told_why(pool: PgPool) {
     }
     assert_eq!(send(&app, rename(&data)).await.0, StatusCode::NO_CONTENT);
 }
+
+/// The keys of an account over JMAP (KPR 0006, 4.3), each call with a login of its own.
+struct Keys {
+    app: Router,
+    account: String,
+}
+
+impl Keys {
+    async fn new(pool: &PgPool) -> (Self, String) {
+        let (app, app_password) = app(pool).await;
+        let app_password = basic("alice@firma.de", &app_password);
+        let (_, _, body) = send(&app, get("/jmap/session", Some(&app_password))).await;
+        let session: Value = serde_json::from_str(&body).unwrap();
+        let account = session["primaryAccounts"]["urn:ietf:params:jmap:mail"].as_str().unwrap().to_owned();
+        (Self { app, account }, app_password)
+    }
+
+    /// A session that began just now.
+    async fn session(&self) -> String {
+        let request = Request::post("/v1/sessions")
+            .header("host", HOST)
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "address": "alice@firma.de", "password": PASSWORD }).to_string()))
+            .unwrap();
+        let (_, _, body) = send(&self.app, request).await;
+        format!("Bearer {}", serde_json::from_str::<Value>(&body).unwrap()["token"].as_str().unwrap())
+    }
+
+    async fn call(&self, login: &str, method: &str, mut args: Value) -> Value {
+        args["accountId"] = json!(self.account);
+        let using = ["urn:ietf:params:jmap:core", "https://kernoid.dev/jmap/openpgp"];
+        let request = Request::post("/jmap/api")
+            .header("host", HOST)
+            .header(header::AUTHORIZATION, login)
+            .header("content-type", "application/json")
+            .body(Body::from(json!({ "using": using, "methodCalls": [[method, args, "0"]] }).to_string()))
+            .unwrap();
+        let (status, _, body) = send(&self.app, request).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        serde_json::from_str::<Value>(&body).unwrap()["methodResponses"][0][1].clone()
+    }
+
+    async fn set(&self, login: &str, change: Value) -> Value {
+        self.call(login, "OpenPgpKey/set", change).await
+    }
+
+    /// Makes a key; the type of the refusal, if it is one.
+    async fn make(&self, login: &str) -> Result<String, String> {
+        use kernoid_crypt::openpgp::{Kind, SecretKey};
+        let key = SecretKey::generate(Kind::Compatible, &["alice@firma.de"]).unwrap().public().to_bytes().unwrap();
+        let encode = |bytes: &[u8]| kernoid_codec::base64::STANDARD.encode(bytes);
+        let copies = json!({ "recovery": { "protected": encode(b"by a code") } });
+        let set = self.set(login, json!({ "create": { "k": { "publicKey": encode(&key), "copies": copies } } })).await;
+        match set["created"]["k"]["id"].as_str() {
+            Some(id) => Ok(id.to_owned()),
+            None => Err(set["notCreated"]["k"]["type"].as_str().unwrap().to_owned()),
+        }
+    }
+
+    /// Changes a key; the type of the refusal, if it is one.
+    async fn change(&self, login: &str, key: &str, patch: Value) -> Result<(), String> {
+        let set = self.set(login, json!({ "update": { key: patch } })).await;
+        match set["notUpdated"][key]["type"].as_str() {
+            Some(refusal) => Err(refusal.to_owned()),
+            None => Ok(()),
+        }
+    }
+
+    async fn retire(&self, login: &str, key: &str) -> Result<(), String> {
+        self.change(login, key, json!({ "retired": true })).await
+    }
+
+    /// The key others encrypt to.
+    async fn in_use(&self, login: &str) -> Option<String> {
+        let lookup = self.call(login, "OpenPgpKey/lookup", json!({ "emails": ["alice@firma.de"] })).await;
+        let own = self.call(login, "OpenPgpKey/get", json!({ "ids": null })).await;
+        let published = lookup["list"][0]["keys"][0]["publicKey"].as_str()?.to_owned();
+        let own = own["list"].as_array().unwrap().iter().find(|key| key["publicKey"] == json!(published)).unwrap();
+        assert!(own["retired"].is_null());
+        Some(own["id"].as_str().unwrap().to_owned())
+    }
+}
+
+/// Sessions of before the last quarter of an hour.
+async fn sessions_age(pool: &PgPool) {
+    sqlx::query!("UPDATE sessions SET created_at = now() - interval '20 minutes'").execute(pool).await.unwrap();
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_apps_login_makes_the_first_key_and_replaces_none(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let first = keys.make(&token).await.unwrap();
+    for login in [&token, &app_password] {
+        assert_eq!(keys.make(login).await, Err("forbidden".into()));
+        assert_eq!(keys.in_use(login).await.as_ref(), Some(&first));
+    }
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_apps_login_retires_no_key(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let first = keys.make(&token).await.unwrap();
+    for login in [&token, &app_password] {
+        assert_eq!(keys.retire(login, &first).await, Err("forbidden".into()));
+        assert_eq!(keys.in_use(login).await.as_ref(), Some(&first));
+    }
+}
+
+/// What opens a key is not changed by an app either: with other copies its person could no longer open it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_apps_login_changes_no_copy_of_a_key(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let first = keys.make(&token).await.unwrap();
+    let copies = [("recovery", json!({ "protected": "eA==" })), ("device:phone", json!({ "protected": "eA==" }))];
+    for login in [&token, &app_password] {
+        for (label, copy) in &copies {
+            let patch = json!({ format!("copies/{label}"): copy });
+            assert_eq!(keys.change(login, &first, patch).await, Err("forbidden".into()));
+        }
+    }
+    let session = keys.session().await;
+    let [_, (_, copy)] = copies;
+    keys.change(&session, &first, json!({ "copies/device:phone": copy })).await.unwrap();
+    for login in [&token, &app_password] {
+        let patch = json!({ "copies/device:phone": null });
+        assert_eq!(keys.change(login, &first, patch).await, Err("forbidden".into()));
+    }
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_app_password_makes_the_first_key_and_replaces_none(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let first = keys.make(&app_password).await.unwrap();
+    assert_eq!(keys.make(&app_password).await, Err("forbidden".into()));
+    // Nor does the password itself, given by a program.
+    assert_eq!(keys.make(&basic("alice@firma.de", PASSWORD)).await, Err("forbidden".into()));
+    assert_eq!(keys.in_use(&app_password).await, Some(first));
+}
+
+/// Once there was a key, one that comes after it is no first one, also while none is in use.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_retired_key_is_not_followed_by_an_apps(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let session = keys.session().await;
+    let first = keys.make(&token).await.unwrap();
+    keys.retire(&session, &first).await.unwrap();
+    for login in [&token, &app_password] {
+        assert_eq!(keys.make(login).await, Err("forbidden".into()));
+    }
+    assert_eq!(keys.in_use(&session).await, None);
+    let second = keys.make(&session).await.unwrap();
+    assert_eq!(keys.in_use(&token).await, Some(second));
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn of_keys_made_at_once_one_is_the_first(pool: PgPool) {
+    let (keys, _) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let made = tokio::join!(keys.make(&token), keys.make(&token), keys.make(&token), keys.make(&token));
+    let made = [made.0, made.1, made.2, made.3];
+    let first: Vec<_> = made.iter().filter_map(|made| made.as_ref().ok()).collect();
+    assert_eq!(first.len(), 1, "{made:?}");
+    assert_eq!(keys.in_use(&token).await.as_ref(), Some(first[0]));
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_key_is_replaced_in_a_recent_session(pool: PgPool) {
+    let (keys, _) = Keys::new(&pool).await;
+    let session = keys.session().await;
+    let first = keys.make(&session).await.unwrap();
+    sessions_age(&pool).await;
+    assert_eq!(keys.make(&session).await, Err("loginRequired".into()));
+    assert_eq!(keys.retire(&session, &first).await, Err("loginRequired".into()));
+    assert_eq!(keys.in_use(&session).await.as_ref(), Some(&first));
+    // Its copies need a session, but no recent one: the web app completes them when the key is unlocked.
+    let copy = json!({ "protected": "eA==", "salt": null });
+    keys.change(&session, &first, json!({ "copies/device:phone": copy })).await.unwrap();
+    keys.change(&session, &first, json!({ "copies/device:phone": null })).await.unwrap();
+
+    let recent = keys.session().await;
+    let second = keys.make(&recent).await.unwrap();
+    assert_eq!(keys.in_use(&recent).await.as_ref(), Some(&second));
+    keys.retire(&recent, &second).await.unwrap();
+    assert_eq!(keys.in_use(&recent).await, None);
+}

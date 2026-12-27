@@ -9,11 +9,13 @@ use std::collections::BTreeSet;
 use jiff::Timestamp;
 use kernoid_crypt::openpgp::{Kind, PublicKey};
 use kernoid_store::events::{InlineFuture, inline};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
     Address, AtMember, Identity, IdentityError, Result,
     account::{Account, AccountEvent, project},
+    logged_in::LoggedIn,
     role::{Admin, Permission},
     tenant::{E2ePolicy, E2eRule, Tenant, TenantEvent},
 };
@@ -49,6 +51,24 @@ pub struct PublishedKey {
     pub fingerprint: String,
     pub kind: String,
     pub public_key: Vec<u8>,
+}
+
+/// What somebody was logged in with who added or retired a key, as the audit log says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum KeyLogin {
+    /// A session, of a browser.
+    Session,
+    /// The login of an application, which is named if it is known.
+    App {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        application: Option<Uuid>,
+    },
+    AppPassword {
+        id: Uuid,
+    },
+    /// The account's password, given by a program.
+    Password,
 }
 
 /// What an account may and does encrypt.
@@ -119,15 +139,41 @@ fn policy_of(row_mail: &str, row_vaults: &str, row_collections: &str, recovery: 
     }
 }
 
+/// Whoever changes what opens a key has a session, of any age: an app that could would lock the person out.
+fn in_session(login: Option<&LoggedIn>) -> Result<()> {
+    match login {
+        Some(LoggedIn::Session(_)) => Ok(()),
+        _ => Err(IdentityError::SessionRequired),
+    }
+}
+
 impl Identity {
+    async fn key_login(&self, login: Option<&LoggedIn>) -> Result<Option<KeyLogin>> {
+        let family = match login {
+            None => return Ok(None),
+            Some(LoggedIn::Session(_)) => return Ok(Some(KeyLogin::Session)),
+            Some(LoggedIn::AppPassword(id)) => return Ok(Some(KeyLogin::AppPassword { id: *id })),
+            Some(LoggedIn::Password(_)) => return Ok(Some(KeyLogin::Password)),
+            Some(LoggedIn::Token { family, .. }) => family.as_deref(),
+            Some(LoggedIn::Family(family)) => Some(family.as_str()),
+        };
+        let application = sqlx::query_scalar!("SELECT application_id FROM auth_requests WHERE id = $1", family)
+            .fetch_optional(self.pool())
+            .await?;
+        Ok(Some(KeyLogin::App { application }))
+    }
+
     /// Adds a key the account's client made, with protected copies of its secret key; the key in use until now is
     /// retired. Every address of the key must be the account's; at least one copy is needed, and the `tenant` copy
-    /// if the tenant recovers keys. Returns the fingerprint.
+    /// if the tenant recovers keys. The first key takes any `login`; once the account had one, only a session that may
+    /// change how the account logs in ([`Identity::factor_session`]) is enough: others encrypt to the new key.
+    /// Returns the fingerprint.
     pub async fn add_openpgp_key(
         &self,
         account: Uuid,
         public_key: &[u8],
         copies: Vec<KeyCopy>,
+        login: Option<&LoggedIn>,
         creator: &str,
     ) -> Result<String> {
         let (key, kind) = checked_key(public_key)?;
@@ -152,6 +198,8 @@ impl Identity {
         if policy.policy.recovery && !labels.contains("tenant") {
             return Err(refused("the tenant recovers keys: add the copy for its recovery key"));
         }
+        let refusal = self.factor_login(account, login).await?;
+        let login = self.key_login(login).await?;
         let fingerprint = key.fingerprint();
         let stored = key.to_bytes().map_err(|error| IdentityError::Refused(error.to_string()))?;
         let (fp, kind_text) = (fingerprint.clone(), kind_name(kind).to_owned());
@@ -198,6 +246,10 @@ impl Identity {
                     if !addresses.iter().all(|a| state.has_address(a)) {
                         return Err(refused("every address of the key must be the account's"));
                     }
+                    // Asked of the state the key is added to: of two at once, only one is the first.
+                    if let Some(refusal) = refusal.filter(|_| !state.openpgp_keys.is_empty()) {
+                        return Err(refusal());
+                    }
                     if state.openpgp_keys.contains_key(&fp) {
                         return Err(IdentityError::Exists("the key"));
                     }
@@ -205,9 +257,16 @@ impl Identity {
                         .openpgp_keys
                         .iter()
                         .filter(|(_, retired)| !**retired)
-                        .map(|(fingerprint, _)| AccountEvent::OpenPgpKeyRetired { fingerprint: fingerprint.clone() })
+                        .map(|(fingerprint, _)| AccountEvent::OpenPgpKeyRetired {
+                            fingerprint: fingerprint.clone(),
+                            login: login.clone(),
+                        })
                         .collect();
-                    events.push(AccountEvent::OpenPgpKeyAdded { fingerprint: fp.clone(), kind: kind_text.clone() });
+                    events.push(AccountEvent::OpenPgpKeyAdded {
+                        fingerprint: fp.clone(),
+                        kind: kind_text.clone(),
+                        login: login.clone(),
+                    });
                     events.extend(labels.iter().map(|label| AccountEvent::OpenPgpKeyCopySet {
                         fingerprint: fp.clone(),
                         label: label.clone(),
@@ -221,8 +280,19 @@ impl Identity {
     }
 
     /// Retires a key: it stays to decrypt, nothing is encrypted to it again. Mail encryption needs a key in use, so
-    /// retiring the last one switches it off – unless the tenant requires it.
-    pub async fn retire_openpgp_key(&self, account: Uuid, fingerprint: &str, creator: &str) -> Result<()> {
+    /// retiring the last one switches it off – unless the tenant requires it. Needs the login a new key in its place
+    /// needs ([`Identity::add_openpgp_key`]).
+    pub async fn retire_openpgp_key(
+        &self,
+        account: Uuid,
+        fingerprint: &str,
+        login: Option<&LoggedIn>,
+        creator: &str,
+    ) -> Result<()> {
+        if let Some(refusal) = self.factor_login(account, login).await? {
+            return Err(refusal());
+        }
+        let login = self.key_login(login).await?;
         let (instance, tenant) = self.account_owner(account).await?;
         let required = self.e2e_settings(account).await?.policy.mail == E2eRule::Required;
         self.account_command(instance, tenant, account, creator, None, |state| {
@@ -233,7 +303,10 @@ impl Identity {
                     if state.mail_e2e && required {
                         return Err(refused("the tenant requires encrypted mail: add a new key instead"));
                     }
-                    let mut events = vec![AccountEvent::OpenPgpKeyRetired { fingerprint: fingerprint.to_owned() }];
+                    let mut events = vec![AccountEvent::OpenPgpKeyRetired {
+                        fingerprint: fingerprint.to_owned(),
+                        login: login.clone(),
+                    }];
                     if state.mail_e2e {
                         events.push(AccountEvent::MailE2eSet { on: false });
                     }
@@ -244,14 +317,16 @@ impl Identity {
         .await
     }
 
-    /// Adds or replaces a protected copy of one of the account's keys.
+    /// Adds or replaces a protected copy of one of the account's keys, in a session.
     pub async fn set_openpgp_key_copy(
         &self,
         account: Uuid,
         fingerprint: &str,
         copy: KeyCopy,
+        login: Option<&LoggedIn>,
         creator: &str,
     ) -> Result<()> {
+        in_session(login)?;
         checked_copy(&copy)?;
         let (instance, tenant) = self.account_owner(account).await?;
         let (fp, label) = (fingerprint.to_owned(), copy.label.clone());
@@ -297,14 +372,16 @@ impl Identity {
     }
 
     /// Removes a protected copy; the last one of a key in use stays (the key would be lost), and so does the `tenant`
-    /// copy while the tenant recovers keys.
+    /// copy while the tenant recovers keys. In a session, too.
     pub async fn remove_openpgp_key_copy(
         &self,
         account: Uuid,
         fingerprint: &str,
         label: &str,
+        login: Option<&LoggedIn>,
         creator: &str,
     ) -> Result<()> {
+        in_session(login)?;
         let (instance, tenant) = self.account_owner(account).await?;
         let recovery = self.e2e_settings(account).await?.policy.recovery;
         self.account_command(instance, tenant, account, creator, None, |state| {

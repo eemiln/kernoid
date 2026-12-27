@@ -250,7 +250,7 @@ async fn sent_mail_announces_a_compatible_key(pool: PgPool) {
         let address = format!("{local}@firma.example");
         let account = identity.add_account(tenant, &Address::parse(&address).unwrap(), local, WHO).await.unwrap();
         let key = SecretKey::generate(kind, &[&address]).unwrap().public().to_bytes().unwrap();
-        identity.add_openpgp_key(account, &key, copy(), WHO).await.unwrap();
+        identity.add_openpgp_key(account, &key, copy(), None, WHO).await.unwrap();
         let raw = format!("From: {address}\r\nTo: x@elsewhere.example\r\nSubject: Hi\r\n\r\nHello\r\n");
         let id = mail
             .enqueue(kernoid_mail::Outgoing {

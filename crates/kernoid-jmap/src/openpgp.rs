@@ -147,6 +147,9 @@ impl From<IdentityError> for SetError {
             IdentityError::NotFound(_) => Self::not_found(),
             IdentityError::Exists(_) => Self::of("alreadyExists"),
             IdentityError::Store(_) => Self::internal(&error),
+            // What a page does about it, so of a type of its own: log in again, or ask for the factor.
+            IdentityError::RecentLoginRequired => Self::new("loginRequired", error.to_string()),
+            IdentityError::MfaRequired => Self::new("mfaRequired", error.to_string()),
             other => Self::forbidden(other.to_string()),
         }
     }
@@ -200,11 +203,15 @@ impl Context<'_> {
     }
 
     /// `create`: `publicKey` and `copies` (`{ label: { protected, salt } }`); the key in use until then is retired.
+    /// The first key takes any login for the account's data, every later one and `retired` a recent session with the
+    /// account's second factor (`loginRequired`, `mfaRequired`), the copies a session; an app gets `forbidden`.
     /// `update`: `retired: true`, or `copies/<label>` set to a copy or `null`. Keys are never destroyed – what was
     /// encrypted to them would be lost.
     pub async fn openpgp_key_set(&mut self, args: Object) -> MethodResult {
         let identity = self.keys_of_own(&args)?.clone();
         let account = self.caller.account;
+        let login = self.caller.login.clone();
+        let login = login.as_ref();
         let creator = self.creator();
         let mut set = Set::new(&args, account, self.keys_state(&identity).await?.1)?;
         for (creation, object) in set.creates() {
@@ -218,7 +225,7 @@ impl Context<'_> {
                     .iter()
                     .map(|(label, copy)| copy_from(label, copy))
                     .collect::<Result<Vec<_>, _>>()?;
-                Ok(json!({ "id": identity.add_openpgp_key(account, &public, copies, &creator).await? }))
+                Ok(json!({ "id": identity.add_openpgp_key(account, &public, copies, login, &creator).await? }))
             };
             let result = result.await;
             set.created(&mut self.created, creation, result);
@@ -231,13 +238,13 @@ impl Context<'_> {
                         if value != &Value::Bool(true) {
                             return Err(SetError::invalid("a retired key stays retired"));
                         }
-                        identity.retire_openpgp_key(account, &fingerprint, &creator).await?;
+                        identity.retire_openpgp_key(account, &fingerprint, login, &creator).await?;
                     } else if let Some(label) = property.strip_prefix("copies/") {
                         if value.is_null() {
-                            identity.remove_openpgp_key_copy(account, &fingerprint, label, &creator).await?;
+                            identity.remove_openpgp_key_copy(account, &fingerprint, label, login, &creator).await?;
                         } else {
                             let copy = copy_from(label, value)?;
-                            identity.set_openpgp_key_copy(account, &fingerprint, copy, &creator).await?;
+                            identity.set_openpgp_key_copy(account, &fingerprint, copy, login, &creator).await?;
                         }
                     } else {
                         return Err(SetError::invalid(format!("{property} cannot be set")));
