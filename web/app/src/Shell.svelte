@@ -3,6 +3,7 @@
      the account (#/account), the administration (#/admin), and the views. -->
 <script lang="ts">
   import { LoginClient } from "@kernoid/sdk";
+  import { brand, product } from "../../brand.js";
   import { CalendarDays, Contact, FolderOpen, ListTodo, Mail, Monitor, Moon, Shield, Sun } from "./ui/icons.js";
   import Icon from "./ui/Icon.svelte";
 
@@ -27,6 +28,7 @@
   import Sure from "./ui/Sure.svelte";
   import Tooltip from "./ui/Tooltip.svelte";
   import UserMenu from "./ui/UserMenu.svelte";
+  import Wordmark from "./ui/Wordmark.svelte";
 
   type Section = "mail" | "calendar" | "tasks" | "contacts" | "files" | "account" | "admin";
 
@@ -98,7 +100,7 @@
 </script>
 <div class="shell">
   <header class="bar">
-    <a class="brand" href="#/" aria-label="kernoid">kern<b>0</b><i>id</i></a>
+    <a class="brand" class:own={brand} href="#/" aria-label={product}><Wordmark>kern<b>0</b><i>id</i></Wordmark></a>
     <nav class="sections" bind:this={sectionBar} aria-label={t("Sections")}>
       {#each links as [name, label, glyph] (name)}
         {#if available.includes(name)}

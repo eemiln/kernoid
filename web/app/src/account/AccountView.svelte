@@ -196,8 +196,8 @@
         {#if !address.verified}
           <p class="muted small">
             {address.can_confirm
-              ? t("Until it is confirmed, kernoid does not write to it, and you cannot log in with it.")
-              : t("Until your administrator confirms it, kernoid does not write to it, and you cannot log in with it.")}
+              ? t("Until it is confirmed, {product} does not write to it, and you cannot log in with it.")
+              : t("Until your administrator confirms it, {product} does not write to it, and you cannot log in with it.")}
           </p>
         {/if}
         {#if address.can_confirm}
@@ -237,7 +237,7 @@
     {#if emailLanguage.value}
       {@const language = emailLanguage.value}
       <section>
-        <h2>{t("Language of emails from kernoid")}</h2>
+        <h2>{t("Language of emails from {product}")}</h2>
         <p class="muted small">{t("Invitations sent for you and notices to you are written in it; the app follows your browser.")}</p>
         <form
           class="row"
@@ -247,7 +247,7 @@
             return t("Saved.");
           })}
         >
-          <select name="language" aria-label={t("Language of emails from kernoid")} value={language.language ?? ""}>
+          <select name="language" aria-label={t("Language of emails from {product}")} value={language.language ?? ""}>
             <option value="">
               {language.language === null ? t("As the tenant ({language})", { language: languageName(language.used) }) : t("As the tenant")}
             </option>

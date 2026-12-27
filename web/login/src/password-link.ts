@@ -12,7 +12,7 @@ import { client } from "./session.js";
 
 /** Asks for the new password; `done` runs once the account is logged in with it. */
 export function passwordLink(done: () => Promise<void>): void {
-  document.title = t("Set your password – kernoid");
+  document.title = t("Set your password – {product}");
   const token = window.location.hash.slice(1);
   // The token stays out of the address bar and the history.
   const page = window.location.pathname;

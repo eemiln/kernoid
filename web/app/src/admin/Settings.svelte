@@ -84,7 +84,7 @@
 
 {#if language.ready}
   <section>
-    <h2>{t("Language of emails from kernoid")}</h2>
+    <h2>{t("Language of emails from {product}")}</h2>
     <Form
       class="stack"
       submit={(field) => void action.run(() => need(admin.PUT("/v1/tenant/language", { body: { language: field("language") || null } })), t("Saved."))}

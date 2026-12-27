@@ -61,20 +61,22 @@ pub(crate) struct RegistrationStarted {
     id: String,
 }
 
-/// The message with the code.
-fn code_message(from: &str, to: &str, code: &str) -> Vec<u8> {
+/// The message with the code, which names the program with a brand of its own.
+pub(crate) fn code_message(state: &AppState, from: &str, to: &str, code: &str) -> Vec<u8> {
+    let name = state.brand.as_ref().map(|brand| brand.name());
+    let (with, bei) = name.map(|name| (format!(" with {name}"), format!(" bei {name}"))).unwrap_or_default();
     let subject = format!("{code} – your code / Ihr Code");
     let text = format!(
-        "Your code to finish registering: {code}
+        "Your code to finish registering{with}: {code}
 It is good for a day. If you did not register, ignore this \
          message.
 
-Ihr Code, um die Registrierung abzuschließen: {code}
+Ihr Code, um die Registrierung{bei} abzuschließen: {code}
 Er gilt einen Tag. Wenn Sie sich nicht \
          registriert haben, ignorieren Sie diese Nachricht.
 "
     );
-    crate::password_link::message(from, to, &subject, &text)
+    state.letter(from, to, &subject, &text)
 }
 
 /// Starts a registration: checks it, refuses what is taken (`409`: log in instead), and sends a code to the email
@@ -116,7 +118,7 @@ pub(crate) async fn begin(
     }
     let from = state.notification_from.clone().unwrap_or_default();
     let started = state.identity.start_registration(instance, new, client).await?;
-    let message = code_message(&from, &started.email, &started.code);
+    let message = code_message(state, &from, &started.email, &started.code);
     if let Err(error) = state.mailer().send(Some(started.tenant), &from, &started.email, message).await {
         tracing::error!(error = error.text, "sending a registration code");
         return Err(IdentityError::Refused("the code could not be sent; try again later".into()));

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The app's texts in German and English – the browser's language decides; English when it is neither.
 
+import { product } from "../../brand.js";
+
 const de: Record<string, string> = {
   Mail: "E-Mail",
   Calendar: "Kalender",
@@ -501,15 +503,15 @@ const de: Record<string, string> = {
   "This link has a password": "Dieser Link hat ein Passwort",
   confirmed: "bestätigt",
   "not confirmed": "nicht bestätigt",
-  "Until it is confirmed, kernoid does not write to it, and you cannot log in with it.": "Solange sie nicht bestätigt ist, schreibt kernoid nicht an sie, und Sie können sich nicht mit ihr anmelden.",
-  "Until your administrator confirms it, kernoid does not write to it, and you cannot log in with it.": "Solange Ihre Administration sie nicht bestätigt, schreibt kernoid nicht an sie, und Sie können sich nicht mit ihr anmelden.",
+  "Until it is confirmed, {product} does not write to it, and you cannot log in with it.": "Solange sie nicht bestätigt ist, schreibt {product} nicht an sie, und Sie können sich nicht mit ihr anmelden.",
+  "Until your administrator confirms it, {product} does not write to it, and you cannot log in with it.": "Solange Ihre Administration sie nicht bestätigt, schreibt {product} nicht an sie, und Sie können sich nicht mit ihr anmelden.",
   "The address is confirmed.": "Die Adresse ist bestätigt.",
   "Code from the email": "Code aus der E-Mail",
   "A code is on its way to {address}. It is good for an hour.": "Ein Code ist unterwegs an {address}. Er gilt eine Stunde.",
   "The code is wrong or no longer good.": "Der Code ist falsch oder gilt nicht mehr.",
   "Another account has this address already: log in to that one, or ask your administrator.": "Ein anderes Konto hat diese Adresse bereits: Melden Sie sich dort an, oder fragen Sie Ihre Administration.",
   "Send a code to confirm it": "Code zum Bestätigen senden",
-  "Language of emails from kernoid": "Sprache der E-Mails von kernoid",
+  "Language of emails from {product}": "Sprache der E-Mails von {product}",
   "Logging in with other services": "Anmelden mit anderen Diensten",
   "No services linked yet.": "Noch keine Dienste verknüpft.",
   "linked {date}": "verknüpft {date}",
@@ -792,7 +794,7 @@ const de: Record<string, string> = {
   "(no name)": "(ohne Namen)",
   "At most {count} files can be attached.": "Es können höchstens {count} Dateien angehängt werden.",
   "At most 20 files can be attached.": "Es können höchstens 20 Dateien angehängt werden.",
-  "Nothing can be attached to what is encrypted: kernoid keeps files with what it can read.": "An Verschlüsseltes lässt sich nichts anhängen: kernoid bewahrt Dateien nur bei dem auf, was es lesen kann.",
+  "Nothing can be attached to what is encrypted: {product} keeps files with what it can read.": "An Verschlüsseltes lässt sich nichts anhängen: {product} bewahrt Dateien nur bei dem auf, was es lesen kann.",
   "The files do not go along into what is encrypted.": "Die Dateien kommen nicht mit in Verschlüsseltes.",
   "Up to {count} files. You can drop them here.": "Bis zu {count} Dateien. Sie können sie hierher ziehen.",
   "Up to {count} files, each up to {size}. You can drop them here.": "Bis zu {count} Dateien, jede bis {size}. Sie können sie hierher ziehen.",
@@ -830,8 +832,8 @@ const de: Record<string, string> = {
   "Name the mailbox": "Postfach benennen",
   "Only you see it. Empty shows the address {address}.": "Nur Sie sehen ihn. Leer zeigt wieder die Adresse {address}.",
   "End-to-end encryption": "Ende-zu-Ende-Verschlüsselung",
-  "With it, mail is stored so that only you can read it – not the operator, not kernoid. Programs without OpenPGP can then no longer read that mail, and without your key it is lost.": "Damit wird E-Mail so gespeichert, dass nur Sie sie lesen können – nicht der Betreiber, nicht kernoid. Programme ohne OpenPGP können diese E-Mail dann nicht mehr lesen, und ohne Ihren Schlüssel ist sie verloren.",
-  "With it, you can make calendars, task lists and address books that only you and those you share them with can read – not the operator, not kernoid. Without your key they are lost.": "Damit können Sie Kalender, Aufgabenlisten und Adressbücher anlegen, die nur Sie und die, mit denen Sie sie teilen, lesen können – nicht der Betreiber, nicht kernoid. Ohne Ihren Schlüssel sind sie verloren.",
+  "With it, mail is stored so that only you can read it – not the operator, not {product}. Programs without OpenPGP can then no longer read that mail, and without your key it is lost.": "Damit wird E-Mail so gespeichert, dass nur Sie sie lesen können – nicht der Betreiber, nicht {product}. Programme ohne OpenPGP können diese E-Mail dann nicht mehr lesen, und ohne Ihren Schlüssel ist sie verloren.",
+  "With it, you can make calendars, task lists and address books that only you and those you share them with can read – not the operator, not {product}. Without your key they are lost.": "Damit können Sie Kalender, Aufgabenlisten und Adressbücher anlegen, die nur Sie und die, mit denen Sie sie teilen, lesen können – nicht der Betreiber, nicht {product}. Ohne Ihren Schlüssel sind sie verloren.",
   "Your organisation can recover your key: end to end then means you and your organisation.": "Ihre Organisation kann Ihren Schlüssel wiederherstellen: Ende zu Ende heißt dann Sie und Ihre Organisation.",
   "Your recovery code": "Ihr Wiederherstellungscode",
   "Keep it somewhere safe. It is shown only now, and it is the only way back if you lose every passkey.": "Bewahren Sie ihn sicher auf. Er wird nur jetzt gezeigt und ist der einzige Weg zurück, wenn Sie alle Passkeys verlieren.",
@@ -899,7 +901,7 @@ const de: Record<string, string> = {
   "End-to-end encrypted, and nobody has given you the key yet: whoever shared it does so by sharing it again.": "Ende-zu-Ende verschlüsselt, und Sie haben den Schlüssel noch nicht: Wer es geteilt hat, gibt ihn beim erneuten Teilen.",
   "Sees when you are busy": "Sieht, wann Sie beschäftigt sind",
   "Can view and answer invitations": "Darf ansehen und Einladungen beantworten",
-  "Whoever it is not shared with any more gets nothing new from kernoid and no key. What they have read already, or a key an app of theirs has kept, cannot be taken back.": "Mit wem es nicht mehr geteilt ist, erhält von kernoid nichts mehr und keinen Schlüssel. Was jemand schon gelesen oder eine App als Schlüssel behalten hat, lässt sich nicht zurückholen.",
+  "Whoever it is not shared with any more gets nothing new from {product} and no key. What they have read already, or a key an app of theirs has kept, cannot be taken back.": "Mit wem es nicht mehr geteilt ist, erhält von {product} nichts mehr und keinen Schlüssel. Was jemand schon gelesen oder eine App als Schlüssel behalten hat, lässt sich nicht zurückholen.",
   "Name of the new encrypted calendar": "Name des neuen verschlüsselten Kalenders",
   "Encrypted calendars show their events once your key is unlocked on this page.": "Verschlüsselte Kalender zeigen ihre Termine, sobald Ihr Schlüssel auf dieser Seite entsperrt ist.",
   "Its events only those it is shared with can read": "Seine Termine können nur die lesen, mit denen er geteilt ist",
@@ -1350,7 +1352,7 @@ const de: Record<string, string> = {
   // Encrypted task lists.
   "This list is end-to-end encrypted. Its tasks show once your key is unlocked on this page.": "Diese Liste ist Ende-zu-Ende-verschlüsselt. Ihre Aufgaben erscheinen, sobald Ihr Schlüssel auf dieser Seite entsperrt ist.",
   "This list is end-to-end encrypted, and you were not given its key yet.": "Diese Liste ist Ende-zu-Ende-verschlüsselt, und Sie haben ihren Schlüssel noch nicht bekommen.",
-  "No reminders from an encrypted list: kernoid cannot read when something in it is due.": "Keine Erinnerungen aus einer verschlüsselten Liste: kernoid kann nicht lesen, wann darin etwas fällig ist.",
+  "No reminders from an encrypted list: {product} cannot read when something in it is due.": "Keine Erinnerungen aus einer verschlüsselten Liste: {product} kann nicht lesen, wann darin etwas fällig ist.",
   "only you and those you share it with can read its tasks; no reminders, and calendar programs do not show it": "nur Sie und alle, mit denen Sie sie teilen, können ihre Aufgaben lesen; keine Erinnerungen, und Kalenderprogramme zeigen sie nicht",
 
   // What others see of an event or a task.
@@ -1462,10 +1464,12 @@ const lang = (navigator.languages?.[0] ?? navigator.language ?? "en").toLowerCas
 
 export const locale = lang === "de" ? "de-DE" : "en-GB";
 
-/** The text in the browser's language, with `{name}` replaced by `values.name`. */
+/** The text in the browser's language, with `{name}` replaced by `values.name` – and `{product}` by kernoid, or the
+ * program it is built into, in what people without administration rights read. */
 export function t(text: string, values: Record<string, string | number> = {}): string {
   const translated = lang === "de" ? (de[text] ?? text) : text;
-  return translated.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+  const all: Record<string, string | number> = { product, ...values };
+  return translated.replace(/\{(\w+)\}/g, (whole, name: string) => (name in all ? String(all[name]) : whole));
 }
 
 /** A text about a number of things: `one` for a single one, `many` with the number as `{count}` or `{days}`. */

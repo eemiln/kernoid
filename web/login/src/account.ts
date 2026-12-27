@@ -55,7 +55,7 @@ function factorWanted(): boolean {
 let offered = false;
 
 export async function account(notice?: string): Promise<void> {
-  document.title = t("Your account – kernoid");
+  document.title = t("Your account – {product}");
   const session = await currentSession();
   if (!session) return showLogin(() => account(), notice ? { notice } : {});
   // kernoid says whether this login needs a second factor, and whether one would add anything to it: the app and the

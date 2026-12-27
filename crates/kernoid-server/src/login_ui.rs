@@ -6,7 +6,7 @@
 //! styles only from this origin, nothing inline – and may not be framed, so that no other site can overlay the login
 //! form.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use axum::{
     Router,
@@ -19,7 +19,10 @@ use kernoid_embed::Web;
 use kernoid_web::{Folder, LOGIN_UI, WEB_APP};
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::Problem;
+use crate::{
+    Problem,
+    brand::{self, Brand},
+};
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
      font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -32,18 +35,32 @@ const APP_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'
      manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The routes below `/login`.
-pub(crate) fn routes(directory: Option<&Path>) -> Router {
-    match directory {
+pub(crate) fn routes(directory: Option<&Path>, brand: Option<&Arc<Brand>>) -> Router {
+    let routes = match directory {
         Some(directory) => files(directory, "the login UI", "http.login_ui", CONTENT_SECURITY_POLICY),
         None => embedded(&LOGIN_UI, "the login UI", CONTENT_SECURITY_POLICY),
+    };
+    match brand {
+        Some(brand) => dressed(routes, brand).nest("/brand", brand::routes(brand)),
+        None => routes,
     }
 }
 
+/// The pages of `routes` in the brand of the program kernoid is built into.
+fn dressed(routes: Router, brand: &Arc<Brand>) -> Router {
+    let brand = brand.clone();
+    routes.layer(middleware::from_fn(move |request, next| brand::dress(brand.clone(), request, next)))
+}
+
 /// The routes below `/app`.
-pub(crate) fn app_routes(directory: Option<&Path>) -> Router {
-    match directory {
+pub(crate) fn app_routes(directory: Option<&Path>, brand: Option<&Arc<Brand>>) -> Router {
+    let routes = match directory {
         Some(directory) => files(directory, "the web app", "http.web_app", APP_CONTENT_SECURITY_POLICY),
         None => embedded(&WEB_APP, "the web app", APP_CONTENT_SECURITY_POLICY),
+    };
+    match brand {
+        Some(brand) => dressed(routes, brand),
+        None => routes,
     }
 }
 

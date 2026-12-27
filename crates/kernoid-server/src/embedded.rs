@@ -45,6 +45,8 @@ use crate::{
     stores::{StartError, Stores, main_keys, migrate_parts},
 };
 
+pub use crate::brand::{Brand, BrandError};
+
 /// Why kernoid did not start in the program.
 pub type EmbedError = StartError;
 
@@ -55,18 +57,30 @@ pub struct Program {
     jobs: Handlers,
     /// None: the program has not said whether it keeps any.
     holders: Option<Vec<Arc<dyn Holder>>>,
+    brand: Option<Brand>,
 }
 
 impl std::fmt::Debug for Program {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let holders = self.holders.iter().flatten().map(|holder| holder.name()).collect::<Vec<_>>();
-        f.debug_struct("Program").field("jobs", &self.jobs).field("holders", &holders).finish()
+        f.debug_struct("Program")
+            .field("jobs", &self.jobs)
+            .field("holders", &holders)
+            .field("brand", &self.brand)
+            .finish()
     }
 }
 
 impl Program {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The program's name, logo and accent colour, in place of kernoid's: on the login page and wherever else people
+    /// without administration rights look, and in the mail they get. Without it, all of it is kernoid's.
+    pub fn brand(mut self, brand: Brand) -> Self {
+        self.brand = Some(brand);
+        self
     }
 
     /// Handlers of the program's own jobs, for kernoid's worker: those it adds through [`Embedded::queue`], in its
@@ -140,7 +154,13 @@ impl Embedded {
         let mut state = AppState::new(stores.db.clone(), stores.blobs.clone(), stores.identity(), oidc.clone())
             .with_limits(stores.limits())
             .with_services(config.services);
-        let notify = if config.services.notifications { Some(stores.notify().await?) } else { None };
+        let notify = match config.services.notifications {
+            true => Some(stores.notify_as(program.brand.as_ref()).await?),
+            false => None,
+        };
+        if let Some(brand) = program.brand {
+            state = state.with_brand(brand);
+        }
         if let Some(notify) = &notify {
             state = state.with_notify(notify.clone());
         }
@@ -238,7 +258,8 @@ impl Embedded {
     /// kernoid's routes – the login UI, the web app's account and administration, the REST and GraphQL API,
     /// OpenID Connect, SAML and SCIM – together with the `program`'s own: all behind kernoid's layers (the client
     /// through trusted proxies, which [`Session`] needs to find the instance; request ids, tracing, limits). kernoid's
-    /// paths are its own (KPR 0008, 9); the program's must be others.
+    /// paths are its own (KPR 0008, 9); the program's must be others. `/` is the program's if it has a route for it, and
+    /// else leads to kernoid's web app.
     pub fn router(&self, program: Router) -> Router {
         self.router_with(program, Router::new())
     }

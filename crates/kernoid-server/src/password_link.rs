@@ -97,8 +97,8 @@ pub(crate) async fn issue(state: &AppState, instance: &InstanceInfo, admin: &Adm
 /// Sends a link; `requested` by somebody at the login page, or issued by an administrator.
 async fn mail(state: &AppState, instance: &InstanceInfo, to: &LinkToSend, requested: bool) {
     let link = to.link.url(&state.oidc.login_url(instance));
-    let host = &instance.primary_domain;
-    let (subject, text) = link_texts(german(&to.language), requested, host, &link);
+    let place = state.place(&instance.primary_domain);
+    let (subject, text) = link_texts(german(&to.language), requested, &place, &link);
     send(state, to.tenant, &to.email, subject, &text).await;
 }
 
@@ -140,7 +140,7 @@ pub(crate) async fn set(
     client: Option<IpAddr>,
 ) -> Answer<String> {
     let account = state.identity.set_password_by_link(instance.id, token, password, client).await?;
-    let (state, host, id) = (state.clone(), instance.primary_domain.clone(), account.id);
+    let (state, host, id) = (state.clone(), state.place(&instance.primary_domain), account.id);
     tokio::spawn(async move {
         if let Err(error) = tell(&state, id, &host).await {
             tracing::error!(%error, account = %id, "the notice of a new password");
@@ -215,7 +215,7 @@ async fn tell(state: &AppState, account: Uuid, host: &str) -> Result<(), Identit
 /// Sends one of kernoid's own messages; a failure is for the log, the caller has answered already.
 async fn send(state: &AppState, tenant: Uuid, to: &str, subject: &str, text: &str) {
     let from = state.notification_from.clone().unwrap_or_default();
-    let raw = message(&from, to, subject, text);
+    let raw = state.letter(&from, to, subject, text);
     let sent = tokio::time::timeout(Duration::from_secs(60), state.mailer().send(Some(tenant), &from, to, raw)).await;
     match sent {
         Ok(Ok(())) => {}

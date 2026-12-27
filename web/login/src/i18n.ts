@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The texts of the login UI in English and German. The English text is the key; the language is the browser's first
-// one kernoid knows (`?lang=de` or `?lang=en` overrides it). Placeholders are written `{name}`.
+// one kernoid knows (`?lang=de` or `?lang=en` overrides it). Placeholders are written `{name}`;
+// `{product}` is kernoid, or the program it is built into.
+
+import { product } from "../../brand.js";
 
 export type Lang = "en" | "de";
 
 const de = {
   "Loading…": "Wird geladen …",
   // Frame and errors
-  "Log in – kernoid": "Anmelden – kernoid",
-  "Your account – kernoid": "Ihr Konto – kernoid",
+  "Log in – {product}": "Anmelden – {product}",
+  "Your account – {product}": "Ihr Konto – {product}",
   "Something went wrong": "Etwas ist schiefgegangen",
   "Login failed": "Anmeldung fehlgeschlagen",
   "The login could not be completed.": "Die Anmeldung konnte nicht abgeschlossen werden.",
@@ -17,7 +20,7 @@ const de = {
   "Too many failed attempts – try again in one minute.": "Zu viele Fehlversuche – versuchen Sie es in einer Minute erneut.",
   "Too many failed attempts – try again in {minutes} minutes.":
     "Zu viele Fehlversuche – versuchen Sie es in {minutes} Minuten erneut.",
-  "kernoid cannot be reached right now.": "kernoid ist gerade nicht erreichbar.",
+  "{product} cannot be reached right now.": "{product} ist gerade nicht erreichbar.",
   "The address or the password is wrong.": "Adresse oder Passwort ist falsch.",
   "The code is not valid or was used already.": "Der Code ist ungültig oder wurde schon verwendet.",
   "The passkey was not accepted.": "Der Passkey wurde nicht angenommen.",
@@ -34,12 +37,12 @@ const de = {
   "A password has at least {count} characters.": "Ein Passwort hat mindestens {count} Zeichen.",
   "Passkeys cannot be used here.": "Passkeys können hier nicht verwendet werden.",
   "This device has a passkey for the account already.": "Dieses Gerät hat schon einen Passkey für das Konto.",
-  "Log out – kernoid": "Abmelden – kernoid",
+  "Log out – {product}": "Abmelden – {product}",
   "Log out?": "Abmelden?",
   "You are logged in as {name}. Logging out ends this for every application you opened with it.":
     "Sie sind als {name} angemeldet. Mit dem Abmelden endet das für alle Anwendungen, die Sie damit geöffnet haben.",
   "Stay logged in": "Angemeldet bleiben",
-  "Logged out – kernoid": "Abgemeldet – kernoid",
+  "Logged out – {product}": "Abgemeldet – {product}",
   "You are logged out": "Sie sind abgemeldet",
   "You can close this page now.": "Sie können diese Seite jetzt schließen.",
 
@@ -66,7 +69,7 @@ const de = {
   "No message? Then ask your administrator for a new password.": "Keine Nachricht? Dann bitten Sie Ihre Administration um ein neues Passwort.",
 
   // A one-time link to set the password
-  "Set your password – kernoid": "Passwort festlegen – kernoid",
+  "Set your password – {product}": "Passwort festlegen – {product}",
   "Set your password": "Passwort festlegen",
   "At least 12 characters. You log in with it from now on.":
     "Mindestens 12 Zeichen. Damit melden Sie sich ab jetzt an.",
@@ -78,7 +81,7 @@ const de = {
     "Er wurde schon verwendet oder ist zu alt. Fordern Sie einen neuen an.",
 
   // Registering and linking
-  "Create an account – kernoid": "Konto anlegen – kernoid",
+  "Create an account – {product}": "Konto anlegen – {product}",
   "Registering is not possible here.": "Hier ist keine Registrierung möglich.",
   "Back to logging in": "Zurück zur Anmeldung",
   "Your own address": "Eigene Adresse",
@@ -244,7 +247,8 @@ export const lang: Lang = pick();
 /** The text in the page's language, with `{name}` filled in from `values`. */
 export function t(key: Key, values: Record<string, string | number> = {}): string {
   const text: string = lang === "de" ? de[key] : key;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+  const all = { product, ...values };
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in all ? String(all[name as keyof typeof all]) : whole));
 }
 
 /** A date (and time) as people of the page's language write it. */

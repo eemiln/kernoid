@@ -339,6 +339,19 @@ async fn browser_called_protocol_endpoints_allow_cross_origin_requests() {
     assert!(headers.get("access-control-allow-origin").is_none());
 }
 
+const LOGO: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+
+fn png() -> Vec<u8> {
+    let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    data.extend([0, 0, 0, 64, 0, 0, 0, 64]);
+    data
+}
+
+fn music() -> brand::Brand {
+    let brand = brand::Brand::new("Music & More").unwrap();
+    brand.logo(LOGO, png()).unwrap().icon(png()).unwrap().accent("#8a1c4a", "#f29bbf").unwrap()
+}
+
 async fn ask(app: &Router, method: &str, path: &str, tag: Option<&str>) -> (StatusCode, HeaderMap, String) {
     let request = Request::builder().method(method).uri(path);
     let request = tag.map_or(Request::builder().method(method).uri(path), |tag| request.header("if-none-match", tag));
@@ -346,6 +359,84 @@ async fn ask(app: &Router, method: &str, path: &str, tag: Option<&str>) -> (Stat
     let (status, headers) = (response.status(), response.headers().clone());
     let body = response.into_body().collect().await.unwrap().to_bytes();
     (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tokio::test]
+async fn a_program_puts_its_brand_on_the_pages() {
+    let directory = login_ui();
+    let page = "<!doctype html><html><head><title>Log in – kernoid</title>\
+                <link rel=\"icon\" href=\"/login/favicon.svg\"></head><body></body></html>";
+    std::fs::write(directory.join("index.html"), page).unwrap();
+    std::fs::write(directory.join("link.html"), page).unwrap();
+    std::fs::write(directory.join("manifest.webmanifest"), r#"{"name":"kernoid","icons":[]}"#).unwrap();
+    std::fs::write(directory.join("icon-192.png"), "kernoid's").unwrap();
+    let http = Http { login_ui: Some(directory.clone()), web_app: Some(directory.clone()), ..Http::default() };
+    let plain = router(state(), Router::new(), &http);
+    let app = router(state().with_brand(music()), Router::new(), &http);
+
+    for path in ["/login", "/login/account", "/login/password", "/login/register", "/app/", "/app/link.html"] {
+        // Without a brand, the build as it is.
+        let (_, before, body) = ask(&plain, "GET", path, None).await;
+        assert_eq!(body, page, "{path}");
+        let (status, headers, body) = ask(&app, "GET", path, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(body.contains("<title>Log in – Music &amp; More</title>"), "{path}: {body}");
+        assert!(body.contains("content=\"Music &amp; More\" data-logo>") && !body.contains("favicon.svg"), "{body}");
+        // As strict as before, and nothing in the page needs more.
+        assert_eq!(headers["content-security-policy"], before["content-security-policy"], "{path}");
+        assert_eq!(headers["content-type"], before["content-type"], "{path}");
+        assert!(!headers["content-security-policy"].to_str().unwrap().contains("unsafe-inline"));
+        assert!(!body.contains("<style") && !body.contains("<script"), "{body}");
+        // A browser that has the page of before the brand gets the new one.
+        assert!(!headers.contains_key("etag") && !headers.contains_key("last-modified"), "{path}: {headers:?}");
+    }
+    let (status, headers, body) = ask(&app, "HEAD", "/login", None).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, ""));
+    assert_ne!(headers.get("content-length").and_then(|length| length.to_str().ok()), Some("0"));
+    let (_, headers, body) = ask(&app, "GET", "/app/manifest.webmanifest", None).await;
+    assert!(body.contains(r#""name":"Music & More""#) && body.contains("/login/brand/icon"), "{body}");
+    assert!(headers["content-type"].to_str().unwrap().starts_with("application/manifest+json"), "{headers:?}");
+    // What asks for kernoid's icon by its name, as notifications do, gets the program's; without one, none.
+    assert_eq!(ask(&app, "GET", "/app/icon-192.png", None).await.1["content-type"], "image/png");
+    let bare = router(state().with_brand(brand::Brand::new("Music").unwrap()), Router::new(), &http);
+    assert_eq!(ask(&bare, "GET", "/app/icon-192.png", None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(ask(&bare, "GET", "/login/brand/style.css", None).await.0, StatusCode::OK);
+    assert_eq!(ask(&plain, "GET", "/app/icon-192.png", None).await.2, "kernoid's");
+    // Other files pass.
+    let (_, headers, body) = ask(&app, "GET", "/login/assets/app-1234.js", None).await;
+    assert_eq!(
+        (body.as_str(), headers["cache-control"].to_str().unwrap()),
+        ("console.log(1)", "public, max-age=31536000, immutable")
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[tokio::test]
+async fn a_logo_runs_no_script() {
+    let app = router(state().with_brand(music()), Router::new(), &Http::default());
+    for (path, kind) in [
+        ("/login/brand/logo-on-light", "image/svg+xml"),
+        ("/login/brand/logo-on-dark", "image/png"),
+        ("/login/brand/icon", "image/png"),
+        ("/login/brand/style.css", "text/css"),
+    ] {
+        let (status, headers, body) = ask(&app, "GET", path, None).await;
+        assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, kind), "{path}");
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        assert_eq!(headers["x-frame-options"], "DENY");
+        // Opened by itself, an SVG is a page: one that may do nothing, on an origin of its own.
+        let policy = headers["content-security-policy"].to_str().unwrap();
+        assert!(policy.starts_with("default-src 'none'") && !policy.contains("script-src"), "{policy}");
+        assert_eq!(policy.ends_with("; sandbox"), kind != "text/css", "{policy}");
+        assert!(!body.is_empty());
+        let tag = headers["etag"].to_str().unwrap();
+        let (status, headers, body) = ask(&app, "GET", path, Some(tag)).await;
+        assert_eq!((status, body.as_str()), (StatusCode::NOT_MODIFIED, ""), "{path}");
+        assert_eq!(headers["content-security-policy"].to_str().unwrap(), policy);
+        assert_eq!(ask(&app, "GET", path, Some("\"other\"")).await.0, StatusCode::OK);
+    }
+    let (_, _, style) = ask(&app, "GET", "/login/brand/style.css", None).await;
+    assert!(style.contains("--accent: #8a1c4a") && style.contains("--accent: #f29bbf"), "{style}");
 }
 
 #[tokio::test]
@@ -372,4 +463,23 @@ async fn the_root_leads_to_the_web_app_unless_the_program_has_it() {
     let app = router(state(), pages, &Http::default());
     assert_eq!(ask(&app, "GET", "/", None).await.1["location"], "/app/");
     assert_eq!(ask(&app, "GET", "/concerts", None).await.2, "a page");
+}
+
+#[tokio::test]
+async fn mail_is_from_the_program_and_without_one_as_ever() {
+    let (kernoid, music) = (state(), state().with_brand(music()));
+    assert_eq!(kernoid.place("id.example.org"), "id.example.org");
+    assert_eq!(music.place("id.example.org"), "Music & More (id.example.org)");
+    let mail = |state: &AppState| {
+        String::from_utf8(state.letter("no-reply@a.example", "b@b.example", "Hello", "One.\r\n")).unwrap()
+    };
+    let plain = mail(&kernoid);
+    assert!(plain.starts_with("From: no-reply@a.example\r\n") && plain.ends_with("\r\n\r\nOne.\r\n"), "{plain}");
+    // The boundaries of its parts are kernoid-mime's, which nobody reads.
+    let own = mail(&music).replace("kernoid-", "");
+    assert!(own.contains("Music & More") && own.contains("multipart/alternative") && !own.contains("kernoid"), "{own}");
+    let code =
+        |state| String::from_utf8(registration::code_message(state, "a@a.example", "b@b.example", "123")).unwrap();
+    assert!(code(&kernoid).contains("Your code to finish registering: 123"));
+    assert!(code(&music).contains("Your code to finish registering with Music & More: 123"), "{}", code(&music));
 }

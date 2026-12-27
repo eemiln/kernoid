@@ -258,7 +258,7 @@
         </label>
       {/if}
       {#if sealed && canEdit}
-        <p class="muted small">{t("No reminders from an encrypted list: kernoid cannot read when something in it is due.")}</p>
+        <p class="muted small">{t("No reminders from an encrypted list: {product} cannot read when something in it is due.")}</p>
       {/if}
       {#if remindsUnsubscribed}
         <p class="muted small">{t("Saving subscribes you to this list: only then its reminders come.")}</p>

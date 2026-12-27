@@ -75,7 +75,7 @@
       <People bind:entries {levels} />
       {#if sealed}
         <p class="muted small">
-          {t("Whoever it is not shared with any more gets nothing new from kernoid and no key. What they have read already, or a key an app of theirs has kept, cannot be taken back.")}
+          {t("Whoever it is not shared with any more gets nothing new from {product} and no key. What they have read already, or a key an app of theirs has kept, cannot be taken back.")}
         </p>
       {/if}
       <Failure {error} />

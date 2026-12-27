@@ -202,6 +202,11 @@ impl Stores {
     /// Notifications (KPR 0019): kernoid's own kinds declared, mail through the queue of the mail store (with the
     /// service `mail`) or the operator's relay, push through JMAP's push subscriptions, deliveries as jobs.
     pub async fn notify(&self) -> Result<Notify, StartError> {
+        self.notify_as(None).await
+    }
+
+    /// As [`notify`](Self::notify), with what comes from kernoid itself in the name and the look of `brand`.
+    pub async fn notify_as(&self, brand: Option<&crate::brand::Brand>) -> Result<Notify, StartError> {
         use crate::notify::{KernoidMailer, kernoid_kinds};
         let mut notify = self.inboxes().with_jobs(kernoid_platform::jobs::Queue::new(self.db.clone()));
         let mut mailer = KernoidMailer::default();
@@ -219,7 +224,11 @@ impl Stores {
         if self.config.services.jmap() {
             notify = notify.with_push(Arc::new(self.web_push()));
         }
-        notify.declare(kernoid_platform::notify::KERNOID, "kernoid", &kernoid_kinds(), true).await?;
+        if let Some(brand) = brand {
+            notify = notify.with_letterhead(brand.letterhead());
+        }
+        let name = brand.map_or("kernoid", |brand| brand.name());
+        notify.declare(kernoid_platform::notify::KERNOID, name, &kernoid_kinds(), true).await?;
         Ok(notify)
     }
 }

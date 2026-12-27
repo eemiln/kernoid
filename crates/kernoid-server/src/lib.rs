@@ -10,6 +10,7 @@ mod app_passwords;
 #[cfg(feature = "data")]
 mod autoconfig;
 mod avatars;
+pub mod brand;
 mod consents;
 mod contact;
 mod cookie;
@@ -190,6 +191,8 @@ pub struct AppState {
     pub privacy: Option<kernoid_platform::privacy::Privacy>,
     /// Limits (KPR 0021); without them nothing is counted.
     pub limits: Option<limits::InstallationLimits>,
+    /// The brand of the program kernoid is built into, in place of kernoid's.
+    pub brand: Option<Arc<brand::Brand>>,
 }
 
 impl AppState {
@@ -220,6 +223,7 @@ impl AppState {
             notify: None,
             privacy: None,
             limits: None,
+            brand: None,
         }
     }
 
@@ -227,6 +231,28 @@ impl AppState {
     pub fn with_notify(mut self, notify: kernoid_platform::notify::Notify) -> Self {
         self.notify = Some(notify);
         self
+    }
+
+    /// Shows people the brand of the program kernoid is built into ([`embedded::Program::brand`]).
+    pub fn with_brand(mut self, brand: brand::Brand) -> Self {
+        self.brand = Some(Arc::new(brand));
+        self
+    }
+
+    /// One of kernoid's own messages: plain text, or a letter of the brand with the same text.
+    pub(crate) fn letter(&self, from: &str, to: &str, subject: &str, text: &str) -> Vec<u8> {
+        match &self.brand {
+            Some(brand) => brand.letterhead().letter(from, to, subject, text),
+            None => password_link::message(from, to, subject, text),
+        }
+    }
+
+    /// Where an account is, as a message says it: the instance's domain, after the name of the brand.
+    pub(crate) fn place(&self, domain: &str) -> String {
+        match &self.brand {
+            Some(brand) => format!("{} ({domain})", brand.name()),
+            None => domain.to_owned(),
+        }
     }
 
     /// Counts what callers without a login ask for and add, and serves the tenants' limits.
@@ -685,6 +711,7 @@ async fn root(method: Method) -> Response {
 pub fn router_with(state: AppState, modules: Router, transfers: Router, http: &Http) -> Router {
     let program_transfers = transfers.layer(axum::middleware::from_fn(limits::unknown_transfers));
     let services = state.services;
+    let state_brand = state.brand.clone();
     #[cfg(feature = "relay")]
     let state_relay = state.relay.clone();
     let (rest, mut openapi) = rest_of(services).with_state(state.clone()).split_for_parts();
@@ -788,8 +815,8 @@ pub fn router_with(state: AppState, modules: Router, transfers: Router, http: &H
         .merge(protocol)
         .route("/openapi.json", axum::routing::get(move || std::future::ready(Json(openapi.as_ref().clone()))))
         .route("/graphql", post(graphql::handler).with_state((state, graphql::schema())).layer(idempotent))
-        .nest_service("/login", login_ui::routes(http.login_ui.as_deref()))
-        .nest_service("/app", login_ui::app_routes(http.web_app.as_deref()))
+        .nest_service("/login", login_ui::routes(http.login_ui.as_deref(), state_brand.as_ref()))
+        .nest_service("/app", login_ui::app_routes(http.web_app.as_deref(), state_brand.as_ref()))
         .merge(modules)
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
         .merge(mail)

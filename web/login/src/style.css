@@ -64,6 +64,7 @@ main { width: 100%; max-width: 420px; }
 }
 
 .wordmark { display: block; height: auto; margin-bottom: 20px; }
+.wordmark.own { margin-top: 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
 
 h1 { font-size: 1.4rem; margin: 0 0 16px; outline: none; }
 h2 { font-size: 1rem; margin: 28px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
