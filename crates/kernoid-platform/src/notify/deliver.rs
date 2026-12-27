@@ -406,7 +406,16 @@ impl Notify {
             self.unsubscribe_link(&info, recipient, &program, &kind).await?
         };
         let id = message_id(from, [(held.notice, notice.get("created")?)]);
-        let letter = Letter { id, from: from.clone(), to: address, subject, entries: vec![entry], unsubscribe, german };
+        let letter = Letter {
+            id,
+            from: from.clone(),
+            to: address,
+            subject,
+            entries: vec![entry],
+            unsubscribe,
+            german,
+            head: self.inner.head.clone(),
+        };
         tracing::debug!(notice = %held.notice, "mailing a notice");
         Ok(self.mail(&info, letter).await)
     }
@@ -562,7 +571,16 @@ impl Notify {
             _ => None,
         };
         let id = message_id(from, told);
-        let letter = Letter { id, from: from.clone(), to: address, subject, entries, unsubscribe, german };
+        let letter = Letter {
+            id,
+            from: from.clone(),
+            to: address,
+            subject,
+            entries,
+            unsubscribe,
+            german,
+            head: self.inner.head.clone(),
+        };
         Ok(self.mail(&info, letter).await)
     }
 }
