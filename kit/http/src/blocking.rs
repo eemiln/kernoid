@@ -213,6 +213,12 @@ impl Response {
         self.engine.runtime().block_on(answer.text(limit))
     }
 
+    /// The whole body as text, with `\u{fffd}` for what is not UTF-8.
+    pub fn text_lossy(mut self, limit: usize) -> Result<String> {
+        let answer = self.whole();
+        self.engine.runtime().block_on(answer.text_lossy(limit))
+    }
+
     /// The whole body as JSON.
     #[cfg(feature = "json")]
     pub fn json<T: serde::de::DeserializeOwned>(mut self, limit: usize) -> Result<T> {

@@ -162,6 +162,11 @@ impl Response {
         String::from_utf8(bytes.into()).map_err(|_| Error::new(Kind::Decode, "an answer that is not UTF-8").at(&origin))
     }
 
+    /// The whole body as text, with `\u{fffd}` for what is not UTF-8 – to show what a server says, not to go by it.
+    pub async fn text_lossy(self, limit: usize) -> Result<String> {
+        Ok(String::from_utf8_lossy(&self.bytes(limit).await?).into_owned())
+    }
+
     /// The whole body as JSON.
     #[cfg(feature = "json")]
     pub async fn json<T: serde::de::DeserializeOwned>(self, limit: usize) -> Result<T> {

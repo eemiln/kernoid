@@ -1162,6 +1162,18 @@ mod blocking {
     }
 
     #[test]
+    fn text_that_is_not_utf_8() {
+        let (_servers, url, client) = with(server(|_, mut stream| async move {
+            while request(&mut stream).await.is_some() {
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\na\xffb\xc3").await;
+            }
+        }));
+        assert_eq!(client.get(&url).send().unwrap().text(LIMIT).unwrap_err().kind(), Kind::Decode);
+        assert_eq!(client.get(&url).send().unwrap().text_lossy(LIMIT).unwrap(), "a\u{fffd}b\u{fffd}");
+        assert_eq!(client.get(&url).send().unwrap().text_lossy(3).unwrap_err().kind(), Kind::TooLarge);
+    }
+
+    #[test]
     fn threads_share_a_client() {
         let (_servers, url, client) = with(server(|number, mut stream| async move {
             while request(&mut stream).await.is_some() {
