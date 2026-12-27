@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Files dragged onto the app's window, for `KFileDrop` (lib/widgets/drop.dart): AppKit tells them to a view alone.
+// And the window hidden when it is closed (AppWindow.swift).
 
 import AppKit
 import FlutterMacOS
@@ -11,6 +12,10 @@ public class KernoidShellPlugin: NSObject, FlutterPlugin {
             name: "dev.kernoid.kernoid_shell/drop", binaryMessenger: registrar.messenger)
         DroppedFiles.clear()
         view.addSubview(DropView(frame: view.bounds, channel: channel))
+        let window = FlutterMethodChannel(
+            name: "dev.kernoid.kernoid_shell/window", binaryMessenger: registrar.messenger)
+        let appWindow = AppWindow(view: view)
+        window.setMethodCallHandler(appWindow.handle)
     }
 }
 

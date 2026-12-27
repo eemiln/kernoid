@@ -35,7 +35,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
-# Files dragged onto the window (lib/widgets/drop.dart): the systems tell native code alone.
+# Files dragged onto the window (lib/widgets/drop.dart), and the window itself (lib/app/window.dart): the systems tell
+# native code alone.
 flutter:
   plugin:
     platforms:

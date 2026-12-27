@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Files dragged onto the app's window, for `KFileDrop` (lib/widgets/drop.dart): GTK tells them to a widget alone. And
-// the window brought to the front (lib/app/window.dart).
+// the window hidden, minimised and brought to the front (lib/app/window.dart).
 #include "include/kernoid_shell/kernoid_shell_plugin.h"
 
 #include <gtk/gtk.h>
@@ -97,13 +97,30 @@ void on_received(GtkWidget* widget, GdkDragContext*, gint x, gint y, GtkSelectio
   tell(channel, "dropped", place);
 }
 
+// X11's window managers place a window anew when it is shown again: it is to come back where it was.
+void hide(GtkWindow* window) {
+  gint x, y, width, height;
+  gtk_window_get_position(window, &x, &y);
+  gtk_window_get_size(window, &width, &height);
+  gtk_widget_hide(GTK_WIDGET(window));
+  gtk_window_move(window, x, y);
+  gtk_window_resize(window, width, height);
+}
+
 void on_window_call(FlMethodChannel*, FlMethodCall* call, gpointer view) {
-  g_autoptr(FlMethodResponse) response = nullptr;
-  if (g_strcmp0(fl_method_call_get_name(call), "front") == 0) {
-    GtkWidget* window = gtk_widget_get_toplevel(GTK_WIDGET(view));
-    if (GTK_IS_WINDOW(window)) gtk_window_present(GTK_WINDOW(window));
-    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  const gchar* method = fl_method_call_get_name(call);
+  GtkWidget* widget = gtk_widget_get_toplevel(GTK_WIDGET(view));
+  GtkWindow* window = GTK_IS_WINDOW(widget) ? GTK_WINDOW(widget) : nullptr;
+  g_autoptr(FlMethodResponse) response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  if (g_strcmp0(method, "front") == 0) {
+    // Shows it, too, if it is hidden.
+    if (window != nullptr) gtk_window_present(window);
+  } else if (g_strcmp0(method, "hide") == 0) {
+    if (window != nullptr) hide(window);
+  } else if (g_strcmp0(method, "minimise") == 0) {
+    if (window != nullptr) gtk_window_iconify(window);
   } else {
+    g_object_unref(response);
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
   fl_method_call_respond(call, response, nullptr);
