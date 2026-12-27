@@ -93,7 +93,7 @@ try {
     noUncheckedIndexedAccess: true,
     exactOptionalPropertyTypes: true,
     noEmit: true,
-    paths: { "@kernoid/sdk": ["../src/index.ts"], "@kernoid/sdk/testing": ["../src/testing.ts"] },
+    paths: { "@kernoid/sdk": ["../src/index.ts"], "@kernoid/sdk/openapi": ["../src/openapi.ts"], "@kernoid/sdk/testing": ["../src/testing.ts"] },
   };
   writeFileSync(join(work, "tsconfig.json"), JSON.stringify({ compilerOptions, include: ["*.ts"] }));
   const tsc = join(root, "node_modules", "typescript", "bin", "tsc");

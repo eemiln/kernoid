@@ -3,9 +3,10 @@
 // instance administrator working on another tenant – the tenant in `kernoid-tenant`. Errors are kernoid's problem
 // details (RFC 9457).
 
+import { createClient } from "@kernoid/sdk/openapi";
+
 import type { components, paths } from "./api-types.js";
 import { ProblemError, problemOf } from "../errors.js";
-import { createClient } from "./client.js";
 
 /** The tenant an instance administrator works on; none for one's own. */
 const chosen = $state<{ tenant: string | undefined }>({ tenant: undefined });
@@ -36,8 +37,8 @@ export const admin = createClient<paths>({
     if (target) headers["kernoid-tenant"] = target;
     return headers;
   },
-  onResponse: relogin,
 });
+admin.use({ onResponse: ({ response }) => void relogin(response) });
 
 /** The answer of a request, or its problem as a `ProblemError`. */
 export async function need<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {

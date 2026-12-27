@@ -10,6 +10,7 @@ let you.
 - **Push** for apps of any origin.
 - **Webhooks**, checked on your program's server (`verifyWebhook`).
 - **The session API**, for a login page or account page of your own.
+- **A client of any OpenAPI description**, typed by openapi-typescript (`@kernoid/sdk/openapi`).
 - **A kernoid in memory** for your tests (`@kernoid/sdk/testing`).
 
 No runtime dependencies; ES modules with strict types. Written on web standards alone: made for current browsers, tested in
