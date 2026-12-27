@@ -31,7 +31,8 @@ static RUN: AtomicU64 = AtomicU64::new(0);
 
 /// Counts the time a PDF takes. A phone stops an app that is not in sight, a computer sleeps, and one that is
 /// overloaded lets nobody run: by the time of day a harmless page would be too slow after that. So whoever waits for
-/// the thread counts it, round by round, and a round counts no more than it was to take.
+/// the thread counts it, round by round, and a round counts no more than it was to take. On an overloaded computer a page
+/// may so take longer than its time by the clock on the wall, but hardly more computing time.
 pub(super) struct Clock(Instant);
 
 impl Clock {

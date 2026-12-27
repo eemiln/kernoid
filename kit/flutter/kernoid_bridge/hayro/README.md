@@ -35,6 +35,9 @@ checks of the budget that need no explanation have none. They are tested in `../
 **Several files that are open** have no limit in common: each keeps at most 64 MB of what it decoded between two pages, and
 its bytes. Only one is drawn at a time.
 
+**A page's 20 seconds** are counted while the app runs. On an overloaded computer they take longer by the clock on the wall;
+the computing time stays below about 20 seconds.
+
 `OPEN`: a damaged outline in an embedded TrueType font that `skrifa` takes for an empty one is missing without a note.
 
 ## A new version of hayro
