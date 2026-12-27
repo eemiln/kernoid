@@ -12,7 +12,8 @@ use axum::{
 use kernoid_accounts::{IdentityError, InstanceInfo};
 use kernoid_codec::base64::STANDARD;
 use kernoid_passport::{
-    AuthRequestInfo, AuthorizeRequest, Authorized, EndSession, EndSessionRequest, OidcError, TokenRequest, discovery,
+    Answer, AuthRequestInfo, AuthorizeRequest, Authorized, EndSession, EndSessionRequest, OidcError, TokenRequest,
+    discovery,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -400,6 +401,9 @@ pub(crate) struct AuthRequestView {
     expires_at: jiff::Timestamp,
     /// A device's login (RFC 8628): finishing it asks for consent every time.
     device: bool,
+    /// The answer goes to a program on this device – a private scheme or a loopback address: finishing it needs
+    /// `confirmed` every time.
+    confirmation: bool,
 }
 
 impl From<AuthRequestInfo> for AuthRequestView {
@@ -412,6 +416,7 @@ impl From<AuthRequestInfo> for AuthRequestView {
             max_age: info.max_age,
             expires_at: info.expires_at,
             device: info.device,
+            confirmation: info.confirmation,
         }
     }
 }
@@ -422,6 +427,10 @@ pub(crate) struct Finish {
     /// The person agreed to what the application asks for (after `urn:kernoid:problem:consent-required`).
     #[serde(default)]
     consent: bool,
+    /// The person wants this login (after `urn:kernoid:problem:confirmation-required`, or by logging in for it): the
+    /// page named the application and said to go on only with a login one started oneself.
+    #[serde(default)]
+    confirmed: bool,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -448,12 +457,15 @@ pub(crate) async fn auth_request(
 
 /// Finishes an auth request with the session of the bearer token; answers with the URL to send the browser to. If
 /// the application needs consent, the answer is `403` with type `urn:kernoid:problem:consent-required`: show what it
-/// asks for, and finish again with `{"consent": true}`.
+/// asks for, and finish again with `{"consent": true}`. If the answer goes to a program on this device
+/// (`confirmation`), it is `403` with type `urn:kernoid:problem:confirmation-required` until the person confirmed the
+/// login: name the application, say to go on only with a login one started oneself, and finish again with
+/// `{"confirmed": true}`.
 #[utoipa::path(post, path = "/v1/auth-requests/{id}", tag = "login", params(("id" = String, Path)),
     request_body(content = Option<Finish>), responses(
     (status = 200, body = Finished),
     (status = 401, description = "no valid session", body = Problem),
-    (status = 403, description = "the account may not use this application, or consent is needed", body = Problem),
+    (status = 403, description = "the account may not use this application, or consent or a confirmation is needed", body = Problem),
     (status = 404, description = "unknown, expired or already finished", body = Problem),
 ))]
 pub(crate) async fn finish(
@@ -463,8 +475,8 @@ pub(crate) async fn finish(
     Path(id): Path<String>,
     body: Option<Json<Finish>>,
 ) -> Response {
-    let consent = body.is_some_and(|Json(body)| body.consent);
-    match state.oidc.finish(&instance, &id, &token, consent).await {
+    let Finish { consent, confirmed } = body.map(|Json(body)| body).unwrap_or_default();
+    match state.oidc.finish(&instance, &id, &token, Answer { consent, confirmed }).await {
         Ok(callback_url) => Json(Finished { callback_url }).into_response(),
         Err(error) => problem(error),
     }

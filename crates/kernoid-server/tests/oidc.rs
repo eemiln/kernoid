@@ -696,3 +696,145 @@ async fn the_instances_own_login_ui_may_call_the_api(pool: PgPool) {
     let location = started.headers[header::LOCATION].to_str().unwrap();
     assert!(location.starts_with("https://anmeldung.firma.de/login?authRequest="), "{location}");
 }
+
+/// Authorizes `client` for `redirect` as whoever opens the address in the person's browser; returns the auth request.
+async fn asked(setup: &Setup, client: &str, redirect: &str, more: &str) -> String {
+    let path = format!("{}{more}", authorize_path(client, redirect));
+    let started = send(&setup.app, get(&path).body(Body::empty()).unwrap()).await;
+    assert_eq!(started.status, StatusCode::SEE_OTHER, "{redirect}: {}", started.body);
+    query(started.headers[header::LOCATION].to_str().unwrap())["authRequest"].clone()
+}
+
+/// What the login UI of the instance sends to finish an auth request, with the browser's session cookie.
+fn finish_in_browser(auth_request: &str, cookie: &str, body: &Value) -> Request<Body> {
+    Request::post(format!("/v1/auth-requests/{auth_request}"))
+        .header("host", HOST)
+        .header("origin", format!("https://{HOST}"))
+        .header("kernoid-csrf", "1")
+        .header("content-type", "application/json")
+        .header(header::COOKIE, cookie)
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+/// Logs Alice in as a browser; returns its cookie.
+async fn browser_session(setup: &Setup) -> String {
+    let login = json!({ "address": "alice@firma.de", "password": PASSWORD, "cookie": true }).to_string();
+    let request = Request::post("/v1/sessions").header("host", HOST).header("content-type", "application/json");
+    let session = send(&setup.app, request.body(Body::from(login)).unwrap()).await;
+    assert_eq!(session.status, StatusCode::CREATED, "{}", session.body);
+    session.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
+}
+
+/// RFC 8252, 8.6: nobody can tell which program on a device started a login that is answered to a private scheme or a
+/// loopback address, so a session in the browser alone does not finish it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_answer_to_a_program_on_the_device_needs_the_persons_confirmation(pool: PgPool) {
+    let setup = setup(&pool).await;
+    let cookie = browser_session(&setup).await;
+    let discovery = send(&setup.app, get("/.well-known/openid-configuration").body(Body::empty()).unwrap()).await.body;
+    let apps = discovery["kernoid_apps_client_id"].as_str().unwrap();
+
+    for redirect in ["dev.kernoid.kernoid:/oauth", "http://127.0.0.1:53817/oauth", "http://[::1]:53817/oauth"] {
+        let request = asked(&setup, apps, redirect, "").await;
+        for body in [json!({}), json!({ "confirmed": false }), json!({ "consent": true })] {
+            let refused = send(&setup.app, finish_in_browser(&request, &cookie, &body)).await;
+            assert_eq!(
+                (refused.status, refused.body["type"].as_str()),
+                (StatusCode::FORBIDDEN, Some("urn:kernoid:problem:confirmation-required")),
+                "{redirect} {body}"
+            );
+        }
+        let info = send(&setup.app, get(&format!("/v1/auth-requests/{request}")).body(Body::empty()).unwrap()).await;
+        assert_eq!(info.body["confirmation"], json!(true), "{redirect}");
+        // Another request waits meanwhile: confirming this one says nothing about it, and works once.
+        let other = asked(&setup, apps, redirect, "").await;
+        let confirmed = json!({ "confirmed": true });
+        let finished = send(&setup.app, finish_in_browser(&request, &cookie, &confirmed)).await;
+        assert_eq!(finished.status, StatusCode::OK, "{redirect}: {}", finished.body);
+        assert!(finished.body["callback_url"].as_str().unwrap().starts_with(redirect));
+        let again = send(&setup.app, finish_in_browser(&request, &cookie, &confirmed)).await;
+        assert_eq!(again.status, StatusCode::NOT_FOUND, "{redirect}");
+        let unconfirmed = send(&setup.app, finish_in_browser(&other, &cookie, &json!({}))).await;
+        assert_eq!(unconfirmed.status, StatusCode::FORBIDDEN, "{redirect}");
+    }
+
+    // With prompt=none nobody was asked, whatever the page says; it tells the application so.
+    let silent = asked(&setup, apps, "http://127.0.0.1:53817/oauth", "&prompt=none").await;
+    let refused = send(&setup.app, finish_in_browser(&silent, &cookie, &json!({ "confirmed": true }))).await;
+    assert_eq!(refused.body["type"], "urn:kernoid:problem:confirmation-required");
+
+    // GraphQL asks the same.
+    let token = cookie.split_once('=').unwrap().1;
+    let graphql = |arguments: &str| {
+        let query = format!("mutation {{ finishAuthRequest({arguments}) }}");
+        Request::post("/graphql")
+            .header("host", HOST)
+            .header("content-type", "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::from(json!({ "query": query }).to_string()))
+            .unwrap()
+    };
+    let request = asked(&setup, apps, "dev.kernoid.kernoid:/oauth", "").await;
+    let refused = send(&setup.app, graphql(&format!(r#"id: "{request}", consent: true"#))).await;
+    assert_eq!(refused.body["errors"][0]["extensions"]["code"], "CONFIRMATION_REQUIRED", "{}", refused.body);
+    let finished = send(&setup.app, graphql(&format!(r#"id: "{request}", confirmed: true"#))).await;
+    assert!(finished.body["data"]["finishAuthRequest"].is_string(), "{}", finished.body);
+
+    // A web application's answer goes to its own site: nothing changes.
+    let web = asked(&setup, &setup.client_id, CALLBACK, "").await;
+    let info = send(&setup.app, get(&format!("/v1/auth-requests/{web}")).body(Body::empty()).unwrap()).await;
+    assert_eq!(info.body["confirmation"], json!(false));
+    assert_eq!(send(&setup.app, finish_in_browser(&web, &cookie, &json!({}))).await.status, StatusCode::OK);
+}
+
+/// Another site can neither send the confirmation with the person's cookie nor have it sent by a form.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn another_site_cannot_confirm_a_login(pool: PgPool) {
+    let setup = setup(&pool).await;
+    let cookie = browser_session(&setup).await;
+    let discovery = send(&setup.app, get("/.well-known/openid-configuration").body(Body::empty()).unwrap()).await.body;
+    let apps = discovery["kernoid_apps_client_id"].as_str().unwrap();
+    let request = asked(&setup, apps, "http://127.0.0.1:53817/oauth", "").await;
+    let path = format!("/v1/auth-requests/{request}");
+    let post = |kind: &str, origin: Option<&str>, marked: bool, body: &str| {
+        let mut post = Request::post(&path).header("host", HOST).header(header::COOKIE, &cookie);
+        post = post.header("content-type", kind);
+        if let Some(origin) = origin {
+            post = post.header("origin", origin);
+        }
+        if marked {
+            post = post.header("kernoid-csrf", "1");
+        }
+        post.body(Body::from(body.to_owned())).unwrap()
+    };
+    let (own, json) = (format!("https://{HOST}"), r#"{"confirmed":true}"#);
+    for (kind, origin, marked, body) in [
+        ("application/x-www-form-urlencoded", Some("https://evil.example"), false, "confirmed=true"),
+        ("text/plain", Some("https://evil.example"), false, json),
+        ("text/plain", Some("null"), false, json),
+        ("application/json", Some("https://evil.example"), true, json),
+        ("application/json", Some("http://127.0.0.1:53817"), true, json),
+        ("application/json", None, true, json),
+        ("application/json", Some(own.as_str()), false, json),
+    ] {
+        let refused = send(&setup.app, post(kind, origin, marked, body)).await;
+        assert_eq!(
+            (refused.status, refused.body["type"].as_str()),
+            (StatusCode::FORBIDDEN, Some("urn:kernoid:problem:csrf")),
+            "{kind} {origin:?} {marked}"
+        );
+    }
+    // Nor may a page of another origin ask for it at all.
+    let preflight = Request::options(&path)
+        .header("host", HOST)
+        .header("origin", "https://evil.example")
+        .header("access-control-request-method", "POST")
+        .header("access-control-request-headers", "kernoid-csrf,content-type")
+        .body(Body::empty())
+        .unwrap();
+    let preflight = send(&setup.app, preflight).await;
+    assert!(!preflight.headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    // The request still waits for the person.
+    assert_eq!(send(&setup.app, post("application/json", Some(&own), true, json)).await.status, StatusCode::OK);
+}

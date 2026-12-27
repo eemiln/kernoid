@@ -21,6 +21,7 @@ pub(crate) enum Code {
     LoginRequired,
     MfaRequired,
     ConsentRequired,
+    ConfirmationRequired,
     Forbidden,
     /// The right login, but to an account or tenant that is deactivated.
     Deactivated,
@@ -55,10 +56,11 @@ impl Code {
         match self {
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", "unauthenticated"),
             // The login UI recognises these by their types and logs the person in again, asks for a second factor, or
-            // shows what the application asks for.
+            // shows what the application asks for, or asks whether the person started the login.
             Self::LoginRequired => (StatusCode::UNAUTHORIZED, "LOGIN_REQUIRED", "login-required"),
             Self::MfaRequired => (StatusCode::UNAUTHORIZED, "MFA_REQUIRED", "mfa-required"),
             Self::ConsentRequired => (StatusCode::FORBIDDEN, "CONSENT_REQUIRED", "consent-required"),
+            Self::ConfirmationRequired => (StatusCode::FORBIDDEN, "CONFIRMATION_REQUIRED", "confirmation-required"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN", "forbidden"),
             Self::Deactivated => (StatusCode::FORBIDDEN, "FORBIDDEN", "account-deactivated"),
             Self::OwnErasureOff => (StatusCode::FORBIDDEN, "FORBIDDEN", "own-erasure-off"),
@@ -278,6 +280,7 @@ impl From<OidcError> for Failure {
             OidcError::InvalidToken => Code::Unauthenticated,
             OidcError::MfaRequired => Code::MfaRequired,
             OidcError::ConsentRequired => Code::ConsentRequired,
+            OidcError::ConfirmationRequired => Code::ConfirmationRequired,
             OidcError::LoginRequired => Code::LoginRequired,
             _ => Code::BadRequest,
         };

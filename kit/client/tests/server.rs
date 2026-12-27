@@ -402,7 +402,8 @@ async fn browser(login_url: &str, server: &str, address: &str, password: &str) -
     let finished: serde_json::Value = http
         .post(format!("{server}/v1/auth-requests/{request}"))
         .bearer_auth(&token)
-        .json(&serde_json::json!({}))
+        // The answer goes to this machine: the person confirms the login.
+        .json(&serde_json::json!({ "confirmed": true }))
         .send()
         .await
         .unwrap()

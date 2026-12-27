@@ -427,6 +427,7 @@ client takes one it does not know by its status. The GraphQL code is coarser and
 | `login-required` | 401 | `LOGIN_REQUIRED` | a fresh login is needed |
 | `mfa-required` | 401 | `MFA_REQUIRED` | a second factor is needed |
 | `consent-required` | 403 | `CONSENT_REQUIRED` | the person has to agree first |
+| `confirmation-required` | 403 | `CONFIRMATION_REQUIRED` | the person has to confirm a login whose answer goes to a program on their device (KPR 0023, 1) |
 | `forbidden` | 403 | `FORBIDDEN` | not allowed; the permission missing, if it is one, is in `permission` |
 | `own-erasure-off` | 403 | `FORBIDDEN` | the tenant does not let its people ask for their own erasure; its administrators are the ones to ask (KPR 0020, 4.1) |
 | `account-deactivated` | 403 | `FORBIDDEN` | the login is right, the account or its tenant deactivated |

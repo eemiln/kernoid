@@ -88,7 +88,7 @@ Internal details never appear in a response – they go to the log, findable by 
 | `503` | PostgreSQL or object storage is not reachable |
 
 GraphQL errors carry the same `type` and `errors` in `extensions`, and a code in `extensions.code`: `UNAUTHENTICATED`, `LOGIN_REQUIRED`, `MFA_REQUIRED`,
-`CONSENT_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `SERVICE_OFF`, `CONFLICT`, `CHANGED`, `BAD_REQUEST`, `TOO_LARGE`,
+`CONSENT_REQUIRED`, `CONFIRMATION_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`, `SERVICE_OFF`, `CONFLICT`, `CHANGED`, `BAD_REQUEST`, `TOO_LARGE`,
 `TOO_MANY_ATTEMPTS` (with `retryAfter`), `UNAVAILABLE`, `INTERNAL`. Queries are limited in depth (16) and complexity
 (1000).
 

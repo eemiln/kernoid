@@ -574,7 +574,7 @@ async fn the_saml_key_changes_with_an_overlap(pool: PgPool) {
 
 #[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
 async fn an_application_logout_logs_out_at_the_provider_too(pool: PgPool) {
-    use kernoid_passport::{AuthorizeRequest, Authorized, EndSessionRequest, TokenRequest, application::Kind};
+    use kernoid_passport::{Answer, AuthorizeRequest, Authorized, EndSessionRequest, TokenRequest, application::Kind};
     const CALLBACK: &str = "https://app.firma.de/callback";
     const LOGGED_OUT: &str = "https://app.firma.de/logged-out";
     let s = saml_setup(&pool, false).await;
@@ -600,7 +600,7 @@ async fn an_application_logout_logs_out_at_the_provider_too(pool: PgPool) {
     };
     let authorized = s.oidc.authorize(&s.instance, &request).await;
     let Ok(Authorized::Login { auth_request, .. }) = authorized else { panic!("expected a login: {authorized:?}") };
-    let callback = s.oidc.finish(&s.instance, &auth_request, &session.token, false).await.unwrap();
+    let callback = s.oidc.finish(&s.instance, &auth_request, &session.token, Answer::default()).await.unwrap();
     let code = url::Url::parse(&callback).unwrap().query_pairs().find(|(k, _)| k == "code").unwrap().1.into_owned();
     let tokens = s
         .oidc

@@ -9156,7 +9156,7 @@
         "tags": [
           "login"
         ],
-        "summary": "Finishes an auth request with the session of the bearer token; answers with the URL to send the browser to. If\nthe application needs consent, the answer is `403` with type `urn:kernoid:problem:consent-required`: show what it\nasks for, and finish again with `{\"consent\": true}`.",
+        "summary": "Finishes an auth request with the session of the bearer token; answers with the URL to send the browser to. If\nthe application needs consent, the answer is `403` with type `urn:kernoid:problem:consent-required`: show what it\nasks for, and finish again with `{\"consent\": true}`. If the answer goes to a program on this device\n(`confirmation`), it is `403` with type `urn:kernoid:problem:confirmation-required` until the person confirmed the\nlogin: name the application, say to go on only with a login one started oneself, and finish again with\n`{\"confirmed\": true}`.",
         "operationId": "post_v1_auth_requests_id",
         "parameters": [
           {
@@ -9209,7 +9209,7 @@
             }
           },
           "403": {
-            "description": "the account may not use this application, or consent is needed",
+            "description": "the account may not use this application, or consent or a confirmation is needed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30155,12 +30155,17 @@
           "scopes",
           "prompt",
           "expires_at",
-          "device"
+          "device",
+          "confirmation"
         ],
         "properties": {
           "application": {
             "type": "string",
             "description": "The name of the application asking."
+          },
+          "confirmation": {
+            "type": "boolean",
+            "description": "The answer goes to a program on this device – a private scheme or a loopback address: finishing it needs\n`confirmed` every time."
           },
           "device": {
             "type": "boolean",
@@ -31397,6 +31402,10 @@
       "Finish": {
         "type": "object",
         "properties": {
+          "confirmed": {
+            "type": "boolean",
+            "description": "The person wants this login (after `urn:kernoid:problem:confirmation-required`, or by logging in for it): the\npage named the application and said to go on only with a login one started oneself."
+          },
           "consent": {
             "type": "boolean",
             "description": "The person agreed to what the application asks for (after `urn:kernoid:problem:consent-required`)."

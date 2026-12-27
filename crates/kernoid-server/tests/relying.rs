@@ -68,6 +68,8 @@ async fn the_first_login_of_a_new_kernoid_says_who_it_is(pool: PgPool) {
         let finished = http
             .post(format!("http://{HOST}:{port}/v1/auth-requests/{request}"))
             .bearer_auth(&session.token)
+            // `.localhost` is this machine: the person confirms the login.
+            .json(&serde_json::json!({ "confirmed": true }))
             .send()
             .await
             .unwrap();

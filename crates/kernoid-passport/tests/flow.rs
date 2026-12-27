@@ -7,7 +7,7 @@ use kernoid_accounts::{
 };
 use kernoid_codec::base64::URL_SAFE_NO_PAD;
 use kernoid_passport::{
-    AuthorizeRequest, Authorized, EndSessionRequest, Oidc, OidcError, ROLES_CLAIM, ROLES_SCOPE, TokenRequest,
+    Answer, AuthorizeRequest, Authorized, EndSessionRequest, Oidc, OidcError, ROLES_CLAIM, ROLES_SCOPE, TokenRequest,
     application::{AppOptions, ApplicationUpdate, ClientSecret, Kind, NewApplication, TokenFormat},
     keys::KeyState,
 };
@@ -92,6 +92,11 @@ fn query(url: &str) -> std::collections::HashMap<String, String> {
     url::Url::parse(url).unwrap().query_pairs().into_owned().collect()
 }
 
+/// The person agreed to what the application asks for.
+const CONSENT: Answer = Answer { consent: true, confirmed: false };
+/// The person confirmed a login whose answer goes to a program on their device.
+const CONFIRMED: Answer = Answer { consent: false, confirmed: true };
+
 /// Runs authorize and finish; returns the code.
 async fn code(setup: &Setup, scope: &str) -> String {
     let Authorized::Login { auth_request, url } =
@@ -100,7 +105,7 @@ async fn code(setup: &Setup, scope: &str) -> String {
         panic!("expected a login")
     };
     assert_eq!(url, format!("https://login.firma.de/login?authRequest={auth_request}"));
-    let callback = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await.unwrap();
+    let callback = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await.unwrap();
     assert!(callback.starts_with(CALLBACK));
     let params = query(&callback);
     assert_eq!(params["state"], "xyz");
@@ -276,7 +281,8 @@ async fn public_clients_use_pkce_alone(pool: PgPool) {
         panic!()
     };
     let code =
-        query(&setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await.unwrap())["code"].clone();
+        query(&setup.oidc.finish(&setup.instance, &auth_request, &setup.session, CONFIRMED).await.unwrap())["code"]
+            .clone();
     let token = TokenRequest {
         redirect_uri: Some("http://localhost:5173/callback".into()),
         client_id: Some(public.to_string()),
@@ -308,7 +314,7 @@ async fn applications_serve_their_own_tenant(pool: PgPool) {
         panic!()
     };
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, Answer::default()).await,
         Err(OidcError::AccessDenied(_))
     ));
 
@@ -319,7 +325,7 @@ async fn applications_serve_their_own_tenant(pool: PgPool) {
         panic!()
     };
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await,
         Err(OidcError::AccessDenied(_))
     ));
     // The same by a domain: another tenant's, nobody's, and one that is no domain are refused, never overlooked.
@@ -333,7 +339,7 @@ async fn applications_serve_their_own_tenant(pool: PgPool) {
         else {
             panic!()
         };
-        let finished = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await;
+        let finished = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await;
         assert_eq!(finished.is_ok(), allowed, "{domain}: {finished:?}");
     }
     // An auth request is used up once finished; a second finish fails.
@@ -342,9 +348,9 @@ async fn applications_serve_their_own_tenant(pool: PgPool) {
     else {
         panic!()
     };
-    setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await.unwrap();
+    setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await.unwrap();
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await,
         Err(OidcError::AuthRequestNotFound)
     ));
 }
@@ -539,7 +545,7 @@ async fn the_token_endpoint_needs_one_connection(pool: PgPool) {
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
     let device = oidc.device_authorization(&setup.instance, Some(&app), secret, Some(&scope)).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
-    setup.oidc.finish(&setup.instance, &id, &setup.session, true).await.unwrap();
+    setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     oidc.token(&setup.instance, &device_token_request(&setup, &device.device_code)).await.unwrap();
 }
 
@@ -628,7 +634,7 @@ async fn a_confirmed_device_code_expires(pool: PgPool) {
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
     let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid")).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
-    setup.oidc.finish(&setup.instance, &id, &setup.session, true).await.unwrap();
+    setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     sqlx::query!("UPDATE auth_requests SET expires_at = now() - interval '1 second'").execute(&pool).await.unwrap();
     let late = setup.oidc.token(&setup.instance, &device_token_request(&setup, &device.device_code)).await;
     assert!(matches!(late, Err(OidcError::ExpiredToken)), "{late:?}");
@@ -750,7 +756,7 @@ async fn prompt_and_max_age(pool: PgPool) {
     let info = setup.oidc.auth_request(&setup.instance, &auth_request).await.unwrap();
     assert_eq!(info.prompt, ["login"]);
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await,
         Err(OidcError::LoginRequired)
     ));
     let fresh = setup
@@ -764,7 +770,7 @@ async fn prompt_and_max_age(pool: PgPool) {
         )
         .await
         .unwrap();
-    setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, false).await.unwrap();
+    setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, Answer::default()).await.unwrap();
 
     // max_age=0 cannot be met by any session older than the request; a generous one can.
     let Authorized::Login { auth_request, .. } =
@@ -775,7 +781,7 @@ async fn prompt_and_max_age(pool: PgPool) {
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     assert_eq!(setup.oidc.auth_request(&setup.instance, &auth_request).await.unwrap().max_age, Some(0));
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, Answer::default()).await,
         Err(OidcError::LoginRequired)
     ));
     let Authorized::Login { auth_request, .. } =
@@ -783,7 +789,7 @@ async fn prompt_and_max_age(pool: PgPool) {
     else {
         panic!()
     };
-    setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, false).await.unwrap();
+    setup.oidc.finish(&setup.instance, &auth_request, &fresh.token, Answer::default()).await.unwrap();
 }
 
 #[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
@@ -803,7 +809,7 @@ async fn the_login_ui_can_decline(pool: PgPool) {
     assert_eq!((params["error"].as_str(), params["state"].as_str()), ("login_required", "xyz"));
     // Ended: neither finishing nor failing again works.
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await,
         Err(OidcError::AuthRequestNotFound)
     ));
     assert!(matches!(
@@ -889,13 +895,13 @@ async fn a_second_factor_can_be_required(pool: PgPool) {
         .unwrap();
     let request = started().await;
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &request, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &request, &setup.session, Answer::default()).await,
         Err(OidcError::MfaRequired)
     ));
     // A recovery code – a one-time password – is a second factor; the same request finishes now.
     let codes = setup.identity.generate_recovery_codes(setup.instance.id, &setup.session).await.unwrap();
     setup.identity.check_recovery_code(setup.instance.id, &setup.session, &codes[0]).await.unwrap();
-    let callback = setup.oidc.finish(&setup.instance, &request, &setup.session, false).await.unwrap();
+    let callback = setup.oidc.finish(&setup.instance, &request, &setup.session, Answer::default()).await.unwrap();
     let tokens = setup.oidc.token(&setup.instance, &token_request(&setup, &query(&callback)["code"])).await.unwrap();
     let (_, claims) = verify(&setup, tokens.id_token.as_deref().unwrap()).await;
     assert_eq!(claims["amr"], json!(["pwd", "otp", "mfa"]));
@@ -920,7 +926,7 @@ async fn a_second_factor_can_be_required(pool: PgPool) {
         .unwrap();
     let request = started().await;
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &request, &weak.token, false).await,
+        setup.oidc.finish(&setup.instance, &request, &weak.token, Answer::default()).await,
         Err(OidcError::MfaRequired)
     ));
 }
@@ -965,9 +971,9 @@ async fn a_second_factor_the_account_has_is_asked_for(pool: PgPool) {
     identity.confirm_totp(instance, &strong.token, &totp(&proposal.secret)).await.unwrap();
 
     let request = started().await;
-    let weak = setup.oidc.finish(&setup.instance, &request, &setup.session, false).await;
+    let weak = setup.oidc.finish(&setup.instance, &request, &setup.session, Answer::default()).await;
     assert!(matches!(weak, Err(OidcError::MfaRequired)), "{weak:?}");
-    setup.oidc.finish(&setup.instance, &request, &strong.token, false).await.unwrap();
+    setup.oidc.finish(&setup.instance, &request, &strong.token, Answer::default()).await.unwrap();
     let refreshed = refresh_request(&setup, tokens.refresh_token.as_ref().unwrap());
     let refreshed = setup.oidc.token(&setup.instance, &refreshed).await;
     assert!(matches!(refreshed, Err(OidcError::InvalidGrant(_))));
@@ -997,7 +1003,7 @@ async fn a_provider_login_is_asked_only_where_a_factor_is_required(pool: PgPool)
         else {
             panic!()
         };
-        setup.oidc.finish(&setup.instance, &auth_request, session, false).await
+        setup.oidc.finish(&setup.instance, &auth_request, session, Answer::default()).await
     };
     let tokens = async |session: &str| {
         let location = finish(session).await.unwrap();
@@ -1067,7 +1073,7 @@ async fn project_roles_decide_and_go_into_tokens(pool: PgPool) {
     else {
         panic!("expected a login")
     };
-    let refused = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, false).await;
+    let refused = setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer::default()).await;
     assert!(matches!(refused, Err(OidcError::AccessDenied(_))), "{refused:?}");
     let refused = setup.oidc.token(&setup.instance, &refresh_request(&setup, &refresh)).await;
     assert!(matches!(refused, Err(OidcError::InvalidGrant(_))), "{refused:?}");
@@ -1103,7 +1109,7 @@ async fn granted_projects_let_other_tenants_in(pool: PgPool) {
             else {
                 panic!("expected a login")
             };
-            setup.oidc.finish(&setup.instance, &auth_request, &session, false).await
+            setup.oidc.finish(&setup.instance, &auth_request, &session, Answer::default()).await
         }
     };
     for (key, name) in [("editor", "Editor"), ("admin", "Admin")] {
@@ -1149,7 +1155,7 @@ async fn finish_with(setup: &Setup, scope: &str, prompt: Option<&str>, consent: 
     let Authorized::Login { auth_request, .. } = setup.oidc.authorize(&setup.instance, &request).await.unwrap() else {
         panic!("expected a login")
     };
-    setup.oidc.finish(&setup.instance, &auth_request, &setup.session, consent).await
+    setup.oidc.finish(&setup.instance, &auth_request, &setup.session, Answer { consent, confirmed: false }).await
 }
 
 #[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
@@ -1283,9 +1289,9 @@ async fn data_scopes_need_consent_in_every_flow(pool: PgPool) {
         let scope = Some("openid urn:kernoid:data");
         let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, scope).await.unwrap();
         let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
-        let refused = setup.oidc.finish(&setup.instance, &id, &setup.session, false).await;
+        let refused = setup.oidc.finish(&setup.instance, &id, &setup.session, Answer::default()).await;
         assert!(matches!(refused, Err(OidcError::ConsentRequired)), "{refused:?}");
-        setup.oidc.finish(&setup.instance, &id, &setup.session, true).await.unwrap();
+        setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
         if !kept {
             forget(&["openid"]).await;
         }
@@ -1314,6 +1320,56 @@ async fn an_application_named_like_kernoids_own_asks_for_consent(pool: PgPool) {
     setup.oidc.update_application(setup.app, &update, "test").await.unwrap();
     let refused = finish_with(&setup, "openid urn:kernoid:data", None, false).await;
     assert!(matches!(refused, Err(OidcError::ConsentRequired)), "{refused:?}");
+}
+
+/// RFC 8252, 8.6: who asks for a login answered to a private scheme or a loopback address is unknown each time – what
+/// the person agreed to for a registered application earlier does not answer for the program asking now.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_earlier_consent_does_not_confirm_a_login_of_a_program_on_the_device(pool: PgPool) {
+    let setup = setup(&pool, Key::random().unwrap()).await;
+    let local = ["org.example.notes:/callback", "http://127.0.0.1/callback", "http://notes.localhost:5173/callback"];
+    let redirects: Vec<String> = local.iter().chain([&CALLBACK]).map(|uri| (*uri).to_owned()).collect();
+    let (notes, _) = setup
+        .oidc
+        .add_application(setup.tenant, setup.project, "Notes", Kind::Public, &redirects, &[], "test")
+        .await
+        .unwrap();
+    let alice = setup.identity.session(setup.instance.id, &setup.session).await.unwrap().account.id;
+    let finish = async |redirect: &str, prompt: Option<&str>, answer: Answer| {
+        let request = AuthorizeRequest {
+            redirect_uri: Some(redirect.into()),
+            prompt: prompt.map(str::to_owned),
+            ..authorize_request(notes, "openid urn:kernoid:data")
+        };
+        let Authorized::Login { auth_request, .. } = setup.oidc.authorize(&setup.instance, &request).await.unwrap()
+        else {
+            panic!("expected a login")
+        };
+        let info = setup.oidc.auth_request(&setup.instance, &auth_request).await.unwrap();
+        assert_eq!(info.confirmation, redirect != CALLBACK, "{redirect}");
+        setup.oidc.finish(&setup.instance, &auth_request, &setup.session, answer).await
+    };
+
+    // Consent is asked for first; without the confirmation it is not recorded either.
+    assert!(matches!(finish(local[0], None, Answer::default()).await, Err(OidcError::ConsentRequired)));
+    assert!(matches!(finish(local[0], None, CONSENT).await, Err(OidcError::ConfirmationRequired)));
+    assert_eq!(setup.identity.consent(alice, notes).await.unwrap(), None);
+    finish(local[0], None, Answer { consent: true, confirmed: true }).await.unwrap();
+    assert!(setup.identity.consent(alice, notes).await.unwrap().is_some());
+
+    // The consent stands, and every login is confirmed all the same.
+    for redirect in local {
+        for _ in 0..2 {
+            let refused = finish(redirect, None, Answer::default()).await;
+            assert!(matches!(refused, Err(OidcError::ConfirmationRequired)), "{redirect}: {refused:?}");
+            assert!(finish(redirect, None, CONFIRMED).await.unwrap().starts_with(redirect));
+        }
+        let silent = finish(redirect, Some("none"), Answer { consent: true, confirmed: true }).await;
+        assert!(matches!(silent, Err(OidcError::ConfirmationRequired)), "{redirect}: {silent:?}");
+    }
+    // The same application's web address answers to its site, as before.
+    finish(CALLBACK, None, Answer::default()).await.unwrap();
+    finish(CALLBACK, Some("none"), Answer::default()).await.unwrap();
 }
 
 #[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
@@ -1643,7 +1699,7 @@ async fn kernoids_own_apps_have_a_client_on_every_instance(pool: PgPool) {
     let Authorized::Login { auth_request, .. } = setup.oidc.authorize(&setup.instance, &request).await.unwrap() else {
         panic!("expected a login")
     };
-    let callback = setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, false).await.unwrap();
+    let callback = setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, CONFIRMED).await.unwrap();
     assert!(callback.starts_with(redirect), "{callback}");
     let token = TokenRequest {
         redirect_uri: Some(redirect.into()),
@@ -1674,7 +1730,7 @@ async fn kernoids_own_apps_have_a_client_on_every_instance(pool: PgPool) {
     let Authorized::Login { auth_request, .. } = setup.oidc.authorize(&setup.instance, &plain).await.unwrap() else {
         panic!()
     };
-    let callback = setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, false).await.unwrap();
+    let callback = setup.oidc.finish(&setup.instance, &auth_request, &bobs.token, CONFIRMED).await.unwrap();
     let narrow = setup
         .oidc
         .token(&setup.instance, &TokenRequest { code: Some(query(&callback)["code"].clone()), ..token })
@@ -1764,10 +1820,10 @@ async fn a_device_logs_in_with_a_user_code(pool: PgPool) {
     assert_eq!(info.scopes, ["openid", "email"]);
     // Consent every time, even for a login the account agreed to before.
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &id, &setup.session, false).await,
+        setup.oidc.finish(&setup.instance, &id, &setup.session, Answer::default()).await,
         Err(OidcError::ConsentRequired)
     ));
-    let done = setup.oidc.finish(&setup.instance, &id, &setup.session, true).await.unwrap();
+    let done = setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     assert_eq!(done, "https://login.firma.de/login/device#done");
     // The code is no longer pending.
     assert!(setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.is_err());
@@ -1813,7 +1869,7 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     let poll = device_token_request(&setup, &device.device_code);
     assert!(matches!(setup.oidc.token(&setup.instance, &poll).await, Err(OidcError::DeviceDenied)));
     assert!(matches!(
-        setup.oidc.finish(&setup.instance, &id, &setup.session, true).await,
+        setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await,
         Err(OidcError::AuthRequestNotFound)
     ));
 

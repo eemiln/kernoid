@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, a.name, r.scopes, r.prompt, r.max_age, r.expires_at,\n                      r.device_code_hash IS NOT NULL AS \"device!\"\n               FROM auth_requests r JOIN applications a ON a.id = r.application_id\n               WHERE r.id = $1 AND r.instance_id = $2 AND r.session_id IS NULL AND r.denied_at IS NULL\n                 AND r.expires_at > now()",
+  "query": "SELECT r.id, a.name, r.scopes, r.prompt, r.max_age, r.expires_at,\n                      r.device_code_hash IS NOT NULL AS \"device!\", r.redirect_uri\n               FROM auth_requests r JOIN applications a ON a.id = r.application_id\n               WHERE r.id = $1 AND r.instance_id = $2 AND r.session_id IS NULL AND r.denied_at IS NULL\n                 AND r.expires_at > now()",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,17 @@
         "name": "device!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "redirect_uri",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth_requests",
+            "name": "redirect_uri"
+          }
+        }
       }
     ],
     "parameters": {
@@ -89,8 +100,9 @@
       false,
       true,
       false,
-      null
+      null,
+      false
     ]
   },
-  "hash": "e7de987f86d174f9168f4049e1ba1dd0d0ecd743a26ecc7213ecbf311cf506f8"
+  "hash": "7e837fe9030143d54e072a29b607957938e534f055207d0bf45d9fdee7c19e82"
 }

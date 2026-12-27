@@ -103,6 +103,22 @@ describe("LoginClient", () => {
     ]);
   });
 
+  it("finishes with the person's confirmation when asked for it", async () => {
+    const seen: string[] = [];
+    const client = new LoginClient({
+      baseUrl: "https://login.example",
+      fetch: async (_input, init) => {
+        seen.push(typeof init?.body === "string" ? init.body : "-");
+        if (!init?.body) return new Response(JSON.stringify({ type: "urn:kernoid:problem:confirmation-required", title: "Forbidden", status: 403 }), { status: 403 });
+        return new Response(JSON.stringify({ callback_url: "org.example.notes:/callback?code=x" }));
+      },
+    });
+    await expect(client.finishAuthRequest("ar1.x")).rejects.toMatchObject({ kind: "confirmation-required", status: 403 });
+    expect(await client.finishAuthRequest("ar1.x", { confirmed: true })).toBe("org.example.notes:/callback?code=x");
+    await client.finishAuthRequest("ar1.x", { consent: true, confirmed: true });
+    expect(seen).toEqual(["-", '{"confirmed":true}', '{"consent":true,"confirmed":true}']);
+  });
+
   it("finishes with consent when asked for it", async () => {
     const seen: string[] = [];
     const client = new LoginClient({
