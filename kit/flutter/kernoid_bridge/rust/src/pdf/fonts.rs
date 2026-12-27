@@ -59,6 +59,7 @@ fn read(path: &Path) -> Option<Arc<Vec<u8>>> {
     Some(data)
 }
 
+#[cfg(any(target_vendor = "apple", target_os = "android", windows))]
 fn in_folder(folder: &Path, files: &[(&str, u32)]) -> Vec<(PathBuf, u32)> {
     files.iter().map(|(file, index)| (folder.join(file), *index)).collect()
 }
