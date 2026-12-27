@@ -1888,7 +1888,6 @@ name = "kernoid-accounts"
 version = "0.11.0"
 dependencies = [
  "aws-lc-rs",
- "getrandom 0.4.3",
  "hickory-resolver",
  "jiff",
  "jiff-sqlx",

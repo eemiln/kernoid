@@ -211,10 +211,6 @@
      "optional": false
     },
     {
-     "name": "getrandom",
-     "optional": false
-    },
-    {
      "name": "hickory-resolver",
      "optional": false
     },
