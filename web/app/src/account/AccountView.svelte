@@ -311,7 +311,7 @@
           form.reset();
           await Promise.all([sessions.refetch(), appLogins.refetch()]);
           return keepAppLogins
-            ? t("Password changed – your other sessions have ended.")
+            ? t("Password changed – your other sessions have ended. Your apps stay logged in.")
             : t("Password changed – your other sessions and the logins of your apps have ended.");
         })}
       >

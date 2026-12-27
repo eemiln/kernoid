@@ -27,7 +27,11 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 pub use crate::throttle::{FAILURE_WINDOW, FAILURES_PER_ADDRESS, FAILURES_PER_NAME};
-use crate::{Identity, IdentityError, Result, account::AccountInfo, throttle::name_key};
+use crate::{
+    Identity, IdentityError, Result,
+    account::{AccountInfo, Keep},
+    throttle::name_key,
+};
 
 pub const DEFAULT_LIFETIME: Duration = Duration::from_secs(8 * 60 * 60);
 pub const MAX_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -652,14 +656,14 @@ impl Identity {
 
     /// Changes the password of the token's own account: needs a [`factor_session`](Self::factor_session) and the
     /// current password, which is checked – and limited – like a login. Every other session of the account ends, and so do
-    /// the logins of its apps unless `keep_app_logins`.
+    /// the logins of its apps, but for what it wants to `keep`.
     pub async fn change_own_password(
         &self,
         instance: Uuid,
         token: &str,
         current: &str,
         new: &str,
-        keep_app_logins: bool,
+        keep: Keep,
     ) -> Result<()> {
         let session = self.factor_session(instance, token).await?;
         let account = session.account.id;
@@ -668,7 +672,7 @@ impl Identity {
         let keys = [(format!("own-password:{account}"), FAILURES_PER_NAME)];
         let wrong = |error: &IdentityError| matches!(error, IdentityError::InvalidCredentials);
         self.attempt(instance, &keys, wrong, self.check_password(Some(account), current)).await?;
-        self.set_password_keeping(account, new, Some(session.id), keep_app_logins, &format!("account:{account}")).await
+        self.set_password_keeping(account, new, Some(session.id), keep, &format!("account:{account}")).await
     }
 
     /// Records that `session` passed a further check; checking the same twice changes nothing.

@@ -13,7 +13,7 @@ use axum::{
 use jiff::Timestamp;
 use kernoid_accounts::{
     IdentityError,
-    account::AccountInfo,
+    account::{AccountInfo, Keep},
     session::{ClientMeta, NewSession, SessionInfo},
 };
 use serde::{Deserialize, Serialize};
@@ -284,8 +284,10 @@ pub(crate) async fn change_password(
     Json(body): Json<PasswordChange>,
 ) -> Response {
     let PasswordChange { current_password, new_password, keep_app_logins } = &body;
-    let result =
-        state.identity.change_own_password(instance.id, &token, current_password, new_password, *keep_app_logins).await;
+    let result = state
+        .identity
+        .change_own_password(instance.id, &token, current_password, new_password, Keep { app_logins: *keep_app_logins })
+        .await;
     match result {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => problem(error),

@@ -215,7 +215,15 @@ impl Identity {
     async fn end_account_app_logins(&self, account: Uuid, which: AppLogins, creator: &str) -> Result<u64> {
         let owner = self.account_owner(account).await?;
         let mut tx = self.pool().begin().await?;
-        let ended = end(&self.events, &mut tx, owner, which, account, creator).await.map_err(IdentityError::Store)?;
+        // Appending in a transaction of one's own runs no guard: what must hold for an administrator is checked here.
+        let guard = self.events.guard();
+        if let Some(guard) = &guard {
+            guard.before(&mut tx).await?;
+        }
+        let ended = end(&self.events, &mut tx, owner, which, account, creator).await?;
+        if let Some(guard) = &guard {
+            guard.after(&mut tx).await?;
+        }
         tx.commit().await?;
         Ok(ended)
     }

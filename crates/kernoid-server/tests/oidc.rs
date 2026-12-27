@@ -1255,3 +1255,55 @@ async fn graphql_lists_and_ends_the_logins_of_apps(pool: PgPool) {
     ask(&apps.admin, format!("mutation {{ endAccountAppLogins(account: \"{alice}\") }}")).await;
     assert!(!apps.alive(&mut phone).await);
 }
+
+/// An administrator who loses the role while they end somebody's logins ends nothing.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn ending_logins_of_apps_needs_the_role_when_it_takes_effect(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let mut phone = apps.log_in(false).await;
+    // Whoever changes who may do what holds this lock of the instance.
+    let mut change = pool.begin().await.unwrap();
+    sqlx::query!(
+        r#"SELECT 1 AS "locked!" FROM instances, pg_advisory_xact_lock(hashtextextended('authority/' || id::text, 0))"#
+    )
+    .fetch_one(&mut *change)
+    .await
+    .unwrap();
+    let demote = async {
+        for _ in 0..40 {
+            let waiting = sqlx::query_scalar!(
+                r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+                   WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+            );
+            if waiting.fetch_one(&pool).await.unwrap() > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        sqlx::query!("DELETE FROM role_assignments").execute(&mut *change).await.unwrap();
+        change.commit().await.unwrap();
+    };
+    let path = format!("/v1/accounts/{}/app-logins", apps.alice);
+    let (ended, ()) = tokio::join!(apps.call(&apps.admin, "DELETE", &path, Value::Null), demote);
+    assert_eq!(ended.status, StatusCode::FORBIDDEN, "{}", ended.body);
+    assert!(apps.alive(&mut phone).await);
+}
+
+/// The audit log says so when somebody who changes their password leaves their apps logged in.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn the_audit_log_says_what_a_new_password_kept(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    const NEW: &str = "another long password";
+    let keep = json!({ "current_password": PASSWORD, "new_password": NEW, "keep_app_logins": true });
+    let end = json!({ "current_password": NEW, "new_password": PASSWORD });
+    for body in [keep, end] {
+        let changed = apps.call(&apps.cookie, "PUT", "/v1/account/password", body).await;
+        assert_eq!(changed.status, StatusCode::NO_CONTENT, "{}", changed.body);
+    }
+    let path = format!("/v1/audit?aggregate_type=account&aggregate_id={}", apps.alice);
+    let log = apps.call(&apps.admin, "GET", &path, Value::Null).await;
+    let changes = log.body["items"].as_array().unwrap().iter();
+    let mut changes = changes.filter(|entry| entry["event_type"] == "account.password_changed");
+    assert_eq!(changes.next().unwrap()["payload"], Value::Null, "nothing kept");
+    assert_eq!(changes.next().unwrap()["payload"]["app_logins"], true);
+}

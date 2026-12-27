@@ -45,9 +45,10 @@ pub enum AccountEvent {
     /// An alias becomes the primary address (the login name); the former primary address becomes an alias.
     #[serde(rename = "account.primary_address_changed")]
     PrimaryAddressChanged { address: Address },
-    /// The hash itself is a credential, kept in `account_passwords`, never in an event.
+    /// The hash itself is a credential, kept in `account_passwords`, never in an event; with what stayed logged in, if
+    /// whoever changed their own wanted that.
     #[serde(rename = "account.password_changed")]
-    PasswordChanged,
+    PasswordChanged(Option<Keep>),
     /// A one-time link to set the password was made (`password_link`); its token is a credential and not in the event.
     #[serde(rename = "account.password_link_made")]
     PasswordLinkMade { expires_at: Timestamp },
@@ -397,7 +398,7 @@ impl Aggregate for Account {
                     self.aliases.insert(former);
                 }
             }
-            AccountEvent::PasswordChanged => self.has_password = true,
+            AccountEvent::PasswordChanged(_) => self.has_password = true,
             AccountEvent::PasswordLinkMade { .. } => {}
             AccountEvent::Deactivated => {
                 self.deactivated = true;
@@ -521,7 +522,7 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
         // A login may end with it: what is open with one – streams, push subscriptions – looks again.
         if matches!(
             happened,
-            AccountEvent::PasswordChanged
+            AccountEvent::PasswordChanged(_)
                 | AccountEvent::AppPasswordRemoved { .. }
                 | AccountEvent::TotpEnabled
                 | AccountEvent::PasskeyAdded { .. }
@@ -670,7 +671,7 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
                     .await?;
             }
             // Links to set a password end with whatever they rest on.
-            AccountEvent::PasswordChanged => password_link::remove(connection, id).await?,
+            AccountEvent::PasswordChanged(_) => password_link::remove(connection, id).await?,
             AccountEvent::PasswordLinkMade { .. } => {}
             // Beside the event, which only says what `app_login` did.
             AccountEvent::AppLoginsEnded { .. } => {}
@@ -1309,6 +1310,14 @@ impl std::fmt::Debug for NewAccount<'_> {
     }
 }
 
+/// What somebody who changes their own password keeps logged in; by default nothing but the session it is changed in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keep {
+    /// The logins of applications (`app_login`).
+    #[serde(default)]
+    pub app_logins: bool,
+}
+
 /// What a change of an account ends in its transaction: its sessions but for `except`, and with `app_logins` those of
 /// applications.
 struct Ends {
@@ -1449,7 +1458,7 @@ impl Identity {
             }
             if sets_password {
                 with_login(state).at("password")?;
-                events.push(AccountEvent::PasswordChanged);
+                events.push(AccountEvent::PasswordChanged(None));
             }
             events.extend(change.active.map(|active| state.activation(active)).unwrap_or_default());
             Ok(events)
@@ -1591,7 +1600,7 @@ impl Identity {
                 events.push(AccountEvent::ExternalIdSet { external_id: external_id.clone() });
             }
             if sets_password {
-                events.push(AccountEvent::PasswordChanged);
+                events.push(AccountEvent::PasswordChanged(None));
             }
             if new.inactive {
                 events.push(AccountEvent::Deactivated);
@@ -1750,22 +1759,21 @@ impl Identity {
     /// Sets the account's password and ends its sessions and the logins of its apps. The event records that it changed;
     /// the hash goes to `account_passwords` in the same transaction.
     pub async fn set_password(&self, account: Uuid, password: &str, creator: &str) -> Result<()> {
-        self.set_password_keeping(account, password, None, false, creator).await
+        self.set_password_keeping(account, password, None, Keep::default(), creator).await
     }
 
-    /// The same, but for the session `except`, in which it was changed – and, if the person wants to
-    /// (`keep_app_logins`), the logins of their apps.
+    /// The same, but for the session `except`, in which it was changed, and what the person wants to `keep`.
     pub(crate) async fn set_password_keeping(
         &self,
         account: Uuid,
         password: &str,
         except: Option<Uuid>,
-        keep_app_logins: bool,
+        keep: Keep,
         creator: &str,
     ) -> Result<()> {
         let password = password.to_owned();
         let hash = blocking(move || password::hash(&password)).await.at("password")?;
-        self.store_password(account, hash, None, except, keep_app_logins, creator).await
+        self.store_password(account, hash, None, except, keep, creator).await
     }
 
     /// Stores a password's hash, using up the one-time link whose token's hash is given as `link`, and ends the
@@ -1776,11 +1784,11 @@ impl Identity {
         hash: String,
         link: Option<Vec<u8>>,
         except: Option<Uuid>,
-        keep_app_logins: bool,
+        keep: Keep,
         creator: &str,
     ) -> Result<()> {
         let (instance, tenant) = self.account_owner(account).await?;
-        let ends = Ends { app_logins: !keep_app_logins, ..self.ends(instance, tenant, except, creator) };
+        let ends = Ends { app_logins: !keep.app_logins, ..self.ends(instance, tenant, except, creator) };
         let store_hash = storing_password(account, Some(hash), link, Some(ends));
         self.events
             .execute_with(
@@ -1791,7 +1799,7 @@ impl Identity {
                 |state: &Account| {
                     existing(state)?;
                     with_login(state)?;
-                    Ok(vec![AccountEvent::PasswordChanged])
+                    Ok(vec![AccountEvent::PasswordChanged((keep != Keep::default()).then_some(keep))])
                 },
                 store_hash,
             )

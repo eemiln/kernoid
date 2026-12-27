@@ -329,7 +329,8 @@ pub(crate) async fn run(config: &Config, command: AccountCommand) -> error::Resu
         }
         AccountCommand::AppLogins { account } => {
             for login in identity.app_logins(account).await? {
-                let with = login.user_agent.as_deref().unwrap_or("unknown device");
+                // The device's own word.
+                let with = login.user_agent.map_or("unknown device".into(), |name| format!("calls itself {name:?}"));
                 println!(
                     "{}  {}  since {}  used {}  {with}  {}",
                     login.id,

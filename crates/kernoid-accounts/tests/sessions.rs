@@ -399,13 +399,31 @@ async fn changing_ones_password_keeps_this_session_only(pool: PgPool) {
         identity.create_session(instance, "alice@firma.de", PASSWORD, None, &ClientMeta::default()).await.unwrap()
     };
     let (here, there) = (login().await, login().await);
-    identity.change_own_password(instance, &here.token, PASSWORD, "another long password", false).await.unwrap();
+    identity
+        .change_own_password(
+            instance,
+            &here.token,
+            PASSWORD,
+            "another long password",
+            kernoid_accounts::account::Keep::default(),
+        )
+        .await
+        .unwrap();
     identity.session(instance, &here.token).await.unwrap();
     assert!(identity.session(instance, &there.token).await.is_err());
     // Guesses at the login name by others do not keep someone from changing it.
     for _ in 0..FAILURES_PER_NAME {
         let _ = identity.create_session(instance, "alice@firma.de", "wrong!!", None, &ClientMeta::default()).await;
     }
-    identity.change_own_password(instance, &here.token, "another long password", PASSWORD, false).await.unwrap();
+    identity
+        .change_own_password(
+            instance,
+            &here.token,
+            "another long password",
+            PASSWORD,
+            kernoid_accounts::account::Keep::default(),
+        )
+        .await
+        .unwrap();
     assert_eq!(identity.account_sessions(account).await.unwrap().len(), 1);
 }

@@ -25,8 +25,9 @@
   {#each newest as login (login.id)}
     <li>
       <span class="grow">
-        {login.application_name} – {(login.user_agent ?? t("Unknown device")).slice(0, 60)}
+        {login.application_name}
         <small class="muted">
+          – {login.user_agent ? t("calls itself “{name}”", { name: login.user_agent.slice(0, 60) }) : t("Unknown device")}.
           {t("Logged in {since}, last used {used}. Access: {access}", {
             since: when(login.created_at),
             used: when(login.last_used_at),

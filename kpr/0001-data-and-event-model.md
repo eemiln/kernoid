@@ -92,7 +92,7 @@ object storage (KPR 0002, KPR 0004, KPR 0005).
   and has no mailbox. An alias can become the primary address; the former one stays as an alias.
 - A login is checked **at the instance it happens at**: an account of another instance does not log in there.
 - **Password hashes are credentials, not events.** They live in `account_passwords`, written in the transaction of
-  the event `account.password_changed`, which carries no hash.
+  the event `account.password_changed`, which carries no hash – but says what whoever changed their own password left logged in.
 - Argon2id with at least 19 MiB, 2 passes and 1 lane, stored as PHC strings; a hash made with other parameters is
   replaced at the next successful login. Passwords have at least 12 characters and at most 1024 bytes.
 - A failed login says only that **login name or password are wrong**: an unknown name, a wrong password, an account

@@ -1759,7 +1759,13 @@ async fn kernoids_own_apps_have_a_client_on_every_instance(pool: PgPool) {
     assert!(
         setup
             .identity
-            .change_own_password(instance, &tokens.access_token, PASSWORD, "another long password", false)
+            .change_own_password(
+                instance,
+                &tokens.access_token,
+                PASSWORD,
+                "another long password",
+                kernoid_accounts::account::Keep::default()
+            )
             .await
             .is_err()
     );

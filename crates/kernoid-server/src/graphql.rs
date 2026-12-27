@@ -724,10 +724,8 @@ impl Mutation {
     ) -> async_graphql::Result<bool> {
         let identity = context.data::<Identity>()?;
         let (instance, token) = (instance(context)?.id, token(context)?);
-        identity
-            .change_own_password(instance, token, &current_password, &new_password, keep_app_logins)
-            .await
-            .map_err(error)?;
+        let keep = kernoid_accounts::account::Keep { app_logins: keep_app_logins };
+        identity.change_own_password(instance, token, &current_password, &new_password, keep).await.map_err(error)?;
         Ok(true)
     }
 

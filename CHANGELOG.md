@@ -10,7 +10,7 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
 an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
-kernoid-accounts takes whether the logins of apps are kept,
+kernoid-accounts takes what is kept (`account::Keep`),
 `Identity::active_service` when the token was issued.
 
 **After the update,** `kernoid app end-logins <INSTANCE>` ends the logins of kernoid's own apps made before it, whoever holds
@@ -34,7 +34,7 @@ affected.
   affected – kernoid's own apps since 0.2.0 –: update.
 - **A new password ends the logins of apps**, too – kernoid's own and registered applications' –, where only the account's
   sessions ended before; so does resetting its second factors. Who changes their own password can keep them
-  (`keep_app_logins`); after a forgotten password, or with one set by an administrator, all end.
+  (`keep_app_logins`), which `account.password_changed` in the audit log then says; after a forgotten password, or with one set by an administrator, all end.
 - **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
   deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
   account was deactivated, once it was active again.
