@@ -16,7 +16,7 @@
 
 pub mod sealed;
 pub mod tree;
-#[cfg(feature = "wasm")]
+#[cfg(all(feature = "wasm", target_family = "wasm", target_os = "unknown"))]
 pub mod wasm;
 
 use crate::store::streams::Parent;

@@ -74,7 +74,7 @@ peer = ["sqlite", "dep:rustls", "kernoid-crypt/pki"]
 wasm = ["vault", "dep:wasm-bindgen", "dep:getrandom", "dep:getrandom-03", "dep:sqlite-wasm-rs"]
 
 [package.metadata.docs.rs]
-# All but `wasm`, which builds for WebAssembly alone, and `sqlcipher`, which builds OpenSSL and changes no interface.
+# All but `wasm`, which holds something for WebAssembly alone, and `sqlcipher`, which builds OpenSSL and changes no interface.
 features = ["collections", "native", "peer", "serialize", "sqlite", "vault"]
 
 [dev-dependencies]
