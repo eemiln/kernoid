@@ -3167,11 +3167,11 @@
      "optional": false
     },
     {
-     "name": "libc",
+     "name": "ratatui",
      "optional": false
     },
     {
-     "name": "ratatui",
+     "name": "rustix",
      "optional": false
     },
     {

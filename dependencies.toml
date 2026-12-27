@@ -55,7 +55,6 @@ sha3 = "SHA-3 and SHAKE of the hybrid post-quantum encryption: cryptography is n
 socket2 = "TCP keep-alive with a time of its own on five systems, which tokio does not offer; tokio brings it along anyway"
 sqlite-wasm-rs = "SQLite in a web page, what rusqlite stands on there; named for its feature"
 sqlx = "PostgreSQL with pools, migrations, transactions and checked queries, beyond 2000 lines"
-tempfile = "only the tests: a directory that is gone after the test"
 thiserror = "what the ecosystem has agreed on for the errors of libraries; kernoid uses it throughout"
 tokio = "the asynchronous runtime the ecosystem has agreed on"
 tokio-rustls = "rustls on tokio's connections, by the authors of rustls"

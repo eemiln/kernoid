@@ -5,7 +5,6 @@
 
 use std::{
     net::{Ipv4Addr, SocketAddr},
-    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -30,6 +29,9 @@ use sqlx::PgPool;
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 
+#[path = "../src/tests/tempdir.rs"]
+mod tempdir;
+
 const HOST: &str = "login.firma.de";
 const PASSWORD: &str = "correct horse battery staple";
 
@@ -42,9 +44,9 @@ fn write_certificate(tls: &Tls) -> CertificateDer<'static> {
     CertificateDer::from(issued.der().to_vec())
 }
 
-fn http(directory: &Path) -> Http {
+fn http(directory: &tempdir::Dir) -> Http {
     let listen = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap();
-    let tls = Tls { certificate: directory.join("cert.pem"), key: directory.join("key.pem") };
+    let tls = Tls { certificate: directory.path("cert.pem"), key: directory.path("key.pem") };
     Http { listen, tls: Some(tls), ..Http::default() }
 }
 
@@ -127,8 +129,8 @@ async fn browsers_log_in_over_http2(pool: PgPool) {
     let keys = Arc::new(TenantKeys::new(pool.clone(), Key::random().unwrap()));
     let state = AppState::new(pool.clone(), BlobStore::from_config(&Blob::Memory, keys).unwrap(), identity, oidc);
 
-    let directory = tempfile::tempdir().unwrap();
-    let http = http(directory.path());
+    let directory = tempdir::Dir::new();
+    let http = http(&directory);
     let certificate = write_certificate(http.tls.as_ref().unwrap());
     let app = router(state, Router::new(), &http);
     let address = http.listen;
@@ -161,8 +163,8 @@ async fn browsers_log_in_over_http2(pool: PgPool) {
 
 #[tokio::test]
 async fn a_renewed_certificate_is_served_without_a_restart() {
-    let directory = tempfile::tempdir().unwrap();
-    let http = http(directory.path());
+    let directory = tempdir::Dir::new();
+    let http = http(&directory);
     let tls = http.tls.clone().unwrap();
     let first = write_certificate(&tls);
     let address = http.listen;
@@ -187,8 +189,8 @@ async fn a_renewed_certificate_is_served_without_a_restart() {
 /// connection and at the same port.
 #[tokio::test]
 async fn websockets_go_over_http1() {
-    let directory = tempfile::tempdir().unwrap();
-    let http = http(directory.path());
+    let directory = tempdir::Dir::new();
+    let http = http(&directory);
     let certificate = write_certificate(http.tls.as_ref().unwrap());
     let address = http.listen;
     let upgrade = |socket: WebSocketUpgrade| async { socket.on_upgrade(|_| async {}) };
