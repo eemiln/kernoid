@@ -86,14 +86,14 @@ Only `pqc` protects recorded mail against later decryption. An account may make 
 - No way to a key is lost before there is another that the person has: a client MUST show a new recovery code and have
   the person say that they kept it before it replaces a key, or puts the code in place of an earlier one. It SHOULD do so for the first key, too.
 - A client that replaces a key it has unlocked SHOULD then protect the earlier one under the new recovery code as well, so that
-  one code opens both; the old code then opens neither. If that fails it says so, and the earlier key keeps its old code. A key that is not
+  one code opens both. If that fails it says so, and the earlier key keeps its old code. A key that is not
   unlocked keeps its copies.
 - A client changes keys only as it has read them (`ifInState`), so that it does not replace a key it does not know. An error
   is not proof that nothing was changed: a browser may send a request again whose connection broke off, and the answer is then the
   second one's. So after any error the client reads the keys again.
-- A client MUST NOT tell the person to throw a recovery code away, or that it is not needed, unless it is certain that the code opens
-  nothing: the keys as read again show it, and the server refused the change. Where an answer is missing, the request may still arrive;
-  the client then says to keep both codes. An old code is needed for as long as any earlier key has its copy.
+- A client MUST NOT say of a recovery code for an OpenPGP key that it opens nothing, is not needed or can be thrown away, whatever
+  became of a change: it may know less than the server, and a mistake costs the person their keys. After a change, and after an error, it
+  says to keep the new code and any older one.
 - Before a passkey is removed from the account, the client SHOULD say which keys nothing else opens, or only the recovery code; it then
   removes the passkey's copies.
 

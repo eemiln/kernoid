@@ -45,7 +45,7 @@ the browser protected ([KPR 0006](https://github.com/kernoid/kernoid/blob/main/k
 see [Mail]({{ '/mail/' | relative_url }})). The key is unlocked per page – with a passkey that can (its PRF extension;
 "Unlock with a passkey from now on" adds one) or with the recovery code – and is gone when the page closes. *Replace my key* makes
 a new one after a recent login. The new recovery code is shown first, and nothing changes before it is kept. It then opens the earlier key, too, if
-that was unlocked, and the old code opens nothing any more; an earlier key that was not unlocked keeps its old code and its passkeys. A passkey
+that was unlocked; an earlier key that was not unlocked keeps its old code and its passkeys. Keep old codes, too: they may open earlier keys. A passkey
 taken away here, or removed from the account, unlocks none of the keys, earlier ones included; the app says before which keys only the recovery
 code opens then. Mail can be encrypted as it arrives only once the key is unlocked,
 so that it is one the person can open. Unlocked:
