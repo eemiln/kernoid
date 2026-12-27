@@ -104,31 +104,116 @@ double _contrast(Color a, Color b) {
   return (max(x, y) + 0.05) / (min(x, y) + 0.05);
 }
 
-/// The declarations of an element's `style`, later ones before earlier ones; names in lower case.
+/// How much of a `style` is read. A mail may hold anything; one that is drawn needs a fraction of these.
+const maxStyle = 64 * 1024;
+const maxDeclarations = 200;
+const maxValue = 512;
+
+/// The declarations of `element`'s `style`. Formatting that goes on in the next paragraph shares its attributes with
+/// the element it began as: they are read once for all of them.
+Map<String, String> stylesOf(HtmlElement element) =>
+    _styles[element.attributes] ??= declarations(element.attributes['style']);
+
+final _styles = Expando<Map<String, String>>();
+
+/// The declarations of a `style`, later ones before earlier ones; names in lower case. Every character is looked at a
+/// fixed number of times.
 Map<String, String> declarations(String? style) {
   if (style == null) return const {};
   final result = <String, String>{};
-  // A `;` inside of quotes or brackets (`url(data:image/png;base64,…)`) ends nothing.
-  for (final match in _declaration.allMatches(style)) {
-    final text = match[0]!;
-    final colon = text.indexOf(':');
-    if (colon < 0) continue;
-    final value = text.substring(colon + 1).replaceFirst(_important, '').trim();
-    if (value.isNotEmpty) result[text.substring(0, colon).trim().toLowerCase()] = value;
+  final closing = _Closing(style);
+  final length = min(style.length, maxStyle);
+  var start = 0;
+  var colon = -1;
+  for (var at = 0; at < length || (at == length && length == style.length); at++) {
+    final c = at < length ? style.codeUnitAt(at) : 0x3B;
+    // A `;` inside of quotes or brackets (`url(data:image/png;base64,…)`) ends nothing.
+    if (closing.of(c, at) case final end?) {
+      at = end;
+      continue;
+    }
+    if (c == 0x3A && colon < 0) colon = at;
+    if (c != 0x3B) continue;
+    if (colon >= 0) {
+      final name = style.substring(start, colon).trim().toLowerCase();
+      final value = _withoutImportant(style.substring(colon + 1, at).trim());
+      if (value.isNotEmpty) {
+        if (result.length == maxDeclarations && !result.containsKey(name)) return result;
+        result[name] = value.length > maxValue ? value.substring(0, maxValue) : value;
+      }
+    }
+    start = at + 1;
+    colon = -1;
   }
   return result;
 }
 
-final _declaration = RegExp(r'''(?:[^;"'(]|"[^"]*"|'[^']*'|\([^)]*\)|["'(])+''');
-final _important = RegExp(r'\s*!\s*important\s*$', caseSensitive: false);
+/// Finds where quotes and brackets end. What is not closed is searched for only once, not from every place it opens.
+class _Closing {
+  _Closing(this.text);
+
+  final String text;
+  final _missing = <String>{};
+
+  /// Where the quote or bracket `c` at `at` is closed; null if it is neither, or never closed.
+  int? of(int c, int at) => switch (c) {
+    0x22 => _find('"', at),
+    0x27 => _find("'", at),
+    0x28 => _find(')', at),
+    _ => null,
+  };
+
+  int? _find(String sign, int at) {
+    if (_missing.contains(sign)) return null;
+    final end = text.indexOf(sign, at + 1);
+    if (end >= 0) return end;
+    _missing.add(sign);
+    return null;
+  }
+}
+
+String _withoutImportant(String value) {
+  const word = 'important';
+  if (value.length <= word.length || value.substring(value.length - word.length).toLowerCase() != word) return value;
+  final rest = value.substring(0, value.length - word.length).trimRight();
+  return rest.endsWith('!') ? rest.substring(0, rest.length - 1).trimRight() : value;
+}
+
+bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
+bool _isSmallLetter(int c) => c >= 0x61 && c <= 0x7A;
+bool _isWhite(int c) => c == 0x20 || (c >= 0x09 && c <= 0x0D);
+
+/// Behind the number (`12`, `-1.5`, `.5`) that begins at `at`; `at` itself where none does.
+int _numberEnd(String text, int at) {
+  var end = at;
+  if (end < text.length && (text.codeUnitAt(end) == 0x2B || text.codeUnitAt(end) == 0x2D)) end++;
+  var digits = 0;
+  while (end < text.length && _isDigit(text.codeUnitAt(end))) {
+    end++;
+    digits++;
+  }
+  if (end < text.length && text.codeUnitAt(end) == 0x2E) {
+    end++;
+    while (end < text.length && _isDigit(text.codeUnitAt(end))) {
+      end++;
+      digits++;
+    }
+  }
+  return digits == 0 ? at : end;
+}
 
 /// A length of CSS; `em` is the size of the text, `100%` of what. Null for `auto` and what is none.
 Length? length(String? text, double em) {
-  final match = text == null ? null : _length.firstMatch(text.trim().toLowerCase());
-  if (match == null) return null;
-  final value = double.parse(match[1]!);
+  if (text == null) return null;
+  final all = text.trim().toLowerCase();
+  final end = _numberEnd(all, 0);
+  // No number that means a length has so many digits.
+  if (end == 0 || end > 40) return null;
+  final unit = all.substring(end).trimLeft();
+  if (unit.isNotEmpty && unit != '%' && !unit.codeUnits.every(_isSmallLetter)) return null;
+  final value = double.parse(all.substring(0, end));
   if (!value.isFinite || value.abs() > 100000) return null;
-  return switch (match[2]) {
+  return switch (unit) {
     '%' => Length(value / 100, isPart: true),
     'em' => Length(value * em),
     'rem' => Length(value * _rem),
@@ -145,7 +230,6 @@ Length? length(String? text, double em) {
 }
 
 const _rem = 15.0;
-final _length = RegExp(r'^([+-]?(?:\d+\.?\d*|\.\d+))\s*(%|[a-z]+)?$');
 
 /// Pixels of a length that is not negative; a part counts as nothing.
 double _pixels(String? text, double em) {
@@ -155,7 +239,7 @@ double _pixels(String? text, double em) {
 
 /// A colour of CSS or HTML; null for what is none, and for `inherit` and its like.
 Color? colour(String? text) {
-  if (text == null) return null;
+  if (text == null || text.length > maxValue) return null;
   final value = text.trim().toLowerCase();
   if (value == 'transparent') return const Color(0x00000000);
   if (colours[value] case final rgb?) return Color(0xFF000000 | rgb);
@@ -252,7 +336,7 @@ class Box {
 /// `width="600"`, `width="50%"` – on the elements that have it.
 Length? attributeLength(HtmlElement element, String name) {
   if (!const {'table', 'td', 'th', 'img', 'hr', 'col'}.contains(element.name)) return null;
-  final match = RegExp(r'^\s*(\d+(?:\.\d+)?)\s*(%?)').firstMatch(element.attributes[name] ?? '');
+  final match = RegExp(r'^\s*(\d{1,20}(?:\.\d{1,20})?)\s*(%?)').firstMatch(element.attributes[name] ?? '');
   if (match == null) return null;
   final value = double.parse(match[1]!);
   if (value <= 0 || value > 100000) return null;
@@ -273,7 +357,22 @@ Color? _background(Map<String, String> css, HtmlElement element) {
 Color? backgroundOf(Map<String, String> css, HtmlElement element) => _background(css, element);
 
 /// Words apart from each other, `rgb(1, 2, 3)` one of them.
-Iterable<String> _words(String text) => RegExp(r'[^\s(]+(?:\([^)]*\))?').allMatches(text).map((match) => match[0]!);
+Iterable<String> _words(String text) sync* {
+  final closing = _Closing(text);
+  int? start;
+  for (var at = 0; at <= text.length; at++) {
+    final c = at < text.length ? text.codeUnitAt(at) : 0x20;
+    if (c != 0x28 && !_isWhite(c)) {
+      start ??= at;
+      continue;
+    }
+    if (start == null) continue;
+    final end = c == 0x28 ? closing.of(c, at) : null;
+    yield text.substring(start, end == null ? at : end + 1);
+    start = null;
+    if (end != null) at = end;
+  }
+}
 
 (EdgeInsets, bool) _margin(Map<String, String> css, double em, EdgeInsets own) {
   final sides = _sides(css, 'margin');
@@ -477,7 +576,7 @@ const _blockAligns = {
 /// Where a table with `align` goes.
 Alignment? alignOf(HtmlElement element) => _blockAligns[_aligns[element.attributes['align']?.trim().toLowerCase()]];
 
-bool _isRelative(String text) => RegExp(r'(em|%|ex|ch)\s*$').hasMatch(text.toLowerCase());
+bool _isRelative(String text) => const ['em', '%', 'ex', 'ch'].any(text.trimRight().toLowerCase().endsWith);
 
 TextStyle _lined(TextStyle style, TextDecoration line) {
   final now = style.decoration;
@@ -515,7 +614,7 @@ FontWeight? _weight(String? text, FontWeight? parent) {
 
 /// The fonts a mail names, if the system has them – nothing is loaded –, and the app's own after them.
 TextStyle _family(TextStyle style, String? text, String mono) {
-  if (text == null) return style;
+  if (text == null || text.length > maxValue) return style;
   final names = [
     for (final name in text.split(','))
       if (name.replaceAll(RegExp('["\']'), '').trim() case final name when name.isNotEmpty) name,
@@ -530,16 +629,34 @@ TextStyle _family(TextStyle style, String? text, String mono) {
 
 /// `font: italic bold 12px/1.5 Arial, sans-serif`.
 TextStyle _font(TextStyle style, String text, double parent, String mono) {
-  final match = RegExp(r'^(.*?)([\d.]+(?:px|pt|em|rem|%))(?:\s*/\s*([\d.]+[a-z%]*))?\s+(.+)$').firstMatch(text);
-  if (match == null) return style;
-  final before = match[1]!.toLowerCase();
-  return _family(
-    style.copyWith(
-      fontStyle: before.contains('italic') ? FontStyle.italic : FontStyle.normal,
-      fontWeight: before.contains('bold') ? FontWeight.w700 : FontWeight.w400,
-      fontSize: _size(match[2], parent),
-    ),
-    match[4],
-    mono,
-  );
+  // The size is the first word that is a number with a unit; the fonts follow it and the height of a line.
+  for (var at = 0; at < text.length; at++) {
+    if (_isWhite(text.codeUnitAt(at))) continue;
+    final start = at;
+    final number = _numberEnd(text, start);
+    while (at < text.length && !_isWhite(text.codeUnitAt(at)) && text.codeUnitAt(at) != 0x2F) {
+      at++;
+    }
+    if (number == start || number == at) continue;
+    final size = _size(text.substring(start, at), parent);
+    if (size == null) continue;
+    var rest = text.substring(at).trimLeft();
+    if (rest.startsWith('/')) {
+      rest = rest.substring(1).trimLeft();
+      final end = rest.indexOf(RegExp(r'\s'));
+      rest = end < 0 ? '' : rest.substring(end);
+    }
+    if (rest.trim().isEmpty) return style;
+    final before = text.substring(0, start).toLowerCase();
+    return _family(
+      style.copyWith(
+        fontStyle: before.contains('italic') ? FontStyle.italic : FontStyle.normal,
+        fontWeight: before.contains('bold') ? FontWeight.w700 : FontWeight.w400,
+        fontSize: size,
+      ),
+      rest,
+      mono,
+    );
+  }
+  return style;
 }

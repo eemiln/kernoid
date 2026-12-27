@@ -32,4 +32,18 @@ void main() {
       expect(isProgram(name), isFalse, reason: name);
     }
   });
+
+  test('a long name takes time in proportion to its length', () {
+    int time(int length) {
+      final name = '${'.' * length}x';
+      final watch = Stopwatch()..start();
+      isProgram(name);
+      return watch.elapsedMicroseconds;
+    }
+
+    time(10000);
+    final small = [for (var i = 0; i < 3; i++) time(10000)].reduce((a, b) => a < b ? a : b);
+    final large = [for (var i = 0; i < 3; i++) time(80000)].reduce((a, b) => a < b ? a : b);
+    expect(large / (small < 200 ? 200 : small), lessThan(24));
+  });
 }

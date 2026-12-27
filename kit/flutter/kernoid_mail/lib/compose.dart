@@ -404,8 +404,18 @@ class _ComposePageState extends State<ComposePage> {
 /// The addresses in what someone typed into an address field: `Name <a@b>, c@d` gives `a@b` and `c@d`.
 List<String> addresses(String field) => [
   for (final part in field.split(RegExp(r'[,;]')))
-    if (RegExp(r'<([^>]*@[^>]*)>').firstMatch(part) case final bracketed?)
-      bracketed.group(1)!.trim()
-    else if (part.trim().contains('@'))
-      part.trim(),
+    if (_bracketed(part) case final address?) address else if (part.trim().contains('@')) part.trim(),
 ];
+
+/// What stands between the first `<` and the next `>`, if it is an address.
+String? _bracketed(String part) {
+  // A `>` closes what was opened since the last one.
+  for (var at = 0; ;) {
+    final close = part.indexOf('>', at);
+    if (close < 0) return null;
+    final inside = part.substring(at, close);
+    final open = inside.indexOf('<');
+    if (open >= 0 && inside.indexOf('@', open) >= 0) return inside.substring(open + 1).trim();
+    at = close + 1;
+  }
+}

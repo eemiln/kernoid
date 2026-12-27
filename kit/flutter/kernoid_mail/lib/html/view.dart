@@ -280,12 +280,12 @@ class _Drawing {
     final reversed = element.attributes.containsKey('reversed');
     var number = int.tryParse(element.attributes['start']?.trim() ?? '') ?? (reversed ? items : 1);
     final result = <_Block>[];
-    final css = declarations(element.attributes['style']);
+    final css = stylesOf(element);
     final kind = _listKind(css) ?? _listTypes[element.attributes['type']?.trim()];
     for (final child in element.children) {
       if (child is HtmlText && child.text.trim().isEmpty) continue;
       final isItem = child is HtmlElement && child.name == 'li';
-      final own = isItem ? declarations(child.attributes['style']) : const <String, String>{};
+      final own = isItem ? stylesOf(child) : const <String, String>{};
       if (child is HtmlElement && isHidden(child, own)) continue;
       final within = isItem ? lookWithin(child, own, look) : look;
       final content = isItem ? flow(child.children, within) : flow([child], look);
@@ -413,7 +413,7 @@ class _Drawing {
     var columns = 0;
 
     void addCell(HtmlElement cell, Look within, Color? behind, int column, double least) {
-      final own = declarations(cell.attributes['style']);
+      final own = stylesOf(cell);
       if (isHidden(cell, own)) return;
       final cellLook = lookWithin(cell, own, within);
       var inner = Box.of(own, cell, cellLook);
@@ -493,7 +493,7 @@ class _Drawing {
           continue;
         }
         final element = node as HtmlElement;
-        final own = declarations(element.attributes['style']);
+        final own = stylesOf(element);
         if (isHidden(element, own)) continue;
         final next = lookWithin(element, own, within);
         final background = backgroundOf(own, element) ?? behind;
@@ -701,7 +701,7 @@ class _Flow {
   }
 
   void _element(HtmlElement element, Look look) {
-    final css = declarations(element.attributes['style']);
+    final css = stylesOf(element);
     if (_Drawing.isHidden(element, css)) return;
     final name = element.name;
     switch (name) {
