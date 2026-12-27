@@ -335,9 +335,19 @@ kernoid_runtime::commands! {
             list: bool,
             #[arg(long, hide)]
             debugging: bool,
+            /// Not on this system.
+            #[cfg(any())]
+            #[arg(long)]
+            never: NoSuchType,
+            #[cfg(all())]
+            #[arg(long)]
+            always: bool,
         },
         #[command(hide)]
         Switchboard,
+        #[cfg(any())]
+        #[command(hide)]
+        Never(NoSuchType),
         /// Its parts.
         Parts(Option<PartsCommand>),
         /// Its crew.
@@ -529,4 +539,43 @@ fn ranges_of_numbers() {
 fn a_program_says_what_its_usage_errors_exit_with() {
     let stop = |args: &[&str]| cli::read::<Crane>("crane", "1", args, |_| None).unwrap_err().with_usage_code(64).code;
     assert_eq!((stop(&["-x"]), stop(&["-h"])), (64, 0));
+}
+
+#[test]
+fn what_is_left_out_of_the_build() {
+    assert!(moved(&["weigh", "--list", "--always"]).contains("always: true"));
+    assert!(crane(&[], &["weigh", "--list", "--never"]).unwrap_err().contains("unexpected option '--never'"));
+    // No command, so the program's own argument.
+    assert!(moved(&["never"]).contains("load: Some(\"never\")"));
+}
+
+kernoid_runtime::choices! {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Colour {
+        Red = "red",
+        DarkBlue = "dark-blue",
+    }
+}
+
+#[test]
+fn choices_are_written_once() {
+    assert_eq!(Colour::VALUES, ["red", "dark-blue"]);
+    for colour in [Colour::Red, Colour::DarkBlue] {
+        assert_eq!(colour.to_string().parse(), Ok(colour));
+    }
+    assert_eq!("blue".parse::<Colour>(), Err("one of: red, dark-blue".to_owned()));
+}
+
+#[test]
+fn differences_of_a_program_that_reads_in_its_own_way() {
+    let outline = cli::program::<Crane>("crane").outline();
+    let cases = "all\tCrane { command: None, all: true, load: None }\n-x\texit 9";
+    let read = |mut arguments: Vec<OsString>| {
+        if arguments[0] == "all" {
+            arguments[0] = "--all".into();
+        }
+        cli::read::<Crane>("crane", "0", arguments, |_| None).map_err(|stop| stop.with_usage_code(9))
+    };
+    assert_eq!(cli::differences_with("crane", &outline, cases, read), Vec::<String>::new());
+    assert_eq!(cli::differences::<Crane>("crane", &outline, cases).len(), 2);
 }

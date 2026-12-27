@@ -22,8 +22,11 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   (`Option<Command>`), and in `#[arg(…)]` `overrides`, `required_unless`, `equals`, `negative` (numbers), `trailing`
   (the command line of another program), `value_name` and `hide`. `#[command(name = …, alias = …, hide)]` on a variant
   names a subcommand. `global` works in every command, for those below it; `range` limits whole numbers. A program
-  whose usage errors do not exit with 2 takes `cli::try_parse` and `Stop::with_usage_code`.
-- **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context.
+  whose usage errors do not exit with 2 takes `cli::try_parse` and `Stop::with_usage_code`. `#[cfg(…)]` may stand on
+  fields and variants, `choices!` makes an enum of the words an argument may be, and `cli::differences_with` tests a
+  program that reads its arguments in its own way.
+- **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context, and
+  `ensure!` does without a message.
   `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
 - **kernoid-http:** the feature `blocking` with `blocking::Client` for programs without an async runtime; its answers are
   read piece by piece or as a `std::io::Read`. New on both clients: `patch`, `delete` and

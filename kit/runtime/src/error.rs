@@ -198,9 +198,14 @@ macro_rules! bail {
     };
 }
 
-/// Returns an [`Error`] of a formatted message unless the condition holds.
+/// Returns an [`Error`] of a formatted message unless the condition holds; without a message, it says the condition.
 #[macro_export]
 macro_rules! ensure {
+    ($condition:expr $(,)?) => {
+        if !$condition {
+            $crate::bail!("not so: {}", ::std::stringify!($condition));
+        }
+    };
     ($condition:expr, $($message:tt)+) => {
         if !$condition {
             $crate::bail!($($message)+);
@@ -253,6 +258,12 @@ mod tests {
             Ok(value)
         }
         assert_eq!(checks(12).unwrap_err().to_string(), "12 is too large");
+        let bare = |value: u8| -> Result<()> {
+            crate::ensure!(value < 10);
+            Ok(())
+        };
+        assert_eq!(bare(12).unwrap_err().to_string(), "not so: value < 10");
+        assert!(bare(9).is_ok());
         assert_eq!(checks(5).unwrap_err().to_string(), "not 5");
         assert_eq!(crate::format_err!("x{}", 1).to_string(), "x1");
         let boxed: Box<dyn std::error::Error + Send + Sync> = failing().context("outer").unwrap_err().into();

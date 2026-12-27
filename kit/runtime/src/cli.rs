@@ -53,7 +53,7 @@
 //! | `required` | a `Vec` needs at least one |
 //! | `set` | a `bool` that is given as `true` or `false` |
 //! | `delimiter = ','` | one value may hold several |
-//! | `values = &["a", "b"]` | the only values allowed |
+//! | `values = &["a", "b"]` | the only values allowed; [`choices!`](crate::choices) makes an enum of them |
 //! | `range = 1..=65535` | the whole numbers allowed |
 //! | `requires = "other"`, `conflicts = "other"` | other fields of the command that must, or must not, be given too |
 //! | `overrides = "other"` | of two options of the command the one given last counts (`--color`, `--no-color`); with the field itself, it may be given again |
@@ -74,6 +74,8 @@
 //!
 //! `#[command(…)]` on a variant changes the subcommand: `name = "rm"` calls it otherwise than the variant,
 //! `alias = "del"` gives it another name, which help does not show, and `hide` leaves the subcommand out of help.
+//!
+//! `#[cfg(…)]` on a field or a variant, after its documentation, leaves it out as anywhere else.
 //!
 //! `#[one_of(a, b)]` on a struct: exactly one of these fields must be given.
 //!
@@ -168,6 +170,16 @@ pub fn program<T: Arguments>(name: &str) -> Command {
 /// with the arguments, separated by spaces (`''` for an empty one), a tab, and what they are read as (`{:?}`) or
 /// `exit` and the code; lines that begin with `#` are comments. No environment variable is set.
 pub fn differences<T: Arguments + std::fmt::Debug>(name: &str, outline: &str, cases: &str) -> Vec<String> {
+    differences_with(name, outline, cases, |arguments| read::<T>(name, "0", arguments, |_| None))
+}
+
+/// As [`differences`], for a program that does something to its arguments before or after [`read`].
+pub fn differences_with<T: Arguments + std::fmt::Debug>(
+    name: &str,
+    outline: &str,
+    cases: &str,
+    read: impl Fn(Vec<OsString>) -> Result<T, Stop>,
+) -> Vec<String> {
     let lines = |text: &str| -> Vec<String> {
         text.lines().filter(|line| !line.starts_with('#')).map(ToOwned::to_owned).collect()
     };
@@ -185,7 +197,7 @@ pub fn differences<T: Arguments + std::fmt::Debug>(name: &str, outline: &str, ca
     for line in lines(cases) {
         let (arguments, expected) = line.split_once('\t').unwrap_or((&line, ""));
         let arguments = arguments.split(' ').filter(|a| !a.is_empty()).map(|a| if a == "''" { "" } else { a });
-        let read = match read::<T>(name, "0", arguments, |_| None) {
+        let read = match read(arguments.map(OsString::from).collect()) {
             Ok(read) => format!("{read:?}"),
             Err(stop) => format!("exit {}", stop.code),
         };
@@ -1308,6 +1320,69 @@ fn add(matches: &mut Matches, arg: &Arg, raw: OsString) {
     }
 }
 
+/// An enum of the words an argument may be, each written once: it reads them, writes them ([`Display`](std::fmt::Display))
+/// and lists them for `#[arg(values = …)]`.
+///
+/// ```
+/// kernoid_runtime::choices! {
+///     /// How much is kept in memory.
+///     #[derive(Debug, Clone, Copy, PartialEq)]
+///     pub enum Memory {
+///         Disk = "disk",
+///         /// Everything.
+///         Full = "full",
+///     }
+/// }
+///
+/// kernoid_runtime::commands! {
+///     struct Program {
+///         #[arg(long, default = "disk", values = Memory::VALUES)]
+///         memory: Memory,
+///     }
+/// }
+///
+/// let read = |arguments: &[&str]| kernoid_runtime::cli::read::<Program>("p", "1", arguments, |_| None);
+/// assert_eq!(read(&["--memory=full"]).unwrap().memory, Memory::Full);
+/// assert!(read(&["--memory=none"]).unwrap_err().text.contains("one of: disk, full"));
+/// ```
+#[macro_export]
+macro_rules! choices {
+    (
+        $(#[$about:meta])*
+        $vis:vis enum $name:ident { $( $(#[$help:meta])* $variant:ident = $word:literal ),* $(,)? }
+    ) => {
+        $(#[$about])*
+        $vis enum $name { $( $(#[$help])* $variant ),* }
+
+        impl $name {
+            /// The words, in the order of the variants.
+            $vis const VALUES: &'static [&'static str] = &[$($word),*];
+
+            /// The word of a variant.
+            $vis const fn word(&self) -> &'static str {
+                match self { $( Self::$variant => $word ),* }
+            }
+        }
+
+        impl ::std::str::FromStr for $name {
+            type Err = ::std::string::String;
+
+            fn from_str(text: &str) -> ::std::result::Result<Self, ::std::string::String> {
+                match text {
+                    $( $word => ::std::result::Result::Ok(Self::$variant), )*
+                    _ => ::std::result::Result::Err(::std::format!("one of: {}", Self::VALUES.join(", "))),
+                }
+            }
+        }
+
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                f.write_str(self.word())
+            }
+        }
+    };
+}
+
 /// Describes a program's arguments as a struct, or its subcommands as an enum; see [`cli`](crate::cli).
 #[macro_export]
 macro_rules! commands {
@@ -1317,6 +1392,7 @@ macro_rules! commands {
         $vis:vis struct $name:ident {
             $(
                 $(#[doc = $help:expr])*
+                $(#[cfg($($cfg:tt)*)])?
                 $(#[arg($($arg:tt)*)])?
                 $fvis:vis $field:ident: $ty:ty
             ),* $(,)?
@@ -1324,17 +1400,23 @@ macro_rules! commands {
     ) => {
         $(#[doc = $about])*
         #[derive(Debug)]
-        $vis struct $name { $( $(#[doc = $help])* $fvis $field: $ty, )* }
+        $vis struct $name { $( $(#[doc = $help])* $(#[cfg($($cfg)*)])? $fvis $field: $ty, )* }
 
         impl $crate::cli::Arguments for $name {
             const ABOUT: &'static [&'static str] = &[$($about),*];
             fn describe(command: $crate::cli::Command) -> $crate::cli::Command {
-                $( let command = $crate::commands!(@describe command ($($($arg)*)?) $field ($ty) [$($help),*]); )*
+                $(
+                    $(#[cfg($($cfg)*)])?
+                    let command = $crate::commands!(@describe command ($($($arg)*)?) $field ($ty) [$($help),*]);
+                )*
                 $( let command = command.one_of(&[$(stringify!($one)),+]); )?
                 command
             }
             fn read(matches: &$crate::cli::Matches) -> ::std::result::Result<Self, ::std::string::String> {
-                Ok(Self { $( $field: $crate::commands!(@read matches ($($($arg)*)?) $field ($ty)), )* })
+                Ok(Self { $(
+                    $(#[cfg($($cfg)*)])?
+                    $field: $crate::commands!(@read matches ($($($arg)*)?) $field ($ty)),
+                )* })
             }
         }
     };
@@ -1343,12 +1425,14 @@ macro_rules! commands {
         $vis:vis enum $name:ident {
             $(
                 $(#[doc = $command:expr])*
+                $(#[cfg($($on:tt)*)])?
                 $(#[command($($key:ident $(= $value:expr)?),* $(,)?)])?
                 $variant:ident
                 $( ( $sub:ty ) )?
                 $( {
                     $(
                         $(#[doc = $help:expr])*
+                        $(#[cfg($($cfg:tt)*)])?
                         $(#[arg($($arg:tt)*)])?
                         $field:ident: $ty:ty
                     ),* $(,)?
@@ -1358,28 +1442,46 @@ macro_rules! commands {
     ) => {
         $(#[doc = $about])*
         #[derive(Debug)]
-        $vis enum $name { $( $(#[doc = $command])* $variant $( ($sub) )? $( { $( $(#[doc = $help])* $field: $ty ),* } )? ),* }
+        $vis enum $name { $(
+            $(#[doc = $command])*
+            $(#[cfg($($on)*)])?
+            $variant $( ($sub) )? $( { $( $(#[doc = $help])* $(#[cfg($($cfg)*)])? $field: $ty ),* } )?
+        ),* }
 
         impl $crate::cli::Subcommands for $name {
             fn describe() -> ::std::vec::Vec<$crate::cli::Command> {
-                ::std::vec![$({
-                    let command = $crate::cli::Command::new(stringify!($variant), &[$($command),*]);
-                    $( $( let command = command.$key($($value)?); )* )?
-                    $( let command = command
-                        .subcommands(<$sub as $crate::cli::Subcommands>::describe())
-                        .optional(<$sub as $crate::cli::Subcommands>::OPTIONAL); )?
-                    $( $( let command =
-                        $crate::commands!(@describe command ($($($arg)*)?) $field ($ty) [$($help),*]); )* )?
-                    command
-                }),*]
+                let mut all = ::std::vec::Vec::new();
+                $(
+                    $(#[cfg($($on)*)])?
+                    {
+                        let command = $crate::cli::Command::new(stringify!($variant), &[$($command),*]);
+                        $( $( let command = command.$key($($value)?); )* )?
+                        $( let command = command
+                            .subcommands(<$sub as $crate::cli::Subcommands>::describe())
+                            .optional(<$sub as $crate::cli::Subcommands>::OPTIONAL); )?
+                        $( $(
+                            $(#[cfg($($cfg)*)])?
+                            let command =
+                                $crate::commands!(@describe command ($($($arg)*)?) $field ($ty) [$($help),*]);
+                        )* )?
+                        all.push(command);
+                    }
+                )*
+                all
             }
             fn read(matches: &$crate::cli::Matches) -> ::std::result::Result<Self, ::std::string::String> {
                 $(
-                    if let Some(_matches) = matches.is(stringify!($variant)) {
-                        return Ok(Self::$variant
-                            $( (<$sub as $crate::cli::Subcommands>::read(_matches)?) )?
-                            $( { $( $field: $crate::commands!(@read _matches ($($($arg)*)?) $field ($ty)), )* } )?
-                        );
+                    $(#[cfg($($on)*)])?
+                    {
+                        if let Some(_matches) = matches.is(stringify!($variant)) {
+                            return Ok(Self::$variant
+                                $( (<$sub as $crate::cli::Subcommands>::read(_matches)?) )?
+                                $( { $(
+                                    $(#[cfg($($cfg)*)])?
+                                    $field: $crate::commands!(@read _matches ($($($arg)*)?) $field ($ty)),
+                                )* } )?
+                            );
+                        }
                     }
                 )*
                 Err("no command".into())
