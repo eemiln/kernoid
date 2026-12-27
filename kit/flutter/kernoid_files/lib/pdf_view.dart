@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:kernoid_bridge/kernoid_bridge.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
+import 'package:kernoid_shell/widgets/states.dart';
 import 'package:kernoid_ui/ui.dart';
 
 import 'l10n/files_text.dart';
@@ -32,9 +33,8 @@ class _PdfViewState extends State<PdfView> {
 
   /// Each page's height for a width of 1.
   List<double> _heights = const [];
-  bool _failed = false;
-  bool _missingFonts = false;
-  bool _missingImages = false;
+  PdfError? _error;
+  _Missing _missing = _nothing;
   final _transform = TransformationController();
   final _turns = _Turns();
 
@@ -44,11 +44,25 @@ class _PdfViewState extends State<PdfView> {
     _open();
   }
 
+  @override
+  void didUpdateWidget(PdfView old) {
+    super.didUpdateWidget(old);
+    if (old.path == widget.path) return;
+    _close();
+    _file = null;
+    _error = null;
+    _missing = _nothing;
+    _transform.value = Matrix4.identity();
+    _open();
+  }
+
   Future<void> _open() async {
+    final path = widget.path;
     try {
       returnLargeMemoryAtOnce();
-      final file = await PdfFile.open(path: widget.path);
-      if (!mounted) {
+      final file = await PdfFile.open(path: path);
+      // Gone, or another file by now.
+      if (!mounted || path != widget.path) {
         file.close();
         file.dispose();
         return;
@@ -58,29 +72,32 @@ class _PdfViewState extends State<PdfView> {
         _file = file;
         _heights = [for (var i = 0; i < sizes.length; i += 2) sizes[i + 1] / sizes[i]];
       });
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+    } catch (error) {
+      if (mounted && path == widget.path) setState(() => _error = error is PdfError ? error : PdfError.failed);
     }
+  }
+
+  /// What is being drawn stops, and with it the memory it holds is free.
+  void _close() {
+    _file?.close();
+    _file?.dispose();
+    unawaited(_turns.take(returnFreedMemory));
   }
 
   @override
   void dispose() {
-    // What is being drawn stops, and with it the memory it holds is free.
-    _file?.close();
-    _file?.dispose();
-    unawaited(_turns.take(returnFreedMemory));
+    _close();
     _transform.dispose();
     super.dispose();
   }
 
-  void _drawn(bool missingFonts, bool missingImages) {
-    final fonts = _missingFonts || missingFonts;
-    final images = _missingImages || missingImages;
-    if (fonts == _missingFonts && images == _missingImages) return;
-    setState(() {
-      _missingFonts = fonts;
-      _missingImages = images;
-    });
+  void _drawn(_Missing page) {
+    final missing = (
+      fonts: _missing.fonts || page.fonts,
+      images: _missing.images || page.images,
+      parts: _missing.parts || page.parts,
+    );
+    if (missing != _missing) setState(() => _missing = missing);
   }
 
   /// The mouse wheel turns the pages, as in any document; with Ctrl or ⌘ held it zooms, as InteractiveViewer does.
@@ -103,14 +120,27 @@ class _PdfViewState extends State<PdfView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return widget.error;
+    final l = AppLocalizations.of(context).filesText;
+    switch (_error) {
+      case null:
+        break;
+      case PdfError.password:
+        return EmptyView(l.pdfPassword, icon: KIcons.lock);
+      case PdfError.busy:
+        return EmptyView(l.pdfBusy, icon: KIcons.fileX);
+      case _:
+        return widget.error;
+    }
     final file = _file;
     if (file == null) return const KLoading();
     final k = context.k;
-    final l = AppLocalizations.of(context).filesText;
     return Column(
       children: [
-        for (final (missing, text) in [(_missingFonts, l.pdfMissingFonts), (_missingImages, l.pdfMissingImages)])
+        for (final (missing, text) in [
+          (_missing.fonts, l.pdfMissingFonts),
+          (_missing.images, l.pdfMissingImages),
+          (_missing.parts, l.pdfMissingParts),
+        ])
           if (missing)
             Container(
               width: double.infinity,
@@ -196,6 +226,11 @@ class _PdfViewState extends State<PdfView> {
   return (math.max(0, after(from) - 1), after(to));
 }
 
+/// What the pages drawn so far lack.
+typedef _Missing = ({bool fonts, bool images, bool parts});
+
+const _Missing _nothing = (fonts: false, images: false, parts: false);
+
 /// Lets the pages draw one after the other: each may take the memory of all.
 class _Turns {
   Future<void> _last = Future.value();
@@ -217,7 +252,7 @@ class _PageView extends StatefulWidget {
   final int page;
   final double width;
   final _Turns turns;
-  final void Function(bool missingFonts, bool missingImages) onDrawn;
+  final void Function(_Missing) onDrawn;
 
   @override
   State<_PageView> createState() => _PageViewState();
@@ -250,7 +285,7 @@ class _PageViewState extends State<_PageView> {
       if (!mounted || pixels != _pixels) return;
       try {
         final picture = await widget.file.draw(page: widget.page, width: pixels);
-        final (fonts, images) = (picture.missingFonts, picture.missingImages);
+        final missing = (fonts: picture.missingFonts, images: picture.missingImages, parts: picture.missingParts);
         final image = await picture.toImage();
         if (!mounted || pixels != _pixels) {
           image.dispose();
@@ -261,7 +296,7 @@ class _PageViewState extends State<_PageView> {
           _image = image;
           _error = null;
         });
-        widget.onDrawn(fonts, images);
+        widget.onDrawn(missing);
       } catch (error) {
         if (mounted && pixels == _pixels) setState(() => _error = error is PdfError ? error : PdfError.failed);
       }
@@ -294,6 +329,7 @@ class _PageViewState extends State<_PageView> {
               switch (error) {
                 PdfError.tooLarge => l.pdfTooLarge,
                 PdfError.tooSlow => l.pdfTooSlow,
+                PdfError.busy => l.pdfBusy,
                 _ => l.pdfFailed,
               },
               textAlign: TextAlign.center,

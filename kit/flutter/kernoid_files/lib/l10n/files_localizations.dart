@@ -410,6 +410,24 @@ abstract class FilesLocalizations {
   /// **'This page cannot be shown here. Save the file to open it in another app.'**
   String get pdfFailed;
 
+  /// No description provided for @pdfBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another PDF is still being stopped. Try again in a minute; if that does not help, restart the app.'**
+  String get pdfBusy;
+
+  /// No description provided for @pdfPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF is protected with a password and cannot be shown here. Save the file to open it in another app.'**
+  String get pdfPassword;
+
+  /// No description provided for @pdfMissingParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts of this file cannot be shown.'**
+  String get pdfMissingParts;
+
   /// No description provided for @pdfMissingFonts.
   ///
   /// In en, this message translates to:

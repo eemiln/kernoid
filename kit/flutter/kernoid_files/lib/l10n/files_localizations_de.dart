@@ -189,6 +189,17 @@ class FilesLocalizationsDe extends FilesLocalizations {
       'Diese Seite kann hier nicht gezeigt werden. Speichere die Datei, um sie in einer anderen App zu öffnen.';
 
   @override
+  String get pdfBusy =>
+      'Ein anderes PDF wird noch beendet. Versuche es in einer Minute erneut; hilft das nicht, starte die App neu.';
+
+  @override
+  String get pdfPassword =>
+      'Dieses PDF ist mit einem Passwort geschützt und kann hier nicht gezeigt werden. Speichere die Datei, um sie in einer anderen App zu öffnen.';
+
+  @override
+  String get pdfMissingParts => 'Teile dieser Datei können nicht angezeigt werden.';
+
+  @override
   String get pdfMissingFonts =>
       'Vielleicht fehlt Text: Die Datei bringt ihre Schrift nicht mit, und dieses Gerät hat keine dafür.';
 
