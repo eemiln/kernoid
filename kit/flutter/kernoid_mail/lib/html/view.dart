@@ -43,7 +43,9 @@ class _HtmlViewState extends State<HtmlView> {
     final k = context.k;
     final look = Look(text: KText.body(k), page: k.surface);
     final drawing = _Drawing(this, k, widget.remote);
-    return drawing.column(drawing.flow(widget.tree.children, look), look);
+    // Whatever a mail says of itself, it is drawn within its own area: what stands around it – who wrote it, whether it
+    // was encrypted – is the app's to say.
+    return ClipRect(child: drawing.column(drawing.flow(widget.tree.children, look), look));
   }
 }
 
@@ -125,6 +127,21 @@ class _Drawing {
 
   /// Tables around the one being drawn: only the outermost scrolls.
   int _tables = 0;
+
+  /// Raised and lowered text around the one being drawn.
+  int _raised = 0;
+
+  /// The blocks of a box that stands in a line of text. How wide it would like to be is asked before it is laid out:
+  /// a table in it does not scroll by itself.
+  List<_Block> flowInLine(List<HtmlNode> nodes, Look look) {
+    _tables++;
+    final blocks = flow(nodes, look);
+    _tables--;
+    return blocks;
+  }
+
+  /// How far the text of a `<sup>` or `<sub>` stands off its line: a little, and no further within another.
+  double raise(Look look, {required bool up}) => _raised > 2 ? 0 : min(look.size, 30) * (up ? -0.35 : 0.2);
 
   /// Lists around the one being drawn, for its marks.
   int _lists = 0;
@@ -665,8 +682,14 @@ class _Drawing {
     }
   }
 
+  /// What `title` says, on one line and in short: it is shown on top of the app.
+  static String titleOf(HtmlElement element) {
+    final title = (element.attributes['title'] ?? '').split(RegExp(r'\s+')).where((word) => word.isNotEmpty).join(' ');
+    return title.characters.length > 200 ? '${title.characters.take(200)}…' : title;
+  }
+
   static Widget _titled(HtmlElement element, Widget child) {
-    final title = (element.attributes['title'] ?? '').trim();
+    final title = titleOf(element);
     return title.isEmpty ? child : KTooltip(message: title, child: child);
   }
 }
@@ -744,9 +767,9 @@ class _Flow {
       _boxed(element, css, within, look);
       return;
     }
-    final title = (element.attributes['title'] ?? '').trim();
+    final title = _Drawing.titleOf(element);
     if (title.isNotEmpty && const {'abbr', 'acronym', 'dfn'}.contains(name)) {
-      final content = drawing.flow(element.children, within);
+      final content = drawing.flowInLine(element.children, within);
       if (content.isNotEmpty) {
         _inline(
           KTooltip(
@@ -788,7 +811,7 @@ class _Flow {
 
   void _boxed(HtmlElement element, Map<String, String> css, Look within, Look look) {
     final box = Box.of(css, element, within);
-    final inner = drawing.flow(element.children, within);
+    final inner = drawing.flowInLine(element.children, within);
     if (inner.isEmpty && box.width == null) return;
     Widget widget = inner.isEmpty ? const SizedBox.shrink() : drawing.column(inner, within);
     if (box.inner != EdgeInsets.zero) widget = Padding(padding: box.inner, child: widget);
@@ -807,7 +830,10 @@ class _Flow {
   }
 
   void _raised(HtmlElement element, Look inner, Look look, {required bool up}) {
-    final content = drawing.flow(element.children, inner);
+    drawing._raised++;
+    final offset = drawing.raise(look, up: up);
+    final content = drawing.flowInLine(element.children, inner);
+    drawing._raised--;
     if (content.isEmpty) return;
     _writeSpace();
     _spans.add(
@@ -815,7 +841,7 @@ class _Flow {
         alignment: PlaceholderAlignment.baseline,
         baseline: TextBaseline.alphabetic,
         child: Transform.translate(
-          offset: Offset(0, look.size * (up ? -0.35 : 0.2)),
+          offset: Offset(0, offset),
           child: SizedBlock(shrink: true, child: drawing.column(content, inner)),
         ),
       ),

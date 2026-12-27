@@ -49,7 +49,7 @@ class _RenderSizedBlock extends RenderShiftedBox {
   };
 
   double _capped(double width) => switch (_block.maxWidth) {
-    Length(isPart: false, :final value) => min(width, value),
+    Length(isPart: false, :final value) => min(width, max(0, value)),
     _ => width,
   };
 
@@ -68,7 +68,9 @@ class _RenderSizedBlock extends RenderShiftedBox {
       _ when _block.shrink || !room.isFinite => child.getMaxIntrinsicWidth(double.infinity),
       _ => room,
     };
-    if (_block.maxWidth case final most? when !most.isPart || room.isFinite) width = min(width, most.within(room));
+    if (_block.maxWidth case final most? when !most.isPart || room.isFinite) {
+      width = min(width, max(0, most.within(room)));
+    }
     return BoxConstraints(minWidth: min(width, room), maxWidth: min(width, room), minHeight: _block.minHeight);
   }
 
@@ -330,6 +332,10 @@ class _RenderTable extends RenderBox
   @override
   Size computeDryLayout(covariant BoxConstraints constraints) =>
       constraints.constrain(_layOut(constraints, ChildLayoutHelper.dryLayoutChild, null));
+
+  /// Tables stand on the line of text with their lower edge.
+  @override
+  double? computeDryBaseline(covariant BoxConstraints constraints, TextBaseline baseline) => null;
 
   Size _layOut(BoxConstraints constraints, ChildLayouter layout, void Function(RenderBox, Rect, Size)? place) {
     final gap = _table.spacing;
