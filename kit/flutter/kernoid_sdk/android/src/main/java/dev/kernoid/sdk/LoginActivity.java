@@ -9,7 +9,6 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -59,7 +58,9 @@ public final class LoginActivity extends Activity {
     static boolean isAwaited(Uri callback) {
         if (listener == null || callback == null || !callback.isHierarchical()) return false;
         if (!scheme.equals(callback.getScheme())) return false;
-        return state == null || callback.getQueryParameters("state").equals(Collections.singletonList(state));
+        if (state == null) return true;
+        // Read as the login's own was: getQueryParameters alone leaves a plus as it is.
+        return callback.getQueryParameters("state").size() == 1 && state.equals(callback.getQueryParameter("state"));
     }
 
     static void cancel() {
