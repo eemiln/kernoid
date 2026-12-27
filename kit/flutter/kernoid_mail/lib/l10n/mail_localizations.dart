@@ -320,6 +320,24 @@ abstract class MailLocalizations {
   /// **'Open this link?'**
   String get openLink;
 
+  /// No description provided for @linkLeadsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'This link leads to'**
+  String get linkLeadsTo;
+
+  /// No description provided for @linkHasUser.
+  ///
+  /// In en, this message translates to:
+  /// **'What stands before the “@” in this address is not the site. It leads to {host}.'**
+  String linkHasUser(String host);
+
+  /// No description provided for @linkIsInternational.
+  ///
+  /// In en, this message translates to:
+  /// **'The name of this site has letters outside of a–z. Some of them look just like others: check that it is the site you expect.'**
+  String get linkIsInternational;
+
   /// No description provided for @asText.
   ///
   /// In en, this message translates to:

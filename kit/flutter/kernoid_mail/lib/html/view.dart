@@ -58,11 +58,14 @@ class _HtmlViewState extends State<HtmlView> {
   }
 }
 
-/// Where the pictures of a mail that lie elsewhere are, `//host/…` completed; none for those within the mail.
+/// Where the pictures of a mail that lie elsewhere are, `//host/…` completed; none for those within the mail. They are
+/// asked for over TLS only, also where the mail says `http:`.
 Uri? remotePicture(HtmlElement element) {
   final source = element.attributes['src']?.trim() ?? '';
   final uri = Uri.tryParse(source.startsWith('//') ? 'https:$source' : source);
-  return uri != null && (uri.isScheme('https') || uri.isScheme('http')) && uri.host.isNotEmpty ? uri : null;
+  if (uri == null || uri.host.isEmpty) return null;
+  if (uri.isScheme('https')) return uri;
+  return uri.isScheme('http') ? uri.replace(scheme: 'https', port: uri.port == 80 ? 443 : uri.port) : null;
 }
 
 /// Whether a mail has pictures on the internet.

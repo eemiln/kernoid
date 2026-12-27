@@ -132,6 +132,18 @@ class MailLocalizationsEn extends MailLocalizations {
   String get openLink => 'Open this link?';
 
   @override
+  String get linkLeadsTo => 'This link leads to';
+
+  @override
+  String linkHasUser(String host) {
+    return 'What stands before the “@” in this address is not the site. It leads to $host.';
+  }
+
+  @override
+  String get linkIsInternational =>
+      'The name of this site has letters outside of a–z. Some of them look just like others: check that it is the site you expect.';
+
+  @override
   String get asText => 'As text';
 
   @override

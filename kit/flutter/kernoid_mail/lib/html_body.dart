@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart';
 
+import 'html/link.dart';
 import 'html/reader.dart';
 import 'html/view.dart';
 import 'l10n/mail_text.dart';
@@ -59,8 +60,9 @@ class _HtmlBodyState extends State<HtmlBody> {
       context,
       builder: (context) => KDialog(
         title: l.mailText.openLink,
+        scrollable: true,
         // The address itself: the text of a link may say anything.
-        content: KSelectable.text(uri.toString()),
+        content: _Target(LinkTarget.of(uri)),
         actions: [
           KButton(tone: KTone.quiet, onPressed: () => Navigator.of(context).pop(false), label: l.cancel),
           KButton(
@@ -114,6 +116,51 @@ class _HtmlBodyState extends State<HtmlBody> {
           ),
         HtmlView(tree: _tree, remote: _remote, onLink: _tap),
       ],
+    );
+  }
+}
+
+/// Where a link leads: the site by itself, as the one thing to look at, what may deceive about it, and the address.
+class _Target extends StatelessWidget {
+  const _Target(this.target);
+
+  final LinkTarget target;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = context.k;
+    final l = AppLocalizations.of(context);
+    Widget warning(String key, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        key: ValueKey(key),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(KIcons.shieldAlert, size: 16, color: k.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: KText.small(k).copyWith(color: k.error)),
+          ),
+        ],
+      ),
+    );
+    return KSelectable(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.mailText.linkLeadsTo, style: KText.small(k)),
+          Text(
+            target.host,
+            key: const ValueKey('link-host'),
+            style: KText.body(k).copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (target.hasUser) warning('link-user', l.mailText.linkHasUser(target.host)),
+          if (target.isInternational) warning('link-international', l.mailText.linkIsInternational),
+          Text(target.address, style: KText.small(k)),
+        ],
+      ),
     );
   }
 }
