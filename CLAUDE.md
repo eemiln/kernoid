@@ -45,6 +45,9 @@ server code, and keep dependencies exact (`package.json` without ranges, `pnpm-l
 (`minimumReleaseAge` in `pnpm-workspace.yaml`) – except the smallest version that fixes a security advisory, taken at
 once as for crates (an `overrides` entry, named with the advisory in the commit) –, without install scripts of
 dependencies (pnpm's default).
+A program that builds kernoid in may put its brand there (`embedded::Program::brand`, `brand.rs`; read by `web/brand.ts`): in texts
+people without administration rights read, write `{product}`, never `kernoid`; colours come from `--accent` and its like in the style
+sheets, which the brand sets.
 
 `kit/ts` (MIT) is the TypeScript SDK `@kernoid/sdk` – no runtime dependencies, a pnpm workspace of its own with its own
 lock file and the same rules as `web/`; `web/login` and `web/app` take its source by path (`link:../../kit/ts`).

@@ -20,6 +20,10 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **`@kernoid/sdk/openapi`**: the web app's typed client of an OpenAPI description, now for every program, in place of
   `openapi-fetch` with the same calls: `createClient<paths>()`, parameters, bodies, answers and failures typed after
   openapi-typescript, headers for every request, middleware.
+- **The brand of a program that builds kernoid in** (`embedded::Program::brand`): its name, logo (light and dark), icon and accent
+  colour in place of kernoid's on the login UI, the account page and the rest of the web app, links to files, and in mail.
+  Logos come from the program's own origin and run no script, the accent has to be readable; without a brand, nothing changes.
+- A program that builds kernoid in may have **`/`** itself: a route of its own for it goes before kernoid's redirect to `/app/`.
 
 ### Changed
 

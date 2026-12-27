@@ -230,6 +230,7 @@ It prints a link with which the administrator sets a password. The same command 
   answers `404` and nothing deleted is erased for good, for kernoid cannot know what it would leave out; a line in the log says so.
 - **`jobs`** – handlers of the program's own jobs, in the same worker ([Jobs, schedules and
   runners](#jobs-schedules-and-runners)); it adds them through `Embedded::queue`.
+- **`brand`** – its name, logo and accent colour, in place of kernoid's ([The program's brand](#the-programs-brand)).
 
 `Embedded::router` holds every request to 2 MiB and 30 seconds. What is larger or takes longer goes into the second
 argument of **`router_with`**: these routes have all the other layers – the client's address, request ids, metrics, panics
@@ -245,9 +246,43 @@ takes them from `Embedded::certificates`:
 kernoid's tables go into a schema of their own in the program's database (`database.schema = "kernoid"`; create the
 schema, owned by the role of `migrate_url`, before the first start). kernoid's paths – `/login`, `/app`, `/v1`,
 `/graphql`, `/oauth/v2`, `/oidc/v1`, `/idp`, `/scim/v2`, `/.well-known/…` – are kernoid's; the program's are others.
+**`/`** is the program's as soon as one of its two routers has a route for it; without one, it leads to `/app/`.
 `Session` refuses a login that still has to pass a second factor (`401`, `mfa-required`).
 `Session::has_project_role` checks the program's roles. A program that builds kernoid in is AGPL-3.0 as a whole
 ([KPR 0008](https://github.com/kernoid/kernoid/blob/main/kpr/0008-suite-and-building-blocks.md), 11).
+
+### The program's brand
+
+People log in to the program, not to kernoid. With a brand, they see the program's:
+
+```rust
+use kernoid_server::embedded::{Brand, Program};
+
+let brand = Brand::new("Music School")?
+    .logo(include_bytes!("logo-on-light.svg").as_slice(), include_bytes!("logo-on-dark.svg").as_slice())?
+    .icon(include_bytes!("icon-512.png").as_slice())?
+    .accent("#8a1c4a", "#f29bbf")?; // on light, on dark
+let program = Program::new().without_personal_data().brand(brand);
+```
+
+Only the name is needed; without a brand, everything is kernoid's as before. The brand is on the login UI – logging in, a new
+password, one-time links and invitations, registering, second factors, devices, logging out –, on the account page and the
+rest of the web app, on links to files, and in mail. An administrator sees it there, too; the texts of the administration
+go on naming kernoid where they are about it (its command line, its keys).
+
+- **The logo** is an SVG or a PNG of at most 256 KiB, one for a light and one for a dark ground; without it, the name stands
+  there. kernoid serves it from the program's own origin below `/login/brand/` and shows it only as an image, where an SVG
+  runs no script; opened by its address, it is in a sandbox that allows nothing. The pages keep their
+  Content-Security-Policy.
+- **The icon** is square, for the browser's tab and – as a PNG – for a phone's home screen and notifications. Without it, the
+  tab has the logo.
+- **The accent** is written `#rrggbb`, once for light and once for dark. `Brand::accent` refuses a colour whose contrast with the
+  page is below 4.5:1 (WCAG 2.2, 1.4.3) and says what it is; hardly any colour passes on both.
+- **Mail** – codes, links for a password, notices – has the name as its sender's and in its text, and is HTML beside the plain
+  text, with links in the accent for light. The logo is part of the message if the one for light is a PNG; mail programs show
+  no SVG, so the name stands there instead. The address stays `mail.notification_from`.
+
+What an authenticator app and a passkey are called by is the instance's name (`identity.add_instance`), not the brand's.
 
 ### From built in to a kernoid of its own
 
