@@ -7,6 +7,27 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+**Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
+`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone.
+
+### Added
+
+- **`kernoid-embed`** (kit, MIT): a folder – a built web app – in the program, in place of `rust-embed`: the build script
+  names it (`kernoid_embed::build::folder`), `kernoid_embed::folder!` has its files, and with the feature `axum` `Web`
+  answers requests: media types, `ETag` and `304`, assets kept for a year, `index.html` for the app's own paths, 404 for an
+  asset of another version, a page changed on its way out (a nonce, a base path), and a page that says so when the web app
+  was not built.
+- **`@kernoid/sdk/openapi`**: the web app's typed client of an OpenAPI description, now for every program, in place of
+  `openapi-fetch` with the same calls: `createClient<paths>()`, parameters, bodies, answers and failures typed after
+  openapi-typescript, headers for every request, middleware.
+
+### Changed
+
+- The login UI and the web app built into kernoid are sent with an `ETag`; a browser that has the page already gets `304`.
+- A build of kernoid without the login UI or the web app shows a warning of Cargo.
+- `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
+  longer has to last for both.
+
 ## [0.11.0] – 2026-12-26
 
 A device can have access to a space for a time, and the crates are named and cut as in every falkOSS project. Upgrading a

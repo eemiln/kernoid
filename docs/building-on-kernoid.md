@@ -628,6 +628,30 @@ It counts in the memory of its process – `kernoid-relay` uses it –; the limi
 `kernoid-runtime` has the rest of what a program needs to run, too, each part a feature: `cli` (its command line), `read` and
 `secret` (settings from a TOML file and environment variables), `error` (errors with context) and `logging` (its logs).
 
+### The web app in the program
+
+`kernoid-embed` (MIT, no dependency but axum) puts a built web app into the binary. `build.rs` names the folder, which lies in
+the crate so that its package carries it:
+
+```rust
+fn main() {
+    kernoid_embed::build::folder("web", "web");
+}
+```
+
+```rust
+static WEB: kernoid_embed::Folder = kernoid_embed::folder!("web");
+
+async fn web_app(uri: Uri, headers: HeaderMap) -> Response {
+    Web::new(&WEB, "default-src 'self'; frame-ancestors 'none'").answer(uri.path(), &headers)
+}
+let app = Router::new().nest("/api/v1", api).fallback(web_app);
+```
+
+Paths that are no files get `index.html`, missing assets a 404, and a program built without its web app a page that says so.
+The [crate's page](https://crates.io/crates/kernoid-embed) has the rest. The web app calls the program's API with the
+[client of the TypeScript SDK]({{ '/sdk/' | relative_url }}#an-openapi-client).
+
 ### Limits
 
 [KPR 0021](https://github.com/kernoid/kernoid/blob/main/kpr/0021-limits.md): meters, quotas and rate limits shared by all
