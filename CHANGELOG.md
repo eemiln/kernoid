@@ -25,6 +25,11 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   `kernoid_mail::proxy::IpNet`, `serve::Listener` and `serve::Connections` have the new type; `contains` takes the
   address itself.
 
+### Fixed
+
+- **kernoid-relay:** `node::InProcess` panicked on a thread that belonged to no tokio runtime (`there is no reactor
+  running`). It works on every thread but a runtime's own workers now, as documented.
+
 ## [0.11.0] – 2026-12-26
 
 A device can have access to a space for a time, and the crates are named and cut as in every falkOSS project. Upgrading a

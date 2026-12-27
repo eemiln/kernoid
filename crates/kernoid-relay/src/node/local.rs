@@ -100,7 +100,8 @@ impl Transport for InProcess {
             Ok((status, body.into()))
         };
         // A task of the runtime: what goes wrong in it is an error here, and the caller's thread only waits.
-        let task = self.runtime.spawn(tokio::time::timeout(TIMEOUT, answer));
+        // Its timer is made in it, too: this thread may belong to no runtime.
+        let task = self.runtime.spawn(async move { tokio::time::timeout(TIMEOUT, answer).await });
         match self.runtime.block_on(task) {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err("the relay took too long".into()),
@@ -123,5 +124,25 @@ impl Founders for OnlyInProcess {
 
     fn refusal(&self) -> &'static str {
         "the spaces of this relay are founded by its own server"
+    }
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod tests {
+    use kernoid_db::sqlite::SqliteDb;
+    use uuid::Uuid;
+
+    use super::*;
+
+    /// A device's engine runs where it likes – a thread of a test, of a window –, not only on one of the runtime's.
+    #[test]
+    fn a_thread_that_no_runtime_knows_reaches_the_relay() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let founder = Founder { tenant: Uuid::nil(), account: Uuid::nil() };
+        let db = runtime.block_on(SqliteDb::in_memory()).unwrap();
+        let relay = Relay::alone(db, &["example".to_owned()], None, Arc::new(OnlyInProcess(founder)));
+        let transport = InProcess::new(relay, "https://app.example.org", runtime.handle().clone());
+        let sent = std::thread::spawn(move || transport.send("GET", "https://app.example.org/nowhere", &[], None));
+        assert_eq!(sent.join().expect("no panic").unwrap().0, 404);
     }
 }
