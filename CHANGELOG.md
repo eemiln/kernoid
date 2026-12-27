@@ -21,11 +21,13 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **kernoid-runtime,** `cli`: options whose value may be left out (`Option<Option<T>>`), a subcommand that may be
   (`Option<Command>`), and in `#[arg(…)]` `overrides`, `required_unless`, `equals`, `negative` (numbers), `trailing`
   (the command line of another program), `value_name` and `hide`. `#[command(name = …, alias = …, hide)]` on a variant
-  names a subcommand.
+  names a subcommand. `global` works in every command, for those below it; `range` limits whole numbers. A program
+  whose usage errors do not exit with 2 takes `cli::try_parse` and `Stop::with_usage_code`.
 - **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context.
   `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
 - **kernoid-http:** the feature `blocking` with `blocking::Client` for programs without an async runtime; its answers are
-  read piece by piece or as a `std::io::Read`. New on both clients: `patch` and `delete`.
+  read piece by piece or as a `std::io::Read`. New on both clients: `patch`, `delete` and
+  `text_lossy`.
 
 ### Changed
 

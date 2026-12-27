@@ -340,12 +340,40 @@ kernoid_runtime::commands! {
         Switchboard,
         /// Its parts.
         Parts(Option<PartsCommand>),
+        /// Its crew.
+        Crew {
+            #[arg(flatten)]
+            what: Crew,
+        },
+        Tower {
+            #[arg(long, range = 1..=9)]
+            floors: Option<u8>,
+            #[arg(long, range = 1.., default = "5")]
+            depth: u32,
+        },
     }
 }
 
 kernoid_runtime::commands! {
     pub enum PartsCommand {
         List,
+    }
+}
+
+kernoid_runtime::commands! {
+    pub struct Crew {
+        /// Where it is written.
+        #[arg(long, short = 'b', default = "book", env = "CRANE_BOOK", global)]
+        book: PathBuf,
+        #[arg(command)]
+        command: CrewCommand,
+    }
+}
+
+kernoid_runtime::commands! {
+    pub enum CrewCommand {
+        List,
+        Add { name: String },
     }
 }
 
@@ -469,4 +497,36 @@ fn the_outline_says_all_of_it() {
     ] {
         assert!(outline.lines().any(|l| l == line), "{line}\n{outline}");
     }
+}
+
+#[test]
+fn a_commands_own_options_work_below_it() {
+    let crew = |book: &str| format!("Crew {{ what: Crew {{ book: \"{book}\", command: List }} }}");
+    assert_eq!(moved(&["crew", "list"]), crew("book"));
+    for args in [&["crew", "--book", "x", "list"][..], &["crew", "list", "--book", "x"], &["crew", "list", "-bx"]] {
+        assert_eq!(moved(args), crew("x"), "{args:?}");
+    }
+    assert_eq!(crane(&[("CRANE_BOOK", "y")], &["crew", "list"]).unwrap(), crew("y"));
+    // Not above it, nor beside it.
+    assert!(crane(&[], &["--book", "x", "crew", "list"]).unwrap_err().contains("unexpected option '--book'"));
+    assert!(crane(&[], &["parts", "--book", "x"]).unwrap_err().contains("unexpected option '--book'"));
+    for args in [["crew", "list", "-h"], ["help", "crew", "list"]] {
+        let help = crane(&[], &args).unwrap_err();
+        assert!(help.contains("-b, --book <BOOK>  Where it is written."), "{help}");
+    }
+}
+
+#[test]
+fn ranges_of_numbers() {
+    assert!(moved(&["tower", "--floors", "9"]).contains("floors: Some(9), depth: 5"));
+    assert!(crane(&[], &["tower", "--floors", "10"]).unwrap_err().contains("'10' for '--floors <FLOORS>': 1 to 9"));
+    assert!(crane(&[], &["tower", "--depth", "0"]).unwrap_err().contains("at least 1"));
+    let help = crane(&[], &["tower", "-h"]).unwrap_err();
+    assert!(help.contains("[1 to 9]") && help.contains("[at least 1] [default: 5]"), "{help}");
+}
+
+#[test]
+fn a_program_says_what_its_usage_errors_exit_with() {
+    let stop = |args: &[&str]| cli::read::<Crane>("crane", "1", args, |_| None).unwrap_err().with_usage_code(64).code;
+    assert_eq!((stop(&["-x"]), stop(&["-h"])), (64, 0));
 }

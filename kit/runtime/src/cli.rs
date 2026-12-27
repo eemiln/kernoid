@@ -54,6 +54,7 @@
 //! | `set` | a `bool` that is given as `true` or `false` |
 //! | `delimiter = ','` | one value may hold several |
 //! | `values = &["a", "b"]` | the only values allowed |
+//! | `range = 1..=65535` | the whole numbers allowed |
 //! | `requires = "other"`, `conflicts = "other"` | other fields of the command that must, or must not, be given too |
 //! | `overrides = "other"` | of two options of the command the one given last counts (`--color`, `--no-color`); with the field itself, it may be given again |
 //! | `required_unless = "other"` | an `Option` that must be given unless the other field is |
@@ -62,7 +63,7 @@
 //! | `trailing` | a positional `Vec` that takes everything from its first value on, options too (`ssh HOST COMMAND…`) |
 //! | `value_name = "PATH"` | the value's name in help |
 //! | `hide` | left out of help |
-//! | `global` | understood after every subcommand (only in the program's own struct) |
+//! | `global` | understood after every subcommand of the command, too |
 //! | `secret` | its value never appears in an error |
 //! | `command` | the field is the program's subcommand |
 //! | `flatten` | the field is a struct whose fields belong to this command |
@@ -85,6 +86,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt::{Display, Write as _},
     marker::PhantomData,
+    ops::{Bound, RangeBounds},
     path::PathBuf,
     process::ExitCode,
     str::FromStr,
@@ -105,6 +107,15 @@ pub struct Stop {
 }
 
 impl Stop {
+    /// The same, with `code` for arguments the program cannot use – where 2 means something else to its callers.
+    #[must_use]
+    pub fn with_usage_code(mut self, code: u8) -> Self {
+        if self.code != 0 {
+            self.code = code;
+        }
+        self
+    }
+
     /// Prints the text where it belongs; a closed pipe is no error.
     pub fn print(&self) -> ExitCode {
         use std::io::Write;
@@ -119,13 +130,18 @@ impl Stop {
 
 /// Reads the arguments and environment of this process; prints and exits for help, the version and errors.
 pub fn parse<T: Arguments>(name: &str, version: &str) -> T {
-    match read(name, version, std::env::args_os().skip(1), |name| std::env::var_os(name)) {
+    match try_parse(name, version) {
         Ok(read) => read,
         Err(stop) => {
             stop.print();
             std::process::exit(stop.code.into())
         }
     }
+}
+
+/// As [`parse`], for a program that ends by itself: what it returns otherwise is printed with [`Stop::print`].
+pub fn try_parse<T: Arguments>(name: &str, version: &str) -> Result<T, Stop> {
+    read(name, version, std::env::args_os().skip(1), |name| std::env::var_os(name))
 }
 
 /// Reads `arguments` (without the program's name), with `environment` to look variables up.
@@ -244,6 +260,8 @@ pub struct Arg {
     pub env: Option<&'static str>,
     pub default: Option<&'static str>,
     pub values: Option<&'static [&'static str]>,
+    /// The smallest and the largest whole number.
+    pub range: Option<(Option<i128>, Option<i128>)>,
     pub requires: Vec<&'static str>,
     pub conflicts: Vec<&'static str>,
     pub delimiter: Option<char>,
@@ -368,6 +386,18 @@ impl Command {
         self
     }
 
+    /// The options understood below this command: its own global ones, and those of the commands above it.
+    fn globals(&self, above: &[Arg]) -> Vec<Arg> {
+        let mut all: Vec<Arg> = self.args.iter().filter(|arg| arg.global).cloned().collect();
+        let own = all.len();
+        for arg in above {
+            if !all[..own].iter().any(|own| own.id == arg.id || (own.long.is_some() && own.long == arg.long)) {
+                all.push(arg.clone());
+            }
+        }
+        all
+    }
+
     fn subcommand(&self, name: &str) -> Option<&Command> {
         self.subcommands.iter().find(|command| command.name == name || command.aliases.contains(&name))
     }
@@ -395,6 +425,7 @@ impl Command {
                 for (said, text) in [
                     (arg.short.is_some(), format!(" -{}", arg.short.unwrap_or_default())),
                     (arg.required, " required".into()),
+                    (arg.range.is_some(), format!(" range={}", arg.allowed().unwrap_or_default().replace(' ', "-"))),
                     (arg.switch, " switch".into()),
                     (arg.repeated, " repeated".into()),
                     (arg.delimiter.is_some(), format!(" delimiter={}", arg.delimiter.unwrap_or_default())),
@@ -425,7 +456,7 @@ impl Command {
         self.args.iter().find(|arg| arg.id == id).unwrap_or_else(|| panic!("{} has no argument {id}", self.name))
     }
 
-    /// The help of the command called as `path`; `globals` are the program's own options.
+    /// The help of the command called as `path`; `globals` are the options of the commands above it.
     fn help(&self, path: &str, globals: &[Arg], version: bool) -> String {
         let mut out = String::new();
         for paragraph in &self.help {
@@ -546,6 +577,7 @@ impl Arg {
             env: None,
             default: None,
             values: None,
+            range: None,
             requires: Vec::new(),
             conflicts: Vec::new(),
             delimiter: None,
@@ -576,6 +608,23 @@ impl Arg {
             return name.to_owned();
         }
         self.long.as_deref().unwrap_or(self.id).replace('-', "_").to_uppercase()
+    }
+
+    fn in_range(&self, raw: &OsStr) -> Result<(), String> {
+        let (Some((from, to)), Some(allowed)) = (self.range, self.allowed()) else { return Ok(()) };
+        let number: Option<i128> = raw.to_str().and_then(|text| text.parse().ok());
+        let within = |n: i128| from.is_none_or(|from| n >= from) && to.is_none_or(|to| n <= to);
+        if number.is_some_and(within) { Ok(()) } else { Err(allowed) }
+    }
+
+    /// Its range in words.
+    fn allowed(&self) -> Option<String> {
+        match self.range? {
+            (Some(from), Some(to)) => Some(format!("{from} to {to}")),
+            (Some(from), None) => Some(format!("at least {from}")),
+            (None, Some(to)) => Some(format!("at most {to}")),
+            (None, None) => None,
+        }
     }
 
     /// Whether `raw`, which begins with `-`, is a value of it all the same.
@@ -610,6 +659,9 @@ impl Arg {
         };
         if let Some(values) = self.values {
             note(format!("[one of: {}]", values.join(", ")));
+        }
+        if let Some(range) = self.allowed() {
+            note(format!("[{range}]"));
         }
         if let Some(env) = self.env {
             note(format!("[env: {env}]"));
@@ -651,6 +703,22 @@ impl Arg {
     #[must_use]
     pub fn values(mut self, values: &'static [&'static str]) -> Self {
         self.values = Some(values);
+        self
+    }
+
+    #[must_use]
+    pub fn range(mut self, range: impl RangeBounds<i128>) -> Self {
+        let from = match range.start_bound() {
+            Bound::Included(from) => Some(*from),
+            Bound::Excluded(before) => Some(before + 1),
+            Bound::Unbounded => None,
+        };
+        let to = match range.end_bound() {
+            Bound::Included(to) => Some(*to),
+            Bound::Excluded(after) => Some(after - 1),
+            Bound::Unbounded => None,
+        };
+        self.range = Some((from, to));
         self
     }
 
@@ -870,7 +938,7 @@ struct Reader<'a> {
     environment: &'a dyn Fn(&str) -> Option<OsString>,
     /// An argument looked at and not taken.
     back: Option<OsString>,
-    /// Values of the program's own options given after a subcommand.
+    /// Values of a command's global options given after a subcommand of it.
     globals: Vec<(&'static str, Option<OsString>)>,
 }
 
@@ -942,7 +1010,6 @@ impl Reader<'_> {
     /// Reads the arguments of one command, and of the subcommand they lead to.
     fn command(&mut self, command: &Command, path: &str, globals: &[Arg]) -> Result<Matches, Stop> {
         let root = path == self.name;
-        let own_globals: Vec<Arg> = command.args.iter().filter(|a| a.global).cloned().collect();
         let error = |message: &str| usage_error(command, path, message);
         let help = |code| Stop { text: command.help(path, globals, root), code };
         let mut matches = Matches::default();
@@ -970,9 +1037,9 @@ impl Reader<'_> {
                             .unwrap_or_default();
                         return Err(error(&format!("unrecognized subcommand '{name}'{hint}")));
                     };
-                    let below = if root { own_globals.as_slice() } else { globals };
+                    let below = command.globals(globals);
                     let path = format!("{path} {}", found.name);
-                    let inner = self.command(found, &path, below)?;
+                    let inner = self.command(found, &path, &below)?;
                     matches.subcommand = Some((found.id.clone(), Box::new(inner)));
                     break;
                 }
@@ -997,9 +1064,11 @@ impl Reader<'_> {
         if !command.subcommands.is_empty() && !command.subcommand_optional && matches.subcommand.is_none() {
             return Err(help(2));
         }
-        if root {
-            for (id, value) in std::mem::take(&mut self.globals) {
+        for (id, value) in std::mem::take(&mut self.globals) {
+            if command.args.iter().any(|arg| arg.global && arg.id == id) {
                 matches.values.insert(id, Vec::from_iter(value));
+            } else {
+                self.globals.push((id, value));
             }
         }
         self.complete(command, &mut matches).map_err(|message| error(&message))?;
@@ -1008,18 +1077,17 @@ impl Reader<'_> {
 
     /// `help [COMMAND]…`
     fn help_of(&mut self, command: &Command, path: &str, globals: &[Arg], root: bool) -> Stop {
-        let own: Vec<Arg> = command.args.iter().filter(|a| a.global).cloned().collect();
-        let below = if root { own.as_slice() } else { globals };
-        let (mut at, mut path) = (command, path.to_owned());
+        let (mut at, mut path, mut globals) = (command, path.to_owned(), globals.to_vec());
         for name in &mut *self.arguments {
             let Some(found) = at.subcommand(&name.to_string_lossy()) else {
                 return usage_error(at, &path, &format!("unrecognized subcommand '{}'", name.to_string_lossy()));
             };
             let _ = write!(path, " {}", found.name);
+            globals = at.globals(&globals);
             at = found;
         }
         let top = std::ptr::eq(at, command);
-        Stop { text: at.help(&path, if top { globals } else { below }, root && top), code: 0 }
+        Stop { text: at.help(&path, &globals, root && top), code: 0 }
     }
 
     /// One argument that begins with `-`: a long option, or short ones.
@@ -1122,7 +1190,8 @@ impl Reader<'_> {
                 None => return Err(format!("a value is required for '{label}'")),
             },
         };
-        if globals.iter().any(|global| global.id == arg.id) {
+        let own = command.args.iter().any(|own| own.id == arg.id);
+        if !own && globals.iter().any(|global| global.id == arg.id) {
             self.globals.push((arg.id, raw));
             return Ok(());
         }
@@ -1195,7 +1264,7 @@ impl Reader<'_> {
             for raw in matches.get(arg.id) {
                 let allowed = arg.values.is_none_or(|values| values.iter().any(|value| raw == *value));
                 let result = if allowed {
-                    (arg.check)(raw)
+                    (arg.check)(raw).and_then(|()| arg.in_range(raw))
                 } else {
                     Err(format!("one of: {}", arg.values.unwrap_or_default().join(", ")))
                 };
