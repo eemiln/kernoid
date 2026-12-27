@@ -140,6 +140,9 @@ class MailLocalizationsEn extends MailLocalizations {
   }
 
   @override
+  String get linkInvalid => 'This link leads to no valid address and is not opened.';
+
+  @override
   String get linkIsInternational =>
       'The name of this site has letters outside of a–z. Some of them look just like others: check that it is the site you expect.';
 

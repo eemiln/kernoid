@@ -56,13 +56,15 @@ class _HtmlBodyState extends State<HtmlBody> {
     }
     if (uri.scheme != 'https' && uri.scheme != 'http') return;
     final l = AppLocalizations.of(context);
+    final target = LinkTarget.of(uri);
+    if (target == null) return KToast.show(context, l.mailText.linkInvalid);
     final open = await showKDialog<bool>(
       context,
       builder: (context) => KDialog(
         title: l.mailText.openLink,
         scrollable: true,
         // The address itself: the text of a link may say anything.
-        content: _Target(LinkTarget.of(uri)),
+        content: _Target(target),
         actions: [
           KButton(tone: KTone.quiet, onPressed: () => Navigator.of(context).pop(false), label: l.cancel),
           KButton(

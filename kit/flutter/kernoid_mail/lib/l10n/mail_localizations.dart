@@ -332,6 +332,12 @@ abstract class MailLocalizations {
   /// **'What stands before the “@” in this address is not the site. It leads to {host}.'**
   String linkHasUser(String host);
 
+  /// No description provided for @linkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This link leads to no valid address and is not opened.'**
+  String get linkInvalid;
+
   /// No description provided for @linkIsInternational.
   ///
   /// In en, this message translates to:

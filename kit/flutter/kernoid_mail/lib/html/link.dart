@@ -6,18 +6,34 @@ import 'dart:convert';
 class LinkTarget {
   LinkTarget._(this.uri, this.host, this.hasUser);
 
-  factory LinkTarget.of(Uri uri) {
+  /// Null for an address whose site has no name that can be one: with a sign in it that ends the name for others, is
+  /// not seen or turns the text around, nobody can tell where it leads.
+  static LinkTarget? of(Uri uri) {
     var host = uri.host;
-    try {
-      // Dart keeps characters outside of ASCII with percent signs.
-      host = Uri.decodeComponent(host);
-    } on ArgumentError {
-      // Shown as it is.
-    } on FormatException {
-      // The same.
+    // The brackets of an address of IPv6 are gone here; in a name a colon has a percent sign.
+    if (!host.contains(':')) {
+      try {
+        // Dart keeps characters outside of ASCII with percent signs.
+        host = Uri.decodeComponent(host);
+      } on ArgumentError {
+        return null;
+      } on FormatException {
+        return null;
+      }
+      if (!_name.hasMatch(host)) return null;
+    } else if (!_address6.hasMatch(host)) {
+      return null;
     }
     return LinkTarget._(uri, host.split('.').map(_readable).join('.'), uri.userInfo.isNotEmpty);
   }
+
+  /// Letters, marks and digits of any script, but none that is blank or not drawn at all, or only another width of one
+  /// of ASCII.
+  static final _name = RegExp(
+    r'^(?:(?![\p{Default_Ignorable_Code_Point}\uFF00-\uFFEF])[\p{L}\p{M}\p{N}._-])+$',
+    unicode: true,
+  );
+  static final _address6 = RegExp(r'^[0-9a-fA-F:.]+$');
 
   final Uri uri;
 
@@ -39,7 +55,8 @@ class LinkTarget {
 
 String _readable(String label) {
   if (!label.toLowerCase().startsWith('xn--') || label.length > 63) return label;
-  return decodePunycode(label.substring(4)) ?? label;
+  final readable = decodePunycode(label.substring(4));
+  return readable != null && LinkTarget._name.hasMatch(readable) ? readable : label;
 }
 
 /// The label `text` stands for (RFC 3492, 6.2), without its `xn--`; null for what is none, or has characters that are

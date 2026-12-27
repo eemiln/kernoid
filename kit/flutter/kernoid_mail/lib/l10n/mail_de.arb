@@ -40,6 +40,7 @@
   "openLink": "Diesen Link öffnen?",
   "linkLeadsTo": "Dieser Link führt zu",
   "linkHasUser": "Was in dieser Adresse vor dem „@“ steht, ist nicht die Website. Sie führt zu {host}.",
+  "linkInvalid": "Dieser Link führt zu keiner gültigen Adresse und wird nicht geöffnet.",
   "linkIsInternational": "Der Name dieser Website enthält Buchstaben außerhalb von a–z. Manche sehen genauso aus wie andere: Prüfe, ob es die Website ist, die du erwartest.",
   "asText": "Als Text",
   "asHtml": "Formatiert",

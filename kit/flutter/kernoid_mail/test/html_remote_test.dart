@@ -174,6 +174,48 @@ void main() {
       });
     }
 
+    for (final (name, host) in [
+      ('a slash', 'bank.example%2Flogin.evil.example'),
+      ('an @', 'bank.example%40evil.example'),
+      ('a space', 'bank.example%20evil.example'),
+      ('a wide space', 'bank.example\u3000evil.example'),
+      ('a break', 'bank.example%0Aevil.example'),
+      ('a control character', 'bank%C2%85.example'),
+      ('one that turns the direction', '\u202Eelpmaxe.knab.example'),
+      ('one that is not seen', 'ba\u200Bnk.example'),
+      ('a blank letter', 'bank.example\u3164.evil.example'),
+      ('a sign like a slash', 'bank.example\u2215login.evil.example'),
+      ('a sign like an @', 'bank.example\uFF20evil.example'),
+      ('a colon', 'bank.example%3A443.evil.example'),
+      ('a percent sign', 'bank.example%252Fevil.example'),
+      ('nothing that can be read', 'bank%FF.example'),
+    ]) {
+      testWidgets('does not come up for a site with $name in its name', (tester) async {
+        await open(tester, 'https://$host/x');
+        expect(find.byKey(const ValueKey('open-link')), findsNothing);
+        expect(find.byKey(const ValueKey('link-host')), findsNothing);
+        expect(find.textContaining('evil', findRichText: true), findsNothing);
+        expect(find.text('This link leads to no valid address and is not opened.'), findsOneWidget);
+        await tester.pumpAndSettle(const Duration(seconds: 5));
+      });
+    }
+
+    for (final (host_, shown) in [
+      ('m\u00FCnchen.example', 'm\u00FCnchen.example'),
+      ('xn--mnchen-3ya.example', 'm\u00FCnchen.example'),
+      ('a_b-c.example', 'a_b-c.example'),
+      ('192.0.2.1', '192.0.2.1'),
+      ('[2001:db8::1]', '2001:db8::1'),
+      ('\u0939\u093F\u0928\u094D\u0926\u0940.example', '\u0939\u093F\u0928\u094D\u0926\u0940.example'),
+      // A heart: not shown as one, but it leads where it says.
+      ('xn--qei.example', 'xn--qei.example'),
+    ]) {
+      testWidgets('comes up for $host_', (tester) async {
+        await open(tester, 'https://$host_/x');
+        expect(host(tester), shown);
+      });
+    }
+
     testWidgets('fits a very long address', (tester) async {
       await open(tester, 'https://example.org/${'a' * 9000}');
       expect(tester.takeException(), isNull);
