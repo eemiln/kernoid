@@ -13,7 +13,14 @@ an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::dev
 kernoid-accounts takes what is kept (`account::Keep`),
 `Identity::active_service` when the token was issued. `Identity::add_openpgp_key`, `retire_openpgp_key`, `set_openpgp_key_copy`,
 `remove_openpgp_key_copy` and `set_mail_e2e` take the login (`LoggedIn`), `IdentityError` has `SessionRequired`, and the events
-`AccountEvent::OpenPgpKeyAdded`, `OpenPgpKeyRetired` and `MailE2eSet` have `login`.
+`AccountEvent::OpenPgpKeyAdded`, `OpenPgpKeyRetired` and `MailE2eSet` have `login`. `AccountEvent::PasswordChanged` says what
+was kept (`Option<Keep>`), and `AccountEvent::AppLoginsEnded` is new: a `match` over all events needs both.
+
+**Before the update: back up, and stop all processes of the old version** before the new one starts. 0.11 starts with the new
+schema, but once 0.12 has ended an account's app logins – as the command below does – or kept them with a new password, 0.11 answers `503` to
+every change of that account; and an account that 0.11 deactivates after the migration keeps its tokens. The way back to 0.11 is the
+backup. While `kernoid migrate` runs, logins of apps may wait: a fraction of a second as a rule, 12 seconds in a test with half a
+million refresh tokens on a busy computer.
 
 **Required after the update: end the logins of apps on people's devices.** The update ends no login except those of
 accounts that are deactivated: whoever took one before keeps it (see Security). Once **all** processes of the old version

@@ -254,12 +254,14 @@ it says what to do besides migrating. Then:
 3. Start the new version.
 
 While the migration runs, processes of the old version keep running against the new schema; a release whose
-migrations the old version cannot work with says so in the changelog, and then the old processes stop first. Before 1.0 upgrades are not
-checked with every release.
+migrations the old version cannot work with says so in the changelog, and then the old processes stop first. So it is from
+0.11 to 0.12; the operator replaces them pod by pod, so deactivate no account until all pods are new. Before 1.0 upgrades are
+not checked with every release.
 
 **Back to the version before.** Migrations go forward only, and `kernoid migrate` of an older version refuses a schema it
-does not know. Processes of the version before may go on with the new schema for a while, as during an upgrade; to stay
-there, restore the backup of step 1 and start the old version. What came in after that backup – mail above all – is
+does not know. Its processes may start with the new schema all the same, but cannot change what the new version has written
+something new about: with 0.11, every change of an account whose app logins 0.12 ended fails with `503`. So the way back is to
+restore the backup of step 1 and start the old version. What came in after that backup – mail above all – is
 lost with it, so look at the new version first: `GET /readyz`, a login, a message in and out. If you upgrade at a
 quiet hour and hold port 25 closed until then, other servers keep their mail and send it again.
 
