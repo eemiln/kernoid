@@ -373,11 +373,25 @@ pub(crate) fn redirect_allowed(registered: &str, given: &str) -> bool {
     registered == given || matches!((loopback(registered), loopback(given)), (Some(a), Some(b)) if a == b)
 }
 
-/// Whether an answer to this redirect URI goes to a program on the person's device – a private scheme or a loopback
-/// address – instead of a web site, whose name and certificate say who gets it: of those kernoid registers
-/// ([`crate::application::valid_redirect_uri`]), all but `https`.
+/// Whether an answer to this redirect URI goes to a program on the person's device instead of a web site, whose name and
+/// certificate say who gets it. Only `https` to another machine is one: a private scheme, `localhost` and the names below
+/// it (RFC 6761, 6.3) and the addresses of the machine itself are whichever program's took them, with TLS or without.
 fn answers_on_the_device(redirect_uri: &str) -> bool {
-    !url::Url::parse(redirect_uri).is_ok_and(|uri| uri.scheme() == "https")
+    // The unspecified address reaches the machine itself, too.
+    let own_v4 = |ip: std::net::Ipv4Addr| ip.is_loopback() || ip.is_unspecified();
+    let Ok(uri) = url::Url::parse(redirect_uri) else { return true };
+    if uri.scheme() != "https" {
+        return true;
+    }
+    match uri.host() {
+        Some(url::Host::Domain(name)) => {
+            let name = name.strip_suffix('.').unwrap_or(name);
+            name.rsplit('.').next().is_some_and(|last| last.eq_ignore_ascii_case("localhost"))
+        }
+        Some(url::Host::Ipv4(ip)) => own_v4(ip),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback() || ip.is_unspecified() || ip.to_ipv4_mapped().is_some_and(own_v4),
+        None => true,
+    }
 }
 
 /// The host of a loopback redirect URI and what follows its authority (`/` for nothing), leaving out the port. Read as
@@ -1498,6 +1512,44 @@ mod tests {
     fn scope_lists() {
         assert_eq!(scopes(" openid  email openid profile "), ["openid", "email", "profile"]);
         assert_eq!(scopes(&"x ".repeat(100)).len(), 1);
+    }
+
+    #[test]
+    fn https_to_the_device_itself_is_no_web_site() {
+        for uri in [
+            "org.example.app:/callback",
+            "http://127.0.0.1:53817/cb",
+            "https://localhost/cb",
+            "https://LOCALHOST:8443/cb",
+            "https://localhost./cb",
+            "https://notes.localhost/cb",
+            "https://notes.localhost.:8443/cb",
+            "https://127.0.0.1/cb",
+            "https://127.0.0.1./cb",
+            "https://127.8.9.10:8443/cb",
+            "https://127.1/cb",
+            "https://2130706433/cb",
+            "https://[::1]:8443/cb",
+            "https://[::ffff:127.0.0.1]/cb",
+            "https://[::ffff:7f08:90a]/cb",
+            "https://0.0.0.0:8443/cb",
+            "https://[::]/cb",
+            "https://[::ffff:0.0.0.0]/cb",
+            "not a URI",
+        ] {
+            assert!(answers_on_the_device(uri), "{uri}");
+        }
+        for uri in [
+            "https://app.example.org/cb",
+            "https://localhost.example.org/cb",
+            "https://notlocalhost/cb",
+            "https://10.0.0.5/cb",
+            "https://128.0.0.1/cb",
+            "https://[2001:db8::1]/cb",
+            "https://[::ffff:10.0.0.5]/cb",
+        ] {
+            assert!(!answers_on_the_device(uri), "{uri}");
+        }
     }
 
     #[test]

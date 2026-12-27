@@ -1327,7 +1327,14 @@ async fn an_application_named_like_kernoids_own_asks_for_consent(pool: PgPool) {
 #[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
 async fn an_earlier_consent_does_not_confirm_a_login_of_a_program_on_the_device(pool: PgPool) {
     let setup = setup(&pool, Key::random().unwrap()).await;
-    let local = ["org.example.notes:/callback", "http://127.0.0.1/callback", "http://notes.localhost:5173/callback"];
+    let local = [
+        "org.example.notes:/callback",
+        "http://127.0.0.1/callback",
+        "http://notes.localhost:5173/callback",
+        "https://localhost:8443/callback",
+        "https://notes.localhost/callback",
+        "https://[::1]:8443/callback",
+    ];
     let redirects: Vec<String> = local.iter().chain([&CALLBACK]).map(|uri| (*uri).to_owned()).collect();
     let (notes, _) = setup
         .oidc
