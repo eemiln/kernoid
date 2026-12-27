@@ -11,6 +11,8 @@ It is not an async runtime: `serve` runs on tokio.
 | `read` | settings from a TOML file, overridden by environment variables of any prefix (`read`, `text_of`); brings `secret` |
 | `secret` | `Secret`, a setting that does not appear in logs |
 | `logging` | a `tracing` subscriber: spans with their fields, a filter of targets and levels (`RUST_LOG`), lines as text or JSON, records of the `log` crate, hooks for exporters |
+| `net` | `IpNet`, a network such as `10.0.0.0/8` or `fd00::/8`: read from settings, asked whether an address lies in it – IPv4 in IPv6 (`::ffff:10.1.2.3`) included |
+| `system` | the user's folders – `home_dir`, `data_dir`, `config_dir`, `cache_dir` – and `host_name` |
 | `serve` | HTTP/1.1 and HTTP/2, plain or over TLS: a listener with bounded connections and an orderly end, the client's address behind trusted proxies, what one address may ask, certificates from files that are renewed |
 
 ```rust

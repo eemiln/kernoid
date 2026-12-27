@@ -2311,7 +2311,6 @@ dependencies = [
 name = "kernoid-config"
 version = "0.11.0"
 dependencies = [
- "ipnet",
  "kernoid-runtime",
  "serde",
  "thiserror",
@@ -2534,7 +2533,6 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "hmac 0.13.0",
- "ipnet",
  "jiff",
  "jiff-sqlx",
  "kernoid-accounts",
@@ -2543,6 +2541,7 @@ dependencies = [
  "kernoid-mime",
  "kernoid-platform",
  "kernoid-privacy",
+ "kernoid-runtime",
  "kernoid-sieve",
  "kernoid-store",
  "serde",
@@ -2691,7 +2690,6 @@ version = "0.11.0"
 dependencies = [
  "axum",
  "http-body-util",
- "ipnet",
  "jiff",
  "kernoid-blob",
  "kernoid-config",
@@ -2741,7 +2739,6 @@ dependencies = [
  "axum",
  "http-body-util",
  "hyper-util",
- "ipnet",
  "log",
  "rustls",
  "rustls-pki-types",

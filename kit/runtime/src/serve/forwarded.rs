@@ -18,7 +18,8 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use ipnet::IpNet;
+
+use crate::IpNet;
 
 pub use crate::ForwardedHeaders;
 
@@ -67,7 +68,7 @@ fn tell_of_other_headers(peer: Option<IpAddr>, headers: &HeaderMap, listener: &L
 }
 
 fn trusted(address: IpAddr, proxies: &[IpNet]) -> bool {
-    proxies.iter().any(|net| net.contains(&address))
+    proxies.iter().any(|net| net.contains(address))
 }
 
 /// The host a request names, without port: `Host`, or the request's target – HTTP/2 has it in `:authority` and mostly
@@ -234,6 +235,16 @@ mod tests {
         assert_eq!(client, Client { address: ip("198.51.100.7"), host: Some("mail.example.org".into()), https: false });
         // Without a known peer nothing is trusted either.
         assert_eq!(resolve(None, &forged, &listener(&["0.0.0.0/0"])).host.as_deref(), Some("mail.example.org"));
+    }
+
+    /// A socket for both families shows a proxy over IPv4 in IPv6.
+    #[test]
+    fn a_trusted_proxy_over_ipv4_on_a_socket_for_ipv6() {
+        let map = headers(&[("host", "10.0.0.1"), ("x-forwarded-for", "203.0.113.9")]);
+        let client = resolve(Some(ip("::ffff:10.0.0.1")), &map, &listener(&["10.0.0.0/8"]));
+        assert_eq!(client.address, ip("203.0.113.9"));
+        let other = resolve(Some(ip("::ffff:11.0.0.1")), &map, &listener(&["10.0.0.0/8"]));
+        assert_eq!(other.address, ip("::ffff:11.0.0.1"));
     }
 
     #[test]

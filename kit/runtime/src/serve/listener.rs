@@ -37,7 +37,6 @@ use hyper_util::{
     server::conn::auto::Builder,
     service::TowerToHyperService,
 };
-use ipnet::IpNet;
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     net::{TcpListener, TcpStream},
@@ -46,6 +45,8 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower_http::add_extension::{AddExtension, AddExtensionLayer};
+
+use crate::IpNet;
 
 /// Longest a TLS handshake may take.
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -155,7 +156,7 @@ struct Place(Arc<Open>, IpAddr);
 impl Open {
     fn enter(self: &Arc<Self>, address: IpAddr, limits: &Connections) -> Result<Place, &'static str> {
         let address = address.to_canonical();
-        let proxy = limits.proxies.iter().any(|network| network.contains(&address));
+        let proxy = limits.proxies.iter().any(|network| network.contains(address));
         let address = scope(address);
         let mut open = self.0.lock().expect("no panic while held");
         let (total, by_address) = &mut *open;

@@ -7,10 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ipnet::IpNet;
 use kernoid_config::Blob;
 use kernoid_runtime::{
-    ForwardedHeaders, LogFormat, Secret, Tls, bail,
+    ForwardedHeaders, IpNet, LogFormat, Secret, Tls, bail,
     error::{self, Context},
 };
 use serde::Deserialize;

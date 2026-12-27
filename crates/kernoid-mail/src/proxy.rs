@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-pub use ipnet::IpNet;
+pub use kernoid_runtime::IpNet;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// How long a proxy has to send its header; it sends it at once.
@@ -60,7 +60,7 @@ impl Proxies {
     /// trusted proxy; a proxy that speaks for itself (its own checks) is its own client.
     pub async fn client(&self, stream: &mut (impl AsyncRead + Unpin), peer: IpAddr) -> Result<IpAddr, Refused> {
         let peer = peer.to_canonical();
-        if !self.0.iter().any(|net| net.contains(&peer)) {
+        if !self.0.iter().any(|net| net.contains(peer)) {
             return Ok(peer);
         }
         let named = tokio::time::timeout(TIMEOUT, header(stream)).await.map_err(|_| Refused::Timeout)??;

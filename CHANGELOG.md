@@ -13,6 +13,17 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   compresses – ZIP exports, SAML requests, status lists – is as small as zlib's level 6 makes it. Inflating is many times
   faster, and `deflate::Inflater` inflates a stream of any size as it is read. New: `deflate::zlib` (RFC 1950) and
   `deflate::gzip` (RFC 1952), each with `deflate` and `inflate_at_most`, and `checksum` (CRC-32, Adler-32).
+- **kernoid-runtime:** the feature `system` – the user's folders (`system::{home_dir, data_dir, config_dir, cache_dir}`,
+  the same as the crate `dirs` gives) and `system::host_name` – and the feature `net` with `IpNet`, a network such as
+  `10.0.0.0/8` or `fd00::/8`.
+
+### Changed
+
+- **Networks in the settings** (`http.trusted_proxies`, `mail.trusted_proxies`) are read by kernoid's own `IpNet`, no
+  longer by the crate `ipnet`. They mean the same, with two differences: an IPv4 address with a leading zero
+  (`010.0.0.0/8`) is refused, and a network of IPv4 written in IPv6 (`::ffff:10.0.0.0/104`) holds its IPv4 addresses.
+  `kernoid_mail::proxy::IpNet`, `serve::Listener` and `serve::Connections` have the new type; `contains` takes the
+  address itself.
 
 ## [0.11.0] – 2026-12-26
 

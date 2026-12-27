@@ -535,7 +535,7 @@
    "layer": "kit",
    "area": "foundation",
    "licence": "MIT",
-   "description": "kernoid's encodings, each a feature: base16/32/64, BER, CBOR, DER, X.509 with PEM, deflate, ZIP, IDNA, percent-encoding and forms, protocol buffers, QR codes, quoted-printable",
+   "description": "kernoid's encodings, each a feature: base16/32/64, BER, CBOR, DER, X.509 with PEM, deflate, zlib, gzip, ZIP, IDNA, percent-encoding and forms, protocol buffers, QR codes, quoted-printable",
    "path": "kit/codec",
    "default": [],
    "features": [
@@ -559,7 +559,7 @@
     {
      "name": "deflate",
      "enables": [],
-     "note": "Raw deflate (RFC 1951), compressing and inflating with a limit (`deflate`)."
+     "note": "Deflate (RFC 1951), raw, as zlib (RFC 1950) or gzip (RFC 1952): compressing, inflating with a limit or as it is read (`deflate`); CRC-32 and Adler-32 (`checksum`)."
     },
     {
      "name": "der",
@@ -635,10 +635,6 @@
    ],
    "optional": [],
    "external": [
-    {
-     "name": "ipnet",
-     "optional": false
-    },
     {
      "name": "serde",
      "optional": false
@@ -1473,6 +1469,7 @@
     "kernoid-mime",
     "kernoid-platform",
     "kernoid-privacy",
+    "kernoid-runtime",
     "kernoid-sieve",
     "kernoid-store"
    ],
@@ -1492,10 +1489,6 @@
     },
     {
      "name": "hmac",
-     "optional": false
-    },
-    {
-     "name": "ipnet",
      "optional": false
     },
     {
@@ -2227,10 +2220,6 @@
      "optional": false
     },
     {
-     "name": "ipnet",
-     "optional": true
-    },
-    {
      "name": "jiff",
      "optional": false
     },
@@ -2337,7 +2326,7 @@
    "layer": "kit",
    "area": "blocks",
    "licence": "MIT",
-   "description": "What every program needs to run, each a feature: its command line, settings from TOML and the environment, errors with context, logs, and serving HTTP",
+   "description": "What every program needs to run, each a feature: its command line, settings from TOML and the environment, errors with context, logs, the system's folders, and serving HTTP",
    "path": "kit/runtime",
    "default": [],
    "features": [
@@ -2357,6 +2346,11 @@
      "note": "What a program says about itself: a `tracing` subscriber (`logging`). `log` is, in kernoid-core, the log of events."
     },
     {
+     "name": "net",
+     "enables": [],
+     "note": "Networks of addresses (`IpNet`), as settings name them."
+    },
+    {
      "name": "read",
      "enables": [
       "secret"
@@ -2370,8 +2364,15 @@
     },
     {
      "name": "serve",
-     "enables": [],
+     "enables": [
+      "net"
+     ],
      "note": "Serving HTTP, plain or over TLS (`serve`): the listener, clients behind proxies, certificates from files."
+    },
+    {
+     "name": "system",
+     "enables": [],
+     "note": "The folders of the user and the computer's name (`system`)."
     }
    ],
    "depends": [],
@@ -2390,11 +2391,11 @@
      "optional": true
     },
     {
-     "name": "ipnet",
+     "name": "log",
      "optional": true
     },
     {
-     "name": "log",
+     "name": "rustix",
      "optional": true
     },
     {

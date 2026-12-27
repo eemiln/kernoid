@@ -32,9 +32,8 @@ kernoid-spaces = { version = "0.11.0", path = "../../kit/spaces", default-featur
 tokio = { version = "1.54.1", features = ["rt"], optional = true }
 tower = { version = "0.5.3", features = ["util"], optional = true }
 # The feature `program`.
-ipnet = { version = "2.12.2", features = ["serde"], optional = true }
 kernoid-config = { version = "0.11.0", path = "../kernoid-config", optional = true }
-kernoid-runtime = { version = "0.11.0", path = "../../kit/runtime", features = ["cli", "error", "logging", "read", "serve"], optional = true }
+kernoid-runtime = { version = "0.11.0", path = "../../kit/runtime", features = ["cli", "error", "logging", "net", "read", "serve"], optional = true }
 thiserror = { version = "2.0.21", optional = true }
 tokio-rustls = { version = "0.26.6", default-features = false, optional = true }
 tokio-util = { version = "0.7.20", optional = true }
@@ -50,7 +49,6 @@ program = [
     "sqlite",
     "kernoid-blob/s3",
     "kernoid-crypt/secret",
-    "dep:ipnet",
     "dep:kernoid-config",
     "dep:kernoid-runtime",
     "dep:sqlx",

@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use kernoid_runtime::{ForwardedHeaders, LogFormat, Secret, Tls, read, text_of};
+use kernoid_runtime::{ForwardedHeaders, IpNet, LogFormat, Secret, Tls, read, text_of};
 use serde::Deserialize;
 
 /// Prefix of environment variables that override configuration keys.
@@ -281,7 +281,7 @@ pub struct Mail {
     /// client's address on by the PROXY protocol, version 1 or 2. From them the header is required; from anyone else it
     /// is not understood.
     #[serde(default)]
-    pub trusted_proxies: Vec<ipnet::IpNet>,
+    pub trusted_proxies: Vec<IpNet>,
     /// Certificates for SMTP, IMAP and POP3 from files – when a reverse proxy holds them (e.g. Caddy's); read again
     /// when they change. Without it, the mail protocols use ACME's or `http.tls`.
     pub tls: Option<Tls>,
@@ -464,7 +464,7 @@ pub struct Http {
     /// Reverse proxies (addresses or networks, e.g. `10.0.0.0/8`) whose forwarded headers are believed. From anyone else
     /// they are ignored – a client must not choose the host or address kernoid sees.
     #[serde(default)]
-    pub trusted_proxies: Vec<ipnet::IpNet>,
+    pub trusted_proxies: Vec<IpNet>,
     /// Which headers those proxies set. The others are not read: a proxy passes them on as the client sent them.
     #[serde(default)]
     pub forwarded_headers: ForwardedHeaders,

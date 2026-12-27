@@ -10,6 +10,8 @@
 //! | `read` | `read`, `text_of`: settings from a TOML file and environment variables; brings `secret` |
 //! | `secret` | `Secret`: a setting that `Debug` does not print |
 //! | `logging` | `logging`: a `tracing` subscriber that writes text or JSON, with a filter of targets and levels |
+//! | `net` | [`IpNet`]: a network of IPv4 or IPv6 addresses, read from settings and asked for an address |
+//! | `system` | [`system`]: the user's folders for data, settings and caches, the computer's name |
 //! | `serve` | `serve`: HTTP, plain or over TLS, clients behind proxies, what one address may ask, certificates from files |
 //!
 //! The settings of `serve` ([`Tls`], [`ForwardedHeaders`]) and of `logging` ([`LogFormat`]) are there with `read`, too,
@@ -21,6 +23,8 @@ pub mod cli;
 pub mod error;
 #[cfg(feature = "logging")]
 pub mod logging;
+#[cfg(feature = "net")]
+mod net;
 #[cfg(feature = "read")]
 pub mod read;
 #[cfg(feature = "secret")]
@@ -28,7 +32,11 @@ mod secret;
 #[cfg(feature = "serve")]
 pub mod serve;
 mod settings;
+#[cfg(feature = "system")]
+pub mod system;
 
+#[cfg(feature = "net")]
+pub use net::{IpNet, IpNetError};
 #[cfg(feature = "read")]
 pub use read::{read, text_of};
 #[cfg(feature = "secret")]
