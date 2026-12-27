@@ -348,7 +348,7 @@ would not be able to read what comes in from then on. So a key on the account pa
 replace it, as below, before they switch anything on. There is no earlier key to open then.
 
 A key that was replaced before the update stays replaced. The person notices when their recovery code or passkey does not
-unlock the key; the web app says so if the code opens an earlier key. The audit log has the event
+unlock the key; the web app says so if the code or passkey opens an earlier key. The audit log has the event
 `account.openpgp_key_added` with the fingerprint and, for keys made since the update, under `login` what whoever made it was logged in
 with: `session`, `app` with its application, `app_password` with its id, or `password`. `account.mail_e2e_set` says the same of
 encryption of mail switched on or off; before the update an app's login could do that, too.
@@ -356,9 +356,14 @@ encryption of mail switched on or off; before the update an app's login could do
 The way back, by the person:
 
 1. End the logins and set a new password first (above), or the key can be read or replaced again.
-2. Log in and at once, on the account page under *End-to-end encryption*, enter the **old recovery code**. It opens the earlier key on that page.
+2. Log in and at once, on the account page under *End-to-end encryption*, enter the **old recovery code** or
+   use a passkey of the earlier key. It opens the earlier key on that page.
 3. In the same place, without closing the page, *Replace my key*. If the login has grown older than 15 minutes, the app sends the
-   person to log in again; then the old code is entered once more. The new recovery code opens the new key and the earlier ones that were open. Then add the passkeys again.
+   person to log in again; then the old code is entered once more. The app shows a new recovery code first and changes nothing
+   before the person says that they have kept it. From then on the new code opens the new key and the earlier ones that were open; their old code opens
+   nothing any more. An earlier key that was not open keeps its old code. If the app says that the new code does not open an
+   earlier key yet, *Try again*, and keep the old code until then. Then add the passkeys again: each opens the new key and the earlier ones
+   open at that moment.
 4. Let those who shared an encrypted vault, calendar or address book since the replacement take the account out and share it again:
    what they gave was encrypted to the foreign key.
 

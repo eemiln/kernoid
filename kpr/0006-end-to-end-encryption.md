@@ -82,8 +82,14 @@ Only `pqc` protects recorded mail against later decryption. An account may make 
 - A copy is data of the account, not an event. The event `account.openpgp_key_added` says that a key exists, with its
   fingerprint and kind, and what whoever added it was logged in with (`login`); so does `account.openpgp_key_retired`.
 - Without a copy it can unlock, an account can no longer read what was encrypted to it. The client MUST say so before
-  it makes the key, and before it replaces one. A client that replaces a key it has unlocked SHOULD protect the earlier
-  one under the new recovery code as well, so that one code opens both.
+  it makes the key, and before it replaces one.
+- No way to a key is lost before there is another that the person has: a client MUST show a new recovery code and have
+  the person say that they kept it before it replaces a key, or puts the code in place of an earlier one. It SHOULD do so for the first key, too.
+- A client that replaces a key it has unlocked SHOULD then protect the earlier one under the new recovery code as well, so that
+  one code opens both; the old code then opens neither. If that fails it says so, and the earlier key keeps its old code. A key that is not
+  unlocked keeps its copies.
+- A client changes keys only as it has read them (`ifInState`), so that it does not replace a key it does not know. If an answer is
+  lost it reads the keys again before it says that nothing was changed.
 
 ### 4.3 JMAP extension
 

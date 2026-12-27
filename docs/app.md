@@ -44,8 +44,10 @@ with older mail programs – in the browser and shows a recovery code once; kern
 the browser protected ([KPR 0006](https://github.com/kernoid/kernoid/blob/main/kpr/0006-end-to-end-encryption.md),
 see [Mail]({{ '/mail/' | relative_url }})). The key is unlocked per page – with a passkey that can (its PRF extension;
 "Unlock with a passkey from now on" adds one) or with the recovery code – and is gone when the page closes. *Replace my key* makes
-a new one after a recent login; what was encrypted to the earlier key stays readable with its code, or with the new one if
-the earlier key was unlocked. Unlocked:
+a new one after a recent login. The new recovery code is shown first, and nothing changes before it is kept. It then opens the earlier key, too, if
+that was unlocked, and the old code opens nothing any more; an earlier key that was not unlocked keeps its old code and its passkeys. A passkey
+taken away here unlocks none of the keys, earlier ones included. Mail can be encrypted as it arrives only once the key is unlocked,
+so that it is one the person can open. Unlocked:
 
 - Encrypted emails show their subject and preview in the list and read as usual; their text and attachments are
   decrypted and read in the browser, never sent back. Attachments are saved, not opened in the app.

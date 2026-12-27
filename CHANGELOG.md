@@ -101,8 +101,9 @@ affected.
 ### Added
 
 - **The web app replaces the OpenPGP key** (account page, *End-to-end encryption*): it says before what can no longer be
-  read, and the new recovery code opens the earlier key, too, if that is unlocked. The recovery code of an earlier key opens it, and the app says so
-  if the key in use is another. A passkey added to a second key no longer fails to unlock it.
+  read, shows the new recovery code in a dialog of its own, and changes nothing before the person has kept it. The new code opens the
+  earlier key, too, if that was unlocked; if not, it keeps its old code. The code or a passkey of an earlier key opens
+  it, and the app says so if the key in use is another.
 - `kernoid app end-logins --on-device` ends the logins of all applications that are answered on the person's device.
 - **Logins of apps**: the account page lists the logins of applications that keep their tokens – with the device, when they
   were made and last used, and what they reach –, to end one or all; administrators have the same for an account. In the
@@ -213,6 +214,14 @@ affected.
 
 ### Fixed
 
+- Web app: an email being written is no longer lost without a question when a link or the browser's Back leads to another page
+  of the app. The question was there, but came after the page was gone.
+- The web app shows recovery codes – of the OpenPGP key and those for logging in – in a dialog that asks before it closes, and
+  the login page asks before it is left; new codes for logging in are made only after a question, as the earlier ones stop working.
+- Web app, OpenPGP key: a key set in from a file gets its new recovery code only once that is kept; an answer that was lost no longer
+  leaves a key nobody can open; a page left open does not replace a key made elsewhere since. Encryption of mail as it arrives is
+  switched on only with the key unlocked. A passkey that is removed is taken from every key, after a warning if nothing else opens one
+  of them. A passkey added to a second key no longer fails to unlock it.
 - A group's address as somebody's confirmed contact address, or at registration, was answered with an internal error; it is refused as taken.
 - The terminal app and `kernoid` show what is typed again after a password was broken off with Ctrl+C. `kernoid` asks for
   it on the terminal itself (`/dev/tty`), also when standard error leads elsewhere. Where standard input is a terminal but
