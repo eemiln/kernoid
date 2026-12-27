@@ -48,11 +48,11 @@ kernoid-crypt = { version = "0.11.0", path = "../kit/crypt", features = ["openpg
 # The terminal's echo and the console (`src/system.rs`): termios through rustix (Apache-2.0 WITH LLVM-exception OR
 # Apache-2.0 OR MIT), the console through windows-sys (MIT OR Apache-2.0).
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.5", default-features = false, features = ["process", "std", "termios"] }
+rustix = { version = "1.1.6", default-features = false, features = ["process", "std", "termios"] }
 
 # A terminal for the tests of the echo.
 [target.'cfg(unix)'.dev-dependencies]
-rustix = { version = "1.1.5", default-features = false, features = ["pty"] }
+rustix = { version = "1.1.6", default-features = false, features = ["pty"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
