@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../app/format.dart';
+import '../app/window.dart';
 
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_bridge/kernoid_bridge.dart';
@@ -27,6 +28,7 @@ Future<Kernoid> signInWithBrowser(String server, String? address) async {
     final login = await Kernoid.beginLogin(server: server, redirectUri: '${browser.redirectUri}', address: address);
     final callback = await browser.open(Uri.parse(login.url));
     if (callback == null) throw PlatformException(code: 'CANCELED');
+    await bringToFront();
     return await Kernoid.finishLogin(login: login, callback: '$callback');
   } on TimeoutException catch (error) {
     throw PlatformException(code: 'TIMEOUT', message: error.message);

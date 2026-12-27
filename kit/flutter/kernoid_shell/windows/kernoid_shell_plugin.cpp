@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Files dragged onto the app's window, for `KFileDrop` (lib/widgets/drop.dart): Windows tells them to a COM object
-// registered for the window (IDropTarget).
+// registered for the window (IDropTarget). And the window brought to the front (lib/app/window.dart).
 #include "include/kernoid_shell/kernoid_shell_plugin.h"
 
 #include <windows.h>
@@ -124,15 +124,35 @@ class DropTarget : public IDropTarget {
   bool has_files_ = false;
 };
 
+// Windows lets only the program in front give that place away: for a moment this thread shares the input of its.
+void BringToFront(HWND view) {
+  const HWND window = GetAncestor(view, GA_ROOT);
+  if (window == nullptr) return;
+  if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+  const DWORD own = GetCurrentThreadId();
+  const DWORD other = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+  const bool shared = other != 0 && other != own && AttachThreadInput(other, own, TRUE);
+  SetForegroundWindow(window);
+  if (shared) AttachThreadInput(other, own, FALSE);
+}
+
 class KernoidShellPlugin : public flutter::Plugin {
  public:
-  KernoidShellPlugin(HWND window, std::unique_ptr<flutter::MethodChannel<>> channel)
+  KernoidShellPlugin(HWND window, std::unique_ptr<flutter::MethodChannel<>> channel,
+                     std::unique_ptr<flutter::MethodChannel<>> window_channel)
       // Dragging needs OLE on this thread; it counts who asked for it.
-      : window_(window), has_ole_(SUCCEEDED(OleInitialize(nullptr))), target_(new DropTarget(window, std::move(channel))) {
+      : window_(window), has_ole_(SUCCEEDED(OleInitialize(nullptr))), target_(new DropTarget(window, std::move(channel))),
+        window_channel_(std::move(window_channel)) {
     if (has_ole_) RegisterDragDrop(window_, target_);
+    window_channel_->SetMethodCallHandler([window](const auto& call, auto result) {
+      if (call.method_name() != "front") return result->NotImplemented();
+      BringToFront(window);
+      result->Success();
+    });
   }
 
   ~KernoidShellPlugin() override {
+    window_channel_->SetMethodCallHandler(nullptr);
     target_->Silence();
     if (has_ole_) RevokeDragDrop(window_);
     target_->Release();
@@ -146,6 +166,7 @@ class KernoidShellPlugin : public flutter::Plugin {
   HWND window_;
   bool has_ole_;
   DropTarget* target_;
+  std::unique_ptr<flutter::MethodChannel<>> window_channel_;
 };
 
 }  // namespace
@@ -157,5 +178,7 @@ void KernoidShellPluginRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef re
   registrar->AddPlugin(std::make_unique<KernoidShellPlugin>(
       registrar->GetView()->GetNativeWindow(),
       std::make_unique<flutter::MethodChannel<>>(registrar->messenger(), "dev.kernoid.kernoid_shell/drop",
+                                                 &flutter::StandardMethodCodec::GetInstance()),
+      std::make_unique<flutter::MethodChannel<>>(registrar->messenger(), "dev.kernoid.kernoid_shell/window",
                                                  &flutter::StandardMethodCodec::GetInstance())));
 }

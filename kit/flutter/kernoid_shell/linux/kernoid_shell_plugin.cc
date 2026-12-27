@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Files dragged onto the app's window, for `KFileDrop` (lib/widgets/drop.dart): GTK tells them to a widget alone.
+// Files dragged onto the app's window, for `KFileDrop` (lib/widgets/drop.dart): GTK tells them to a widget alone. And
+// the window brought to the front (lib/app/window.dart).
 #include "include/kernoid_shell/kernoid_shell_plugin.h"
 
 #include <gtk/gtk.h>
@@ -96,6 +97,18 @@ void on_received(GtkWidget* widget, GdkDragContext*, gint x, gint y, GtkSelectio
   tell(channel, "dropped", place);
 }
 
+void on_window_call(FlMethodChannel*, FlMethodCall* call, gpointer view) {
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "front") == 0) {
+    GtkWidget* window = gtk_widget_get_toplevel(GTK_WIDGET(view));
+    if (GTK_IS_WINDOW(window)) gtk_window_present(GTK_WINDOW(window));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
 }  // namespace
 
 void kernoid_shell_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
@@ -113,6 +126,10 @@ void kernoid_shell_plugin_register_with_registrar(FlPluginRegistrar* registrar) 
                                                    "dev.kernoid.kernoid_shell/drop", FL_METHOD_CODEC(codec));
   // The channel lives as long as the view.
   g_object_set_data_full(G_OBJECT(view), "kernoid-shell-drop", channel, g_object_unref);
+  FlMethodChannel* window = fl_method_channel_new(fl_plugin_registrar_get_messenger(registrar),
+                                                  "dev.kernoid.kernoid_shell/window", FL_METHOD_CODEC(codec));
+  g_object_set_data_full(G_OBJECT(view), "kernoid-shell-window", window, g_object_unref);
+  fl_method_channel_set_method_call_handler(window, on_window_call, view, nullptr);
   g_signal_connect(widget, "drag-motion", G_CALLBACK(on_motion), channel);
   g_signal_connect(widget, "drag-leave", G_CALLBACK(on_leave), channel);
   g_signal_connect(widget, "drag-data-received", G_CALLBACK(on_received), channel);
