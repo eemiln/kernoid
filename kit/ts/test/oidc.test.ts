@@ -30,7 +30,7 @@ function memory(): FlowStorage {
 }
 
 /** A fake kernoid: discovery, JWKS and a token endpoint that checks PKCE. */
-function server(claims: (nonce: string) => Record<string, unknown>) {
+function server(claims: (nonce: string) => Record<string, unknown>, metadata: Record<string, unknown> = {}) {
   const issued: { challenge?: string | undefined; nonce?: string | undefined } = {};
   const fetcher: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -44,6 +44,7 @@ function server(claims: (nonce: string) => Record<string, unknown>) {
         end_session_endpoint: `${ISSUER}/oidc/v1/end_session`,
         revocation_endpoint: `${ISSUER}/oauth/v2/revoke`,
         jwks_uri: `${ISSUER}/oauth/v2/keys`,
+        ...metadata,
       });
     }
     if (url.endsWith("/oauth/v2/keys")) return json({ keys: [jwk] });
@@ -123,6 +124,37 @@ describe("OidcClient", () => {
     expect((error as OidcError).error).toBe("access_denied");
     const forged = await start(client, issued);
     await expect(client.handleCallback(`https://app/cb?code=c&state=${forged.searchParams.get("state")}&iss=https%3A%2F%2Fevil`)).rejects.toThrow(/another issuer/);
+  });
+
+  it("wants the issuer in the callback where the server says it names it (RFC 9207, 2.4)", async () => {
+    for (const names of [true, false, undefined]) {
+      const { fetcher, issued } = server((nonce) => claimsFor(nonce), names === undefined ? {} : { authorization_response_iss_parameter_supported: names });
+      const client = new OidcClient({ issuer: ISSUER, clientId: "app", redirectUri: "https://app/cb", storage: memory(), fetch: fetcher });
+      const back = async (answer: string) =>
+        client.handleCallback(`https://app/cb?${answer}&state=${(await start(client, issued)).searchParams.get("state")}`);
+      const iss = `iss=${encodeURIComponent(ISSUER)}`;
+      expect((await back(`code=c&${iss}`)).tokens.claims.sub).toBe("acc");
+      await expect(back(`error=access_denied&${iss}`)).rejects.toMatchObject({ error: "access_denied" });
+      if (names) {
+        await expect(back("code=c")).rejects.toThrow(/does not say which issuer/);
+        await expect(back("error=access_denied")).rejects.toThrow(/does not say which issuer/);
+      } else {
+        expect((await back("code=c")).tokens.claims.sub).toBe("acc");
+        await expect(back("error=access_denied")).rejects.toMatchObject({ error: "access_denied" });
+      }
+    }
+  });
+
+  it("refuses a callback with a parameter given twice (RFC 6749, 3.1)", async () => {
+    const { fetcher, issued } = server((nonce) => claimsFor(nonce));
+    const client = new OidcClient({ issuer: ISSUER, clientId: "app", redirectUri: "https://app/cb", storage: memory(), fetch: fetcher });
+    const state = (await start(client, issued)).searchParams.get("state");
+    const callback = `https://app/cb?code=c&state=${state}&iss=${encodeURIComponent(ISSUER)}`;
+    for (const twice of ["code=d", `state=${state}`, "state=other", "iss=https%3A%2F%2Fevil", "error=a&error=b"]) {
+      await expect(client.handleCallback(`${callback}&${twice}`), twice).rejects.toThrow(/twice/);
+    }
+    // None of them used the login up.
+    expect((await client.handleCallback(callback)).tokens.claims.sub).toBe("acc");
   });
 
   it("reports a proxy's error page at the token endpoint with its status", async () => {

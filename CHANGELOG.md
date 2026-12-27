@@ -58,6 +58,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ### Changed
 
+- **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
+  does, and may have no parameter twice (RFC 6749).
 - `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
   `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
   items.

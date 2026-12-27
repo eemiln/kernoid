@@ -95,7 +95,7 @@ RS256 signature against the instance's keys, issuer, audience, expiry, nonce –
 | Method | Does |
 |---|---|
 | `authorizationUrl({ prompt, maxAge, tenant, appState })` | the URL to send the browser to |
-| `handleCallback(url)` | checks `state` and issuer, exchanges the code; returns tokens and the `appState` |
+| `handleCallback(url)` | checks `state` and issuer – which has to be there if the server announces it (RFC 9207), as kernoid does –, exchanges the code; returns tokens and the `appState` |
 | `refresh(refreshToken)` | new tokens; the refresh token is replaced – keep the new one, and never use one twice |
 | `userinfo(accessToken)` | the claims userinfo gives |
 | `revoke(token)` | revokes a token – a refresh token with every token of its login |
