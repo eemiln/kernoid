@@ -10,7 +10,7 @@
 //! - The central directory takes ZIP64 extra fields only for values that do not fit, and the archive the ZIP64 end
 //!   records only when the central directory needs them – or always, with [`ZipWriter::force_zip64`].
 
-pub mod crc32;
+pub use crate::checksum::crc32;
 pub mod read;
 
 use crate::deflate;

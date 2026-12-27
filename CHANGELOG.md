@@ -7,6 +7,13 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+### Added
+
+- **kernoid-codec:** `deflate` writes blocks with Huffman codes of their own and looks ahead for longer matches: what it
+  compresses – ZIP exports, SAML requests, status lists – is as small as zlib's level 6 makes it. Inflating is many times
+  faster, and `deflate::Inflater` inflates a stream of any size as it is read. New: `deflate::zlib` (RFC 1950) and
+  `deflate::gzip` (RFC 1952), each with `deflate` and `inflate_at_most`, and `checksum` (CRC-32, Adler-32).
+
 ## [0.11.0] – 2026-12-26
 
 A device can have access to a space for a time, and the crates are named and cut as in every falkOSS project. Upgrading a

@@ -14,7 +14,9 @@ vectors where it has them:
 - `x509` (with `der`, `base64`) – X.509 (RFC 5280): certificates, names, public keys, extensions, CRLs, read and
   written, and certification requests (PKCS #10, RFC 2986); PEM (RFC 7468) both ways. Structure only: no signature is
   checked or made here.
-- `deflate` – raw deflate (RFC 1951): compressing, and inflating with a limit of the output.
+- `deflate` – deflate (RFC 1951): compressing (`deflate`, `Deflater`) as small as zlib's level 6 does, and inflating with a
+  limit of the output (`inflate_at_most`) or as it is read (`Inflater`); in one go also as zlib (RFC 1950,
+  `deflate::zlib`) and gzip (RFC 1952, `deflate::gzip`), their checksums checked. `checksum`: CRC-32 and Adler-32.
 - `zip` (with `deflate`) – ZIP archives (PKWARE's APPNOTE 6.3.10) with ZIP64: written as a stream, entries stored or
   deflated, and read whole to be checked.
 - `cbor` – CBOR (RFC 8949): a strict decoder (definite lengths only, unique map keys, bounded depth, nothing after

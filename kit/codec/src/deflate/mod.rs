@@ -1,29 +1,33 @@
 // SPDX-License-Identifier: MIT
-//! Raw deflate (RFC 1951), kernoid's own – for ZIP archives ([`zip`](crate::zip)), SAML's HTTP-Redirect binding and
-//! whatever else needs it, without a header or checksum around the stream.
+//! Deflate (RFC 1951), kernoid's own – raw, for ZIP archives ([`zip`](crate::zip)) and SAML's HTTP-Redirect binding, and
+//! in the frames around it: [`zlib`] (RFC 1950) and [`gzip`] (RFC 1952).
 //!
-//! Compressing: LZ77 over a window of 32 KiB with hash chains, written as blocks with the fixed Huffman codes (3.2.6) –
-//! or as stored blocks (3.2.4) where that is shorter. No dynamic codes: smaller output would cost a good deal more
-//! code, and what kernoid compresses is mostly text that the fixed codes already shrink well.
+//! | | in one go | in pieces |
+//! |---|---|---|
+//! | compressing | [`deflate`], [`zlib::deflate`], [`gzip::deflate`] | [`Deflater`] |
+//! | inflating | [`inflate_at_most`], [`zlib::inflate_at_most`], [`gzip::inflate_at_most`] | [`Inflater`] |
 //!
-//! Inflating ([`inflate_at_most`]): stored, fixed and dynamic blocks of any writer, with a limit of the output, since
-//! the input may come from anyone – a few bytes can inflate to gigabytes.
+//! Compressing: LZ77 over a window of 32 KiB with hash chains, looking one byte ahead for a longer match, written block
+//! by block in whatever is shortest: the block's own Huffman codes (3.2.7), the fixed ones (3.2.6) or as it is (3.2.4).
+//!
+//! Inflating takes blocks of any writer. Its input may come from anyone, and a few bytes can inflate to gigabytes: the
+//! functions `…_at_most` take a limit, an [`Inflater`] gives only as much as it is asked for.
 
-use std::io::{self, Write};
-
+mod compress;
+pub mod gzip;
 mod inflate;
+pub mod zlib;
 
-pub use inflate::{InflateError, inflate, inflate_at_most};
+pub use compress::{Deflater, deflate};
+pub use inflate::{InflateError, Inflater, inflate, inflate_at_most};
 
 /// The window: how far back a match may reach.
 const WINDOW: usize = 32 * 1024;
-/// Input compressed as one block (a stored block holds at most 65 535 bytes).
-const BLOCK: usize = 65_535;
 const MIN_MATCH: usize = 3;
 const MAX_MATCH: usize = 258;
-/// How many earlier positions with the same hash are tried.
-const MAX_CHAIN: usize = 128;
-const HASH_BITS: u32 = 15;
+
+/// The order in which a block with codes of its own gives the lengths of the code its code lengths are written in (3.2.7).
+const CODE_LENGTH_ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
 /// Base lengths of the length codes 257…285 (3.2.5) and their extra bits.
 const LENGTH_BASE: [u16; 29] =
@@ -79,273 +83,14 @@ pub(crate) fn fixed_literal_lengths() -> [u8; 288] {
     lengths
 }
 
-struct FixedCodes {
-    /// Literal/length symbol → (code reversed for writing least significant bit first, length).
-    literal: [(u16, u8); 288],
-}
-
-impl FixedCodes {
-    fn new() -> Self {
-        let lengths = fixed_literal_lengths();
-        let codes = canonical_codes(&lengths);
-        let mut literal = [(0u16, 0u8); 288];
-        for symbol in 0..288 {
-            literal[symbol] = (reverse(codes[symbol], lengths[symbol]), lengths[symbol]);
-        }
-        FixedCodes { literal }
-    }
-}
-
-/// `code` of `length` bits in reverse order: Huffman codes are packed starting with their most significant bit.
-fn reverse(code: u16, length: u8) -> u16 {
-    let mut reversed = 0;
-    for bit in 0..length {
-        if code & (1 << bit) != 0 {
-            reversed |= 1 << (length - 1 - bit);
-        }
-    }
-    reversed
-}
-
-/// Bits packed into bytes starting with the least significant bit (3.1.1).
-#[derive(Default)]
-struct Bits {
-    out: Vec<u8>,
-    buffer: u64,
-    count: u32,
-}
-
-impl Bits {
-    fn put(&mut self, value: u32, bits: u8) {
-        self.buffer |= u64::from(value) << self.count;
-        self.count += u32::from(bits);
-        while self.count >= 8 {
-            self.out.push(self.buffer as u8);
-            self.buffer >>= 8;
-            self.count -= 8;
-        }
-    }
-
-    fn align(&mut self) {
-        if self.count > 0 {
-            self.out.push(self.buffer as u8);
-            self.buffer = 0;
-            self.count = 0;
-        }
-    }
-
-    fn take(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.out)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Token {
-    Literal(u8),
-    /// Length 3…258, distance 1…32768.
-    Match(u16, u16),
-}
-
-fn length_code(length: u16) -> (usize, u16) {
-    let index = LENGTH_BASE.iter().rposition(|&base| base <= length).unwrap_or(0);
-    (index, length - LENGTH_BASE[index])
-}
-
-fn distance_code(distance: u16) -> (usize, u16) {
-    let index = DISTANCE_BASE.iter().rposition(|&base| base <= distance).unwrap_or(0);
-    (index, distance - DISTANCE_BASE[index])
-}
-
-fn hash(bytes: &[u8]) -> usize {
-    let value = u32::from(bytes[0]) << 16 | u32::from(bytes[1]) << 8 | u32::from(bytes[2]);
-    (value.wrapping_mul(0x9E37_79B1) >> (32 - HASH_BITS)) as usize
-}
-
-/// LZ77 of `data[start..]`, matches reaching back into `data[..start]` (the window kept from before).
-fn tokens(data: &[u8], start: usize) -> Vec<Token> {
-    let mut head = vec![usize::MAX; 1 << HASH_BITS];
-    let mut previous = vec![usize::MAX; data.len()];
-    let insert = |head: &mut Vec<usize>, previous: &mut Vec<usize>, position: usize| {
-        if position + MIN_MATCH <= data.len() {
-            let h = hash(&data[position..]);
-            previous[position] = head[h];
-            head[h] = position;
-        }
-    };
-    for position in start.saturating_sub(WINDOW)..start {
-        insert(&mut head, &mut previous, position);
-    }
-    let mut out = Vec::new();
-    let mut position = start;
-    while position < data.len() {
-        let mut best = (0usize, 0usize);
-        if position + MIN_MATCH <= data.len() {
-            let limit = (data.len() - position).min(MAX_MATCH);
-            let mut candidate = head[hash(&data[position..])];
-            let mut chain = 0;
-            while candidate != usize::MAX && position - candidate <= WINDOW && chain < MAX_CHAIN {
-                let length =
-                    data[candidate..].iter().zip(&data[position..position + limit]).take_while(|(a, b)| a == b).count();
-                if length > best.0 {
-                    best = (length, position - candidate);
-                    if length == limit {
-                        break;
-                    }
-                }
-                candidate = previous[candidate];
-                chain += 1;
-            }
-        }
-        if best.0 >= MIN_MATCH {
-            out.push(Token::Match(best.0 as u16, best.1 as u16));
-            for p in position..position + best.0 {
-                insert(&mut head, &mut previous, p);
-            }
-            position += best.0;
-        } else {
-            out.push(Token::Literal(data[position]));
-            insert(&mut head, &mut previous, position);
-            position += 1;
-        }
-    }
-    out
-}
-
-/// A deflate stream written to `W` as input arrives; [`finish`](Deflater::finish) ends it.
-pub struct Deflater<W: Write> {
-    out: W,
-    codes: FixedCodes,
-    bits: Bits,
-    /// The window kept from earlier blocks, then the input not yet compressed.
-    data: Vec<u8>,
-    /// Where the input not yet compressed starts in `data`.
-    pending: usize,
-    /// Bytes written to `out`.
-    written: u64,
-}
-
-impl<W: Write> std::fmt::Debug for Deflater<W> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Deflater").field("written", &self.written).finish_non_exhaustive()
-    }
-}
-
-impl<W: Write> Deflater<W> {
-    /// A deflater writing to `out`.
-    pub fn new(out: W) -> Self {
-        Deflater { out, codes: FixedCodes::new(), bits: Bits::default(), data: Vec::new(), pending: 0, written: 0 }
-    }
-
-    /// Bytes of compressed output so far.
-    pub fn written(&self) -> u64 {
-        self.written
-    }
-
-    fn block(&mut self, end: usize, last: bool) -> io::Result<()> {
-        let input = &self.data[self.pending..end];
-        let tokens = tokens(&self.data[..end], self.pending);
-        let fixed_bits: u64 = 3
-            + tokens
-                .iter()
-                .map(|token| match *token {
-                    Token::Literal(byte) => u64::from(self.codes.literal[byte as usize].1),
-                    Token::Match(length, distance) => {
-                        let (l, _) = length_code(length);
-                        let (d, _) = distance_code(distance);
-                        u64::from(self.codes.literal[257 + l].1)
-                            + u64::from(LENGTH_EXTRA[l])
-                            + 5
-                            + u64::from(DISTANCE_EXTRA[d])
-                    }
-                })
-                .sum::<u64>()
-            + 7;
-        // A stored block: 3 bits, up to 7 of padding, LEN and NLEN, the bytes.
-        let stored_bits = 3 + 7 + 32 + 8 * input.len() as u64;
-        let last_bit = u32::from(last);
-        if stored_bits < fixed_bits {
-            self.bits.put(last_bit, 1);
-            self.bits.put(0b00, 2);
-            self.bits.align();
-            let length = input.len() as u16;
-            self.bits.out.extend_from_slice(&length.to_le_bytes());
-            self.bits.out.extend_from_slice(&(!length).to_le_bytes());
-            self.bits.out.extend_from_slice(input);
-        } else {
-            self.bits.put(last_bit, 1);
-            self.bits.put(0b01, 2);
-            for token in tokens {
-                match token {
-                    Token::Literal(byte) => {
-                        let (code, length) = self.codes.literal[byte as usize];
-                        self.bits.put(u32::from(code), length);
-                    }
-                    Token::Match(length, distance) => {
-                        let (l, extra) = length_code(length);
-                        let (code, bits) = self.codes.literal[257 + l];
-                        self.bits.put(u32::from(code), bits);
-                        self.bits.put(u32::from(extra), LENGTH_EXTRA[l]);
-                        let (d, extra) = distance_code(distance);
-                        self.bits.put(u32::from(reverse(d as u16, 5)), 5);
-                        self.bits.put(u32::from(extra), DISTANCE_EXTRA[d]);
-                    }
-                }
-            }
-            let (code, length) = self.codes.literal[256];
-            self.bits.put(u32::from(code), length);
-        }
-        if last {
-            self.bits.align();
-        }
-        let bytes = self.bits.take();
-        self.out.write_all(&bytes)?;
-        self.written += bytes.len() as u64;
-        // Keep the last window for the next block's matches.
-        let keep_from = end.saturating_sub(WINDOW);
-        self.data.drain(..keep_from);
-        self.pending = end - keep_from;
-        Ok(())
-    }
-
-    /// Compresses `bytes`; a block is written once more input follows it.
-    pub fn write_all(&mut self, mut bytes: &[u8]) -> io::Result<()> {
-        while !bytes.is_empty() {
-            let room = BLOCK + 1 - (self.data.len() - self.pending);
-            let take = room.min(bytes.len());
-            self.data.extend_from_slice(&bytes[..take]);
-            bytes = &bytes[take..];
-            if self.data.len() - self.pending > BLOCK {
-                self.block(self.pending + BLOCK, false)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Writes the last block and gives the writer back.
-    pub fn finish(mut self) -> io::Result<W> {
-        let end = self.data.len();
-        self.block(end, true)?;
-        Ok(self.out)
-    }
-}
-
-#[cfg(feature = "zip")]
-impl Deflater<Vec<u8>> {
-    /// The output so far, taken out: for a writer that passes it on itself.
-    pub(crate) fn take(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.out)
-    }
-}
-
-/// `bytes` compressed in one go.
-pub fn deflate(bytes: &[u8]) -> Vec<u8> {
-    let mut deflater = Deflater::new(Vec::new());
-    deflater.write_all(bytes).and_then(|()| deflater.finish()).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::io::Write;
+
+    use super::{
+        compress::{distance_code, length_code},
+        *,
+    };
 
     #[test]
     fn canonical_codes_as_in_rfc_1951() {

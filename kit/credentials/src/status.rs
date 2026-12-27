@@ -7,7 +7,7 @@
 //! Entry `i` of a list with `bits` bits per entry lies in byte `i * bits / 8`, starting at the bit
 //! `(i * bits) % 8` counted from the least significant.
 
-use kernoid_codec::deflate;
+use kernoid_codec::deflate::zlib;
 use serde_json::{Map, Value, json};
 
 use kernoid_crypt::jose::{self, Algorithm, JoseError, Jws, PublicKey, SigningKey, b64, unb64};
@@ -93,7 +93,7 @@ impl StatusList {
 
     /// The JSON form `{"bits": …, "lst": …}`.
     pub fn to_json(&self) -> Value {
-        json!({"bits": self.bits, "lst": b64(zlib(&self.bytes))})
+        json!({"bits": self.bits, "lst": b64(zlib::deflate(&self.bytes))})
     }
 
     /// Reads the JSON form.
@@ -139,7 +139,7 @@ impl StatusList {
         use kernoid_codec::cbor::Value as C;
         C::Map(vec![
             (C::Text("bits".into()), C::Int(self.bits.into())),
-            (C::Text("lst".into()), C::Bytes(zlib(&self.bytes))),
+            (C::Text("lst".into()), C::Bytes(zlib::deflate(&self.bytes))),
         ])
     }
 
@@ -287,43 +287,8 @@ impl Reference {
     }
 }
 
-/// zlib (RFC 1950): a header without a dictionary, deflate, Adler-32.
-fn zlib(bytes: &[u8]) -> Vec<u8> {
-    // CMF 0x78: deflate, 32 KiB window; FLG 0xDA: highest level, check bits so that CMF·256+FLG is a multiple of 31.
-    let mut out = vec![0x78, 0xDA];
-    out.extend(deflate::deflate(bytes));
-    out.extend(adler32(bytes).to_be_bytes());
-    out
-}
-
 fn unzlib(data: &[u8]) -> Result<Vec<u8>> {
-    if data.len() < 6 {
-        return Err(StatusError::Compression);
-    }
-    let (cmf, flg) = (data[0], data[1]);
-    if cmf & 0x0F != 8 || cmf >> 4 > 7 || (u16::from(cmf) * 256 + u16::from(flg)) % 31 != 0 || flg & 0x20 != 0 {
-        return Err(StatusError::Compression);
-    }
-    let body = &data[2..data.len() - 4];
-    let bytes = deflate::inflate_at_most(body, MAX_LIST).map_err(|_| StatusError::Compression)?;
-    let check = u32::from_be_bytes(data[data.len() - 4..].try_into().expect("four bytes"));
-    if adler32(&bytes) != check {
-        return Err(StatusError::Compression);
-    }
-    Ok(bytes)
-}
-
-fn adler32(bytes: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for chunk in bytes.chunks(5552) {
-        for &byte in chunk {
-            a += u32::from(byte);
-            b += a;
-        }
-        a %= 65521;
-        b %= 65521;
-    }
-    (b << 16) | a
+    zlib::inflate_at_most(data, MAX_LIST).map_err(|_| StatusError::Compression)
 }
 
 #[cfg(test)]
@@ -375,10 +340,10 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_zlib() {
-        for lst in [b64(deflate::deflate(&[0; 4])), b64([0x78, 0xDA, 1, 2, 3, 4]), String::new()] {
+        for lst in [b64(kernoid_codec::deflate::deflate(&[0; 4])), b64([0x78, 0xDA, 1, 2, 3, 4]), String::new()] {
             assert!(StatusList::from_json(&json!({"bits": 1, "lst": lst})).is_err());
         }
-        let mut z = zlib(&[1, 2, 3]);
+        let mut z = zlib::deflate(&[1, 2, 3]);
         let last = z.len() - 1;
         z[last] ^= 1;
         assert_eq!(unzlib(&z), Err(StatusError::Compression));

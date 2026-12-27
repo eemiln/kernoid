@@ -69,14 +69,31 @@ pub fn cbor(data: &[u8]) {
 }
 
 #[cfg(feature = "deflate")]
-/// Inflating, and deflating and back.
+/// Inflating, in one go and in pieces, raw and in its frames; deflating and back.
 pub fn deflate(data: &[u8]) {
-    use crate::deflate::{deflate, inflate_at_most};
+    use std::io::Read;
+
+    use crate::deflate::{InflateError, Inflater, deflate, gzip, inflate_at_most, zlib};
     const LIMIT: usize = 1 << 20;
-    if let Ok(out) = inflate_at_most(data, LIMIT) {
-        assert!(out.len() <= LIMIT);
+    let whole = inflate_at_most(data, LIMIT);
+    let mut pieces = Vec::new();
+    let end = Inflater::new(data).take(LIMIT as u64 + 1).read_to_end(&mut pieces);
+    match whole {
+        Ok(out) => assert!(out.len() <= LIMIT && end.is_ok() && out == pieces, "in pieces as in one go"),
+        Err(InflateError::TooLarge) => assert!(pieces.len() == LIMIT + 1),
+        Err(InflateError::Invalid(_)) => assert!(end.is_err() && pieces.len() <= LIMIT),
     }
-    assert!(inflate_at_most(&deflate(data), data.len()).expect("its own stream") == data, "deflated and back");
+    for read in [zlib::inflate_at_most, gzip::inflate_at_most] {
+        if let Ok(out) = read(data, LIMIT) {
+            assert!(out.len() <= LIMIT);
+        }
+    }
+    let back = [
+        inflate_at_most(&deflate(data), data.len()),
+        zlib::inflate_at_most(&zlib::deflate(data), data.len()),
+        gzip::inflate_at_most(&gzip::deflate(data), data.len()),
+    ];
+    assert!(back.iter().all(|back| back.as_deref() == Ok(data)), "deflated and back");
 }
 
 #[cfg(feature = "zip")]
@@ -239,8 +256,11 @@ mod tests {
     fn deflate_smoke() {
         let long = crate::deflate::deflate(&b"The quick brown fox jumps over the lazy dog. ".repeat(20));
         let bomb = crate::deflate::deflate(&vec![0; 4 << 20]);
+        let digits: Vec<u8> = (0..900u32).flat_map(|n| (n * n % 7919).to_string().into_bytes()).collect();
+        let (zlib, gzip) = (crate::deflate::zlib::deflate(&digits), crate::deflate::gzip::deflate(&digits));
+        let digits = crate::deflate::deflate(&digits);
         smoke::run(
-            &[&long, &bomb, b"\x01\x03\x00\xfc\xffabc", b"\x4b\x4c\x4a\x06\x00"],
+            &[&long, &bomb, b"\x01\x03\x00\xfc\xffabc", b"\x4b\x4c\x4a\x06\x00", &digits, &zlib, &gzip],
             &[b"\x00\x00\x00\xff\xff", b"\x02\x00", b"\xff", b"\x00", b"\x04\xc1", b"a", b"abc"],
             deflate,
         );

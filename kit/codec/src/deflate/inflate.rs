@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Inflate (RFC 1951): stored, fixed and dynamic blocks – written apart from the deflater, so that the tests read
-//! back what it writes with a second implementation. It decodes bit by bit: correct, not fast. Its input may come from
-//! anyone: the output is bounded by the caller's limit, and code lengths that describe no prefix code are refused.
+//! Inflating (RFC 1951): stored, fixed and dynamic blocks of any writer. Its input may come from anyone: nothing is
+//! kept or given beyond what the caller asks for, and code lengths that describe no prefix code are refused.
 
-use super::{canonical_codes, fixed_literal_lengths};
+use std::io::{self, Read};
+
+use super::{
+    CODE_LENGTH_ORDER, DISTANCE_BASE, DISTANCE_EXTRA, LENGTH_BASE, LENGTH_EXTRA, WINDOW, canonical_codes,
+    fixed_literal_lengths,
+};
 
 /// Why bytes are not a deflate stream, or one too large.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum InflateError {
-    /// Not a deflate stream: what is wrong.
+    /// Not a deflate stream, or not in the frame it should be in: what is wrong.
     #[error("not a deflate stream: {0}")]
     Invalid(&'static str),
     /// The stream inflates to more than the limit.
@@ -18,92 +22,413 @@ pub enum InflateError {
 
 use InflateError::Invalid;
 
-struct Reader<'a> {
-    data: &'a [u8],
-    position: usize,
-    bit: u32,
+/// Why inflating stopped: the stream, or the reader it comes from.
+#[derive(Debug)]
+pub(super) enum Stop {
+    Inflate(InflateError),
+    Io(io::Error),
 }
 
-impl Reader<'_> {
-    fn bit(&mut self) -> Result<u32, InflateError> {
-        let byte = *self.data.get(self.position).ok_or(Invalid("unexpected end"))?;
-        let value = u32::from(byte >> self.bit) & 1;
-        self.bit += 1;
-        if self.bit == 8 {
-            self.bit = 0;
-            self.position += 1;
+impl From<InflateError> for Stop {
+    fn from(error: InflateError) -> Self {
+        Stop::Inflate(error)
+    }
+}
+
+impl Stop {
+    /// For input that is in memory, whose reader does not fail.
+    pub(super) fn of_memory(self) -> InflateError {
+        match self {
+            Stop::Inflate(error) => error,
+            Stop::Io(_) => Invalid("unexpected end"),
         }
+    }
+}
+
+/// How much is read at once.
+const INPUT: usize = 32 * 1024;
+
+/// Input as bits, starting with the least significant one of each byte.
+pub(super) struct Source<R> {
+    reader: R,
+    input: Vec<u8>,
+    /// What of `input` is not in `buffer` yet: from, to.
+    at: usize,
+    end: usize,
+    /// The next `count` bits. Above them there may be bits of the bytes that follow, which come again.
+    buffer: u64,
+    count: u32,
+}
+
+impl<R: Read> Source<R> {
+    pub(super) fn new(reader: R) -> Self {
+        Source { reader, input: Vec::new(), at: 0, end: 0, buffer: 0, count: 0 }
+    }
+
+    /// Reads on, if all of `input` is used; false at the end.
+    fn more(&mut self) -> Result<bool, Stop> {
+        if self.at == self.end {
+            self.input.resize(INPUT, 0);
+            (self.at, self.end) = (0, 0);
+            self.end = loop {
+                match self.reader.read(&mut self.input) {
+                    Ok(length) => break length,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) => return Err(Stop::Io(error)),
+                }
+            };
+        }
+        Ok(self.at < self.end)
+    }
+
+    /// At least 56 bits in `buffer`, or all there are.
+    #[inline]
+    fn fill(&mut self) -> Result<(), Stop> {
+        if let Some(eight) = self.input[..self.end].get(self.at..).and_then(|rest| rest.first_chunk::<8>()) {
+            self.buffer |= u64::from_le_bytes(*eight) << self.count;
+            let taken = (63 - self.count) / 8;
+            self.at += taken as usize;
+            self.count += taken * 8;
+            return Ok(());
+        }
+        self.fill_slowly()
+    }
+
+    #[cold]
+    fn fill_slowly(&mut self) -> Result<(), Stop> {
+        // The bits above `count` would mix with a byte read anew.
+        self.buffer &= (1 << self.count) - 1;
+        while self.count < 56 && self.more()? {
+            self.buffer |= u64::from(self.input[self.at]) << self.count;
+            self.at += 1;
+            self.count += 8;
+        }
+        Ok(())
+    }
+
+    /// `count` bits (at most 16) of those in `buffer`.
+    #[inline]
+    fn take(&mut self, count: u8) -> Result<u32, InflateError> {
+        let value = self.buffer as u32 & ((1 << count) - 1);
+        self.skip(u32::from(count))?;
         Ok(value)
     }
 
-    fn bits(&mut self, count: u8) -> Result<u32, InflateError> {
-        let mut value = 0;
-        for i in 0..count {
-            value |= self.bit()? << i;
-        }
-        Ok(value)
+    #[inline]
+    fn skip(&mut self, count: u32) -> Result<(), InflateError> {
+        self.count = self.count.checked_sub(count).ok_or(Invalid("unexpected end"))?;
+        self.buffer >>= count;
+        Ok(())
     }
 
+    /// `count` bits, at most 16.
+    fn bits(&mut self, count: u8) -> Result<u32, Stop> {
+        if self.count < u32::from(count) {
+            self.fill()?;
+        }
+        Ok(self.take(count)?)
+    }
+
+    /// Leaves out what is left of the byte.
     fn align(&mut self) {
-        if self.bit != 0 {
-            self.bit = 0;
-            self.position += 1;
+        self.buffer >>= self.count % 8;
+        self.count -= self.count % 8;
+    }
+
+    /// The next bytes, from the start of one on.
+    pub(super) fn bytes<const N: usize>(&mut self) -> Result<[u8; N], Stop> {
+        self.align();
+        let mut bytes = [0; N];
+        for byte in &mut bytes {
+            *byte = self.bits(8)? as u8;
         }
+        Ok(bytes)
+    }
+
+    /// Whether nothing follows.
+    pub(super) fn is_empty(&mut self) -> Result<bool, Stop> {
+        self.align();
+        Ok(self.count == 0 && !self.more()?)
+    }
+
+    /// Up to `length` whole bytes as they are, onto `out`; how many.
+    fn copy(&mut self, length: usize, out: &mut Vec<u8>) -> Result<usize, Stop> {
+        if self.count > 0 {
+            let [byte] = self.bytes()?;
+            out.push(byte);
+            return Ok(1);
+        }
+        self.buffer = 0;
+        if !self.more()? {
+            return Err(Invalid("short stored block").into());
+        }
+        let length = length.min(self.end - self.at);
+        out.extend_from_slice(&self.input[self.at..self.at + length]);
+        self.at += length;
+        Ok(length)
     }
 }
+
+/// Codes up to this length are found in a table at once.
+const TABLE_BITS: u32 = 10;
 
 struct Huffman {
-    /// (length, code) → symbol.
-    codes: std::collections::HashMap<(u8, u16), u16>,
+    /// By the next bits: the symbol · 16 + the length of its code; 0 for a longer code, or none.
+    table: [u16; 1 << TABLE_BITS],
+    /// How many codes have which length.
+    count: [u16; 16],
+    /// The symbols in the order of their codes.
+    symbols: [u16; 288],
 }
 
 impl Huffman {
     /// The code of `lengths`, refused if they over-subscribe the code space (more codes of a length than fit, which
     /// RFC 1951, 3.2.2 cannot assign). An incomplete code is taken; a code it lacks is an error when read.
     fn new(lengths: &[u8]) -> Result<Self, InflateError> {
-        let mut room: i64 = 1;
-        for bits in 1..=15u8 {
-            room = room * 2 - lengths.iter().filter(|&&length| length == bits).count() as i64;
+        let mut count = [0u16; 16];
+        for &length in lengths {
+            *count.get_mut(length as usize).ok_or(Invalid("a code length beyond 15"))? += 1;
+        }
+        count[0] = 0;
+        let mut room = 1i32;
+        for &codes in &count[1..] {
+            room = room * 2 - i32::from(codes);
             if room < 0 {
                 return Err(Invalid("over-subscribed code lengths"));
             }
         }
-        if lengths.iter().any(|&length| length > 15) {
-            return Err(Invalid("a code length beyond 15"));
+        let mut next = [0u16; 16];
+        for length in 1..16 {
+            next[length] = next[length - 1] + count[length - 1];
         }
-        let codes = canonical_codes(lengths);
-        Ok(Huffman {
-            codes: lengths
-                .iter()
-                .zip(codes)
-                .enumerate()
-                .filter(|(_, (length, _))| **length > 0)
-                .map(|(symbol, (length, code))| ((*length, code), symbol as u16))
-                .collect(),
-        })
-    }
-
-    fn decode(&self, reader: &mut Reader<'_>) -> Result<u16, InflateError> {
-        let mut code = 0u16;
-        for length in 1..=15u8 {
-            code = (code << 1) | reader.bit()? as u16;
-            if let Some(symbol) = self.codes.get(&(length, code)) {
-                return Ok(*symbol);
+        let mut table = [0; 1 << TABLE_BITS];
+        let mut symbols = [0; 288];
+        for (symbol, (&length, code)) in lengths.iter().zip(canonical_codes(lengths)).enumerate() {
+            if length == 0 {
+                continue;
+            }
+            symbols[next[length as usize] as usize] = symbol as u16;
+            next[length as usize] += 1;
+            if u32::from(length) <= TABLE_BITS {
+                // A code comes with its most significant bit first.
+                let first = (code.reverse_bits() >> (16 - length)) as usize;
+                for entry in table[first..].iter_mut().step_by(1 << length) {
+                    *entry = (symbol as u16) << 4 | u16::from(length);
+                }
             }
         }
-        Err(Invalid("no such code"))
+        Ok(Huffman { table, count, symbols })
+    }
+
+    /// The next symbol, its code among the bits `source` holds.
+    #[inline]
+    fn decode<R: Read>(&self, source: &mut Source<R>) -> Result<u16, InflateError> {
+        let entry = self.table[source.buffer as usize % (1 << TABLE_BITS)];
+        if entry == 0 {
+            return self.decode_long(source);
+        }
+        source.skip(u32::from(entry & 15))?;
+        Ok(entry >> 4)
+    }
+
+    /// Bit by bit: of each length, the codes follow one another.
+    #[cold]
+    fn decode_long<R: Read>(&self, source: &mut Source<R>) -> Result<u16, InflateError> {
+        let (mut code, mut first, mut index) = (0u32, 0u32, 0u32);
+        for length in 1..16 {
+            code |= (source.buffer >> (length - 1)) as u32 & 1;
+            let count = u32::from(self.count[length]);
+            if code < first + count {
+                source.skip(length as u32)?;
+                return Ok(self.symbols[(index + code - first) as usize]);
+            }
+            index += count;
+            first = (first + count) << 1;
+            code <<= 1;
+        }
+        Err(Invalid(if source.count < 15 { "unexpected end" } else { "no such code" }))
     }
 }
 
-const LENGTH_BASE: [u16; 29] =
-    [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-const LENGTH_EXTRA: [u8; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const DISTANCE_BASE: [u16; 30] = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-    8193, 12289, 16385, 24577,
-];
-const DISTANCE_EXTRA: [u8; 30] =
-    [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+/// The codes of a block: literals and lengths, distances.
+struct Codes {
+    literals: Huffman,
+    distances: Huffman,
+    /// The fixed codes (3.2.6), which need not be made again for the next block.
+    fixed: bool,
+}
+
+/// Where in a stream an [`Inflate`] is.
+enum State {
+    /// Before a block.
+    Block,
+    /// Within a stored block: how many bytes are left.
+    Stored(usize),
+    /// Within a block in Huffman codes.
+    Codes,
+    Done,
+}
+
+/// Inflates step by step onto a `Vec` that holds the window.
+struct Inflate {
+    state: State,
+    last: bool,
+    codes: Option<Box<Codes>>,
+}
+
+impl Inflate {
+    fn new() -> Self {
+        Inflate { state: State::Block, last: false, codes: None }
+    }
+
+    /// Goes on until `out` holds at least `enough` bytes – at most 32 KiB more – or the stream ends. The end of `out` is the
+    /// window: it has to hold the last 32 KiB of what was inflated.
+    fn run<R: Read>(&mut self, source: &mut Source<R>, out: &mut Vec<u8>, enough: usize) -> Result<(), Stop> {
+        while out.len() < enough {
+            match self.state {
+                State::Done => break,
+                State::Block => self.block(source)?,
+                State::Stored(left) => {
+                    let left = left - source.copy(left, out)?;
+                    self.state = if left > 0 { State::Stored(left) } else { self.after_block() };
+                }
+                State::Codes => {
+                    let Some(codes) = &self.codes else { return Err(Invalid("no codes").into()) };
+                    if codes.run(source, out, enough)? {
+                        self.state = self.after_block();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn after_block(&self) -> State {
+        if self.last { State::Done } else { State::Block }
+    }
+
+    /// Reads the start of a block.
+    fn block<R: Read>(&mut self, source: &mut Source<R>) -> Result<(), Stop> {
+        self.last = source.bits(1)? == 1;
+        self.state = match source.bits(2)? {
+            0 => {
+                let [a, b, c, d] = source.bytes()?;
+                let length = u16::from_le_bytes([a, b]);
+                if length != !u16::from_le_bytes([c, d]) {
+                    return Err(Invalid("LEN and NLEN differ").into());
+                }
+                if length == 0 { self.after_block() } else { State::Stored(length as usize) }
+            }
+            1 => {
+                if !self.codes.as_ref().is_some_and(|codes| codes.fixed) {
+                    let literals = Huffman::new(&fixed_literal_lengths())?;
+                    self.codes = Some(Box::new(Codes { literals, distances: Huffman::new(&[5; 30])?, fixed: true }));
+                }
+                State::Codes
+            }
+            2 => {
+                self.codes = Some(Box::new(dynamic(source)?));
+                State::Codes
+            }
+            _ => return Err(Invalid("reserved block type").into()),
+        };
+        Ok(())
+    }
+}
+
+impl Codes {
+    /// Inflates until the block ends (true) or `out` holds `enough`.
+    fn run<R: Read>(&self, source: &mut Source<R>, out: &mut Vec<u8>, enough: usize) -> Result<bool, Stop> {
+        while out.len() < enough {
+            // At most 15 + 5 + 15 + 13 bits are read before the next fill.
+            source.fill()?;
+            let mut symbol = self.literals.decode(source)?;
+            if symbol < 256 {
+                out.push(symbol as u8);
+                if source.count < 48 || out.len() >= enough {
+                    continue;
+                }
+                symbol = self.literals.decode(source)?;
+                if symbol < 256 {
+                    out.push(symbol as u8);
+                    continue;
+                }
+                if source.count < 33 {
+                    source.fill()?;
+                }
+            }
+            if symbol == 256 {
+                return Ok(true);
+            }
+            let l = (symbol - 257) as usize;
+            let length = *LENGTH_BASE.get(l).ok_or(Invalid("bad symbol"))? as usize;
+            let length = length + source.take(LENGTH_EXTRA[l])? as usize;
+            let d = self.distances.decode(source)? as usize;
+            let distance = *DISTANCE_BASE.get(d).ok_or(Invalid("bad distance"))? as usize;
+            let distance = distance + source.take(DISTANCE_EXTRA[d])? as usize;
+            let from = out.len().checked_sub(distance).ok_or(Invalid("distance too far back"))?;
+            if distance >= length {
+                out.extend_from_within(from..from + length);
+            } else if distance == 1 {
+                out.resize(out.len() + length, out[from]);
+            } else {
+                // The copy reaches into itself: what is there already, again and again.
+                let mut left = length;
+                while left > 0 {
+                    let piece = left.min(out.len() - from);
+                    out.extend_from_within(from..from + piece);
+                    left -= piece;
+                }
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// The codes a block brings along (3.2.7).
+fn dynamic<R: Read>(source: &mut Source<R>) -> Result<Codes, Stop> {
+    let literals = source.bits(5)? as usize + 257;
+    let distances = source.bits(5)? as usize + 1;
+    let code_lengths = source.bits(4)? as usize + 4;
+    let mut lengths = [0u8; 19];
+    for &index in &CODE_LENGTH_ORDER[..code_lengths] {
+        lengths[index] = source.bits(3)? as u8;
+    }
+    let code = Huffman::new(&lengths)?;
+    // A run is at most 138 long.
+    let mut all = Vec::with_capacity(literals + distances + 138);
+    while all.len() < literals + distances {
+        source.fill()?;
+        let (value, times) = match code.decode(source)? {
+            symbol @ 0..=15 => (symbol as u8, 1),
+            16 => (*all.last().ok_or(Invalid("repeat without a length"))?, 3 + source.take(2)?),
+            17 => (0, 3 + source.take(3)?),
+            _ => (0, 11 + source.take(7)?),
+        };
+        all.resize(all.len() + times as usize, value);
+    }
+    if all.len() > literals + distances {
+        return Err(Invalid("code lengths beyond their count").into());
+    }
+    if literals > 286 || distances > 30 {
+        return Err(Invalid("more codes than the alphabet has").into());
+    }
+    if all[256] == 0 {
+        return Err(Invalid("no code for the end of a block").into());
+    }
+    let (literals, distances) = all.split_at(literals);
+    Ok(Codes { literals: Huffman::new(literals)?, distances: Huffman::new(distances)?, fixed: false })
+}
+
+/// One stream of `source`, at most `limit` bytes of it, onto `out`, which is empty.
+pub(super) fn stream<R: Read>(source: &mut Source<R>, out: &mut Vec<u8>, limit: usize) -> Result<(), Stop> {
+    let mut inflate = Inflate::new();
+    inflate.run(source, out, limit.saturating_add(1))?;
+    if out.len() > limit {
+        return Err(InflateError::TooLarge.into());
+    }
+    Ok(())
+}
 
 /// The inflated bytes of `data`, without a limit – only for input kernoid wrote itself.
 pub fn inflate(data: &[u8]) -> Result<Vec<u8>, InflateError> {
@@ -113,109 +438,88 @@ pub fn inflate(data: &[u8]) -> Result<Vec<u8>, InflateError> {
 /// The inflated bytes of `data`; [`InflateError::TooLarge`] once there would be more than `limit` of them. Bytes after
 /// the last block are ignored, as a raw deflate stream has no length of its own.
 pub fn inflate_at_most(data: &[u8], limit: usize) -> Result<Vec<u8>, InflateError> {
-    let mut reader = Reader { data, position: 0, bit: 0 };
-    let mut out: Vec<u8> = Vec::new();
-    loop {
-        let last = reader.bit()?;
-        match reader.bits(2)? {
-            0 => {
-                reader.align();
-                let at = reader.position;
-                let header = data.get(at..at + 4).ok_or(Invalid("short stored block"))?;
-                let length = u16::from_le_bytes([header[0], header[1]]);
-                let check = u16::from_le_bytes([header[2], header[3]]);
-                if length != !check {
-                    return Err(Invalid("LEN and NLEN differ"));
-                }
-                if out.len() + length as usize > limit {
-                    return Err(InflateError::TooLarge);
-                }
-                let bytes = data.get(at + 4..at + 4 + length as usize).ok_or(Invalid("short stored block"))?;
-                out.extend_from_slice(bytes);
-                reader.position = at + 4 + length as usize;
-            }
-            kind @ (1 | 2) => {
-                let (literals, distances) = if kind == 1 {
-                    (Huffman::new(&fixed_literal_lengths())?, Huffman::new(&[5; 30])?)
-                } else {
-                    dynamic(&mut reader)?
-                };
-                loop {
-                    let symbol = literals.decode(&mut reader)?;
-                    match symbol {
-                        0..=255 if out.len() >= limit => return Err(InflateError::TooLarge),
-                        0..=255 => out.push(symbol as u8),
-                        256 => break,
-                        257..=285 => {
-                            let l = (symbol - 257) as usize;
-                            let length = LENGTH_BASE[l] as usize + reader.bits(LENGTH_EXTRA[l])? as usize;
-                            let d = distances.decode(&mut reader)? as usize;
-                            let distance = *DISTANCE_BASE.get(d).ok_or(Invalid("bad distance"))? as usize
-                                + reader.bits(DISTANCE_EXTRA[d])? as usize;
-                            if distance > out.len() {
-                                return Err(Invalid("distance too far back"));
-                            }
-                            if out.len() + length > limit {
-                                return Err(InflateError::TooLarge);
-                            }
-                            for _ in 0..length {
-                                out.push(out[out.len() - distance]);
-                            }
-                        }
-                        _ => return Err(Invalid("bad symbol")),
-                    }
-                }
-            }
-            _ => return Err(Invalid("reserved block type")),
-        }
-        if out.len() > limit {
-            return Err(InflateError::TooLarge);
-        }
-        if last == 1 {
-            return Ok(out);
-        }
+    let mut out = Vec::new();
+    stream(&mut Source::new(data), &mut out, limit).map_err(Stop::of_memory)?;
+    Ok(out)
+}
+
+/// Inflates a raw deflate stream as it is read, in less than 256 KiB of memory however large it is. It takes no limit: what
+/// reads from it knows how much it wants ([`Read::take`]).
+///
+/// It ends with the stream's last block, but may have read further in its reader by then. A stream that is damaged or
+/// cut short is an error of kind [`InvalidData`](io::ErrorKind::InvalidData) with the [`InflateError`] in it; what came
+/// before is given first.
+///
+/// ```
+/// use std::io::Read;
+///
+/// let stream = kernoid_codec::deflate::deflate(b"a file of any size");
+/// let mut text = String::new();
+/// kernoid_codec::deflate::Inflater::new(&stream[..]).read_to_string(&mut text)?;
+/// assert_eq!(text, "a file of any size");
+/// # std::io::Result::Ok(())
+/// ```
+pub struct Inflater<R> {
+    source: Source<R>,
+    inflate: Inflate,
+    /// The window, then what is inflated but not given yet, from `given` on.
+    out: Vec<u8>,
+    given: usize,
+    /// Why there is no more, once it is known; given after `out`.
+    broken: Option<io::Error>,
+}
+
+impl<R> std::fmt::Debug for Inflater<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Inflater").finish_non_exhaustive()
     }
 }
 
-fn dynamic(reader: &mut Reader<'_>) -> Result<(Huffman, Huffman), InflateError> {
-    const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-    let literals = reader.bits(5)? as usize + 257;
-    let distances = reader.bits(5)? as usize + 1;
-    let code_lengths = reader.bits(4)? as usize + 4;
-    let mut lengths = [0u8; 19];
-    for &index in ORDER.iter().take(code_lengths) {
-        lengths[index] = reader.bits(3)? as u8;
+/// How much an [`Inflater`] inflates at once.
+const AT_ONCE: usize = 64 * 1024;
+
+impl<R: Read> Inflater<R> {
+    /// An inflater reading from `reader`, which needs no buffer of its own.
+    pub fn new(reader: R) -> Self {
+        Inflater { source: Source::new(reader), inflate: Inflate::new(), out: Vec::new(), given: 0, broken: None }
     }
-    let code = Huffman::new(&lengths)?;
-    let mut all = Vec::new();
-    while all.len() < literals + distances {
-        match code.decode(reader)? {
-            symbol @ 0..=15 => all.push(symbol as u8),
-            16 => {
-                let previous = *all.last().ok_or(Invalid("repeat without a length"))?;
-                for _ in 0..3 + reader.bits(2)? {
-                    all.push(previous);
-                }
-            }
-            17 => all.extend(std::iter::repeat_n(0, 3 + reader.bits(3)? as usize)),
-            _ => all.extend(std::iter::repeat_n(0, 11 + reader.bits(7)? as usize)),
+}
+
+impl<R: Read> Read for Inflater<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if buffer.is_empty() {
+            return Ok(0);
         }
+        if self.given == self.out.len() && self.broken.is_none() {
+            self.out.drain(..self.out.len().saturating_sub(WINDOW));
+            self.given = self.out.len();
+            self.broken = match self.inflate.run(&mut self.source, &mut self.out, self.given + AT_ONCE) {
+                Ok(()) => None,
+                Err(Stop::Inflate(error)) => Some(io::Error::new(io::ErrorKind::InvalidData, error)),
+                Err(Stop::Io(error)) => Some(error),
+            };
+        }
+        let length = buffer.len().min(self.out.len() - self.given);
+        if length == 0
+            && let Some(error) = &mut self.broken
+        {
+            // The same again for whoever goes on asking, but for what a reader's own error held.
+            let again = match error.get_ref().and_then(|error| error.downcast_ref::<InflateError>()) {
+                Some(invalid) => io::Error::new(error.kind(), invalid.clone()),
+                None => io::Error::from(error.kind()),
+            };
+            return Err(std::mem::replace(error, again));
+        }
+        buffer[..length].copy_from_slice(&self.out[self.given..self.given + length]);
+        self.given += length;
+        Ok(length)
     }
-    if all.len() > literals + distances {
-        return Err(Invalid("code lengths beyond their count"));
-    }
-    if literals > 286 || distances > 30 {
-        return Err(Invalid("more codes than the alphabet has"));
-    }
-    if all[256] == 0 {
-        return Err(Invalid("no code for the end of a block"));
-    }
-    Ok((Huffman::new(&all[..literals])?, Huffman::new(&all[literals..literals + distances])?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::deflate::deflate;
 
     /// zlib (level 9, raw) of [`TEXT`]: one block with dynamic codes.
     const DYNAMIC: &str = "cd8ed956c24010447fa51577435c70c5150d02222ee0bee18469a165d2839399e0feed264ffe826f55e7d4bda702345047\
@@ -299,6 +603,106 @@ mod tests {
         }
         bits.put(0, 3);
         assert!(matches!(inflate(&bits.bytes), Err(InflateError::Invalid("over-subscribed code lengths"))));
+    }
+
+    /// A reader that gives a few bytes at a time.
+    struct Slow<'a>(&'a [u8], usize);
+
+    impl Read for Slow<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let length = self.1.min(buffer.len()).min(self.0.len());
+            buffer[..length].copy_from_slice(&self.0[..length]);
+            self.0 = &self.0[length..];
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn in_pieces_as_in_one_go() {
+        // Text, noise and text again: blocks of every kind, matches across the pieces.
+        let mut state = 7u32;
+        let noise = std::iter::repeat_with(|| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        });
+        let words = "Konto, Postfach, Kalender und Dateien. ".repeat(3000).into_bytes();
+        let input: Vec<u8> = words.iter().copied().chain(noise.take(70_000)).chain(words.iter().copied()).collect();
+        for stream in [deflate(&input), hex(DYNAMIC)] {
+            let whole = inflate(&stream).unwrap();
+            for (give, take) in [(1, 100_000), (7, 13), (4096, 1000), (usize::MAX, 300_000)] {
+                let mut inflater = Inflater::new(Slow(&stream, give));
+                let (mut out, mut piece) = (Vec::new(), vec![0; take]);
+                loop {
+                    let length = inflater.read(&mut piece).unwrap();
+                    if length == 0 {
+                        break;
+                    }
+                    out.extend_from_slice(&piece[..length]);
+                }
+                assert!(out == whole, "{give} in, {take} out");
+                assert_eq!(inflater.read(&mut piece).unwrap(), 0, "and stays at the end");
+            }
+        }
+    }
+
+    #[test]
+    fn an_inflater_keeps_no_more_than_it_needs() {
+        let bomb = deflate(&vec![0u8; 64 << 20]);
+        let mut inflater = Inflater::new(&bomb[..]);
+        let mut piece = vec![0; 100_000];
+        for _ in 0..200 {
+            inflater.read_exact(&mut piece).unwrap();
+            assert!(inflater.out.capacity() < 512 * 1024, "{}", inflater.out.capacity());
+        }
+    }
+
+    #[test]
+    fn an_inflater_says_what_is_wrong_and_goes_on_saying_it() {
+        let mut stream = hex(DYNAMIC);
+        stream.truncate(stream.len() - 20);
+        let mut inflater = Inflater::new(&stream[..]);
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            let error = inflater.read_to_end(&mut out).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert_eq!(error.to_string(), "not a deflate stream: unexpected end");
+        }
+        assert!(text().starts_with(&out) && !out.is_empty());
+        // The reader's own errors come through as they are.
+        struct Broken;
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::ConnectionReset))
+            }
+        }
+        let error = Inflater::new(Broken).read(&mut [0]).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
+    }
+
+    #[test]
+    fn codes_longer_than_the_table() {
+        // Counts like Fibonacci's numbers give codes of up to 15 bits.
+        let (mut input, mut a, mut b) = (Vec::new(), 1usize, 1usize);
+        for byte in 0..22u8 {
+            // Never the same byte twice in a row, so that nothing repeats for long.
+            input.extend((0..a).flat_map(|n| [byte, 100 + (n * n % 97) as u8]));
+            (a, b) = (b, a + b);
+        }
+        let mut order: Vec<usize> = (0..input.len()).collect();
+        order.sort_by_key(|n| (*n as u32).wrapping_mul(2_654_435_761));
+        let input: Vec<u8> = order.into_iter().map(|n| input[n]).collect();
+        assert!(inflate(&deflate(&input)).unwrap() == input);
+        let mut lengths: Vec<u8> = (1..=15).collect();
+        lengths.push(15);
+        let code = Huffman::new(&lengths).unwrap();
+        for (symbol, (value, length)) in canonical_codes(&lengths).into_iter().zip(&lengths).enumerate() {
+            let mut bits = Bits::default();
+            bits.code(u32::from(value), u32::from(*length));
+            let mut source = Source::new(&bits.bytes[..]);
+            source.fill().unwrap();
+            assert_eq!(code.decode(&mut source).unwrap() as usize, symbol);
+            assert_eq!(source.count, bits.bytes.len() as u32 * 8 - u32::from(*length));
+        }
     }
 
     #[derive(Default)]

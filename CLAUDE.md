@@ -248,8 +248,9 @@ bytes, nesting bounded, SETs in DER's order – and a writer; `time`, the times 
 and writer: lengths in every definite form, indefinite lengths only from `Reader::any` – LDAP reads with
 `Reader::definite`), `x509` (certificates, names, public keys, extensions, CRLs and PKCS #10 requests, read and
 written – structure only, no signatures; kernoid-crypt's `pki` checks and issues – DANE through its `tls` –, SAML's keys use
-it – and PEM both ways, `x509::pem`, RFC 7468), `deflate` (RFC 1951: compressing, inflating with a limit – the ZIP
-writer and SAML's HTTP-Redirect binding) and `zip` (APPNOTE 6.3.10 with ZIP64, written as a stream and read whole –
+it – and PEM both ways, `x509::pem`, RFC 7468), `deflate` (RFC 1951: compressing with each block's own Huffman codes,
+inflating with a limit or as it is read, `Inflater` – the ZIP writer and SAML's HTTP-Redirect binding; its frames
+`deflate::zlib` and `deflate::gzip`, status lists and what other projects store; `checksum`) and `zip` (APPNOTE 6.3.10 with ZIP64, written as a stream and read whole –
 kernoid-privacy's export archive; tested against Python's zlib and zipfile and Info-ZIP's unzip when they are there).
 No other DER, X.509, deflate, ZIP or base64 in the server or the kit: x509-cert and miniz_oxide went on 2026-12-20,
 the crates `base64` and `hex` with kernoid-codec (they stay in the lock files only through rpgp, sqlx and

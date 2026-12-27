@@ -3,7 +3,7 @@
 # (MIT): the server, the kit and the apps of every program built on kernoid use the same code.
 [package]
 name = "kernoid-codec"
-description = "kernoid's encodings, each a feature: base16/32/64, BER, CBOR, DER, X.509 with PEM, deflate, ZIP, IDNA, percent-encoding and forms, protocol buffers, QR codes, quoted-printable"
+description = "kernoid's encodings, each a feature: base16/32/64, BER, CBOR, DER, X.509 with PEM, deflate, zlib, gzip, ZIP, IDNA, percent-encoding and forms, protocol buffers, QR codes, quoted-printable"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,7 +26,8 @@ base64 = []
 ber = ["der"]
 # CBOR (RFC 8949): a strict decoder and an encoder in the deterministic form of its section 4.2 (`cbor`).
 cbor = []
-# Raw deflate (RFC 1951), compressing and inflating with a limit (`deflate`).
+# Deflate (RFC 1951), raw, as zlib (RFC 1950) or gzip (RFC 1952): compressing, inflating with a limit or as it is read
+# (`deflate`); CRC-32 and Adler-32 (`checksum`).
 deflate = ["dep:thiserror"]
 # DER (X.690) – strict reading and writing – and the times it carries (`der`, `time`).
 der = ["dep:thiserror"]

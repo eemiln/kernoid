@@ -6,7 +6,8 @@
 //! - `cbor` – CBOR (RFC 8949): decoding with profiles (WebAuthn's, deterministic), deterministic encoding ([`cbor`]).
 //! - `ber` – BER (X.690) as LDAP sends it: [`ber`], on [`der`]'s types.
 //! - `der` – DER (X.690), read strictly and written ([`der`]), with the times it carries ([`time`]).
-//! - `deflate` – raw deflate (RFC 1951): compressing, inflating with a limit ([`deflate`]).
+//! - `deflate` – deflate (RFC 1951), raw or as zlib (RFC 1950) or gzip (RFC 1952): compressing, inflating with a limit or
+//!   as it is read ([`deflate`]); CRC-32 and Adler-32 ([`checksum`]).
 //! - `idna` – internationalized domain names: Punycode (RFC 3492) and UTS #46 ([`idna`]).
 //! - `percent` – percent-encoding (RFC 3986) and `application/x-www-form-urlencoded` (WHATWG URL) ([`percent`]).
 //! - `protobuf` – protocol buffers' wire format, written and read ([`protobuf`]).
@@ -21,6 +22,8 @@ pub mod base64;
 pub mod ber;
 #[cfg(feature = "cbor")]
 pub mod cbor;
+#[cfg(feature = "deflate")]
+pub mod checksum;
 #[cfg(feature = "deflate")]
 pub mod deflate;
 #[cfg(feature = "der")]
