@@ -231,7 +231,31 @@ pub struct Cleaned {
     pub logout_notifications: u64,
 }
 
-pub(crate) fn scopes(scope: &str) -> Vec<String> {
+/// What kernoid's own apps may ask for: what kernoid knows.
+const KNOWN_SCOPES: &[&str] = &[
+    "openid",
+    "profile",
+    "email",
+    OFFLINE_SCOPE,
+    kernoid_accounts::app_password::MAIL_SCOPE,
+    kernoid_accounts::app_password::DATA_SCOPE,
+    kernoid_accounts::app_password::TASKS_SCOPE,
+    ROLES_SCOPE,
+];
+
+/// The scopes a client asks for. For kernoid's own apps (`builtin`) those kernoid does not know are left out: whoever
+/// starts such a login would otherwise write into what the person is shown.
+pub(crate) fn asked_scopes(scope: &str, builtin: bool) -> Result<Vec<String>> {
+    let mut list = scopes(scope).ok_or(OidcError::InvalidScope)?;
+    list.retain(|scope| !builtin || KNOWN_SCOPES.contains(&scope.as_str()) || scope.starts_with(TENANT_SCOPES));
+    Ok(list)
+}
+
+/// A list of scopes, of the characters they are made of (RFC 6749, 3.3); `None` for other text.
+fn scopes(scope: &str) -> Option<Vec<String>> {
+    if !scope.bytes().all(|b| matches!(b, 0x20..=0x7e) && b != b'"' && b != b'\\') {
+        return None;
+    }
     let mut list: Vec<String> = Vec::new();
     for (n, scope) in scope.split_ascii_whitespace().enumerate() {
         // A login never gives what only a service account's own credentials do (KPR 0024, 6).
@@ -244,7 +268,7 @@ pub(crate) fn scopes(scope: &str) -> Vec<String> {
             list.push(scope.to_owned());
         }
     }
-    list
+    Some(list)
 }
 
 /// `uri` with `pairs` added to its query.
@@ -495,7 +519,9 @@ impl Oidc {
         if request.response_type.as_deref() != Some("code") {
             return error("unsupported_response_type", "only the authorization code flow is supported");
         }
-        let mut scopes = scopes(request.scope.as_deref().unwrap_or(""));
+        let Ok(mut scopes) = asked_scopes(request.scope.as_deref().unwrap_or(""), application.builtin) else {
+            return error("invalid_scope", "a scope has only the characters of RFC 6749, 3.3");
+        };
         if !application.options.offline_access {
             // Ignored, as OpenID Connect Core (11) has it for an application that may not ask for it.
             scopes.retain(|scope| scope != OFFLINE_SCOPE);
@@ -512,7 +538,9 @@ impl Oidc {
         {
             return error("invalid_request", "state and nonce have at most 512 characters");
         }
-        let prompt = self::scopes(request.prompt.as_deref().unwrap_or(""));
+        let Some(prompt) = self::scopes(request.prompt.as_deref().unwrap_or("")) else {
+            return error("invalid_request", "unknown prompt value");
+        };
         if prompt.iter().any(|value| !PROMPTS.contains(&value.as_str())) {
             return error("invalid_request", "unknown prompt value");
         }
@@ -569,7 +597,7 @@ impl Oidc {
         .ok_or(OidcError::AuthRequestNotFound)?;
         Ok(AuthRequestInfo {
             id: row.id,
-            application: row.name,
+            application: kernoid_accounts::text::shown(&row.name),
             scopes: row.scopes,
             prompt: row.prompt,
             max_age: row.max_age,
@@ -939,7 +967,7 @@ impl Oidc {
         let scopes = match request.scope.as_deref() {
             None => found.scopes.clone(),
             Some(asked) => {
-                let asked = scopes(asked);
+                let asked = scopes(asked).ok_or(OidcError::InvalidScope)?;
                 if asked.iter().any(|scope| !found.scopes.contains(scope)) {
                     return Err(OidcError::InvalidScope);
                 }
@@ -1508,8 +1536,9 @@ mod tests {
 
     #[test]
     fn scope_lists() {
-        assert_eq!(scopes(" openid  email openid profile "), ["openid", "email", "profile"]);
-        assert_eq!(scopes(&"x ".repeat(100)).len(), 1);
+        assert_eq!(scopes(" openid  email openid profile ").unwrap(), ["openid", "email", "profile"]);
+        assert_eq!(scopes(&"x ".repeat(100)).unwrap().len(), 1);
+        assert_eq!(scopes("openid caf\u{e9}"), None);
     }
 
     #[test]

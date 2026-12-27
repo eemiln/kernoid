@@ -16,6 +16,7 @@
   let {
     title,
     notice,
+    aside,
     text,
     items = [],
     note,
@@ -25,6 +26,8 @@
   }: {
     title: string;
     notice?: { text: string; kind?: "error" | "info" } | undefined;
+    /** What somebody else says, under the notice and apart from it. */
+    aside?: string | undefined;
     text?: string | undefined;
     items?: string[];
     note?: string | undefined;
@@ -39,6 +42,9 @@
 <Card {title}>
   {#if notice}
     <Message text={notice.text} kind={notice.kind ?? "error"} />
+  {/if}
+  {#if aside}
+    <p class="muted">{aside}</p>
   {/if}
   {#if text}
     <p>{text}</p>

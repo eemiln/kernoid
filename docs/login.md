@@ -281,6 +281,10 @@ Finishing the login then answers `403` with the problem type `urn:kernoid:proble
 shows what the application asks for and finishes again with `{"consent": true}`. The consent is stored for the
 account (an event, `account.consent_granted`) and covers the scopes agreed to – asking for more asks again.
 
+A scope kernoid does not know is the application's own text: kernoid's pages show it apart from what they say
+themselves, shortened, three at most. A login UI of your own should do the same. A scope with characters outside RFC 6749,
+3.3 is refused (`invalid_scope`).
+
 **Offline access** gives refresh tokens that outlive the session: logging out leaves them, they last 30 days from
 their last use. They end when the account withdraws its consent (on the account page, `DELETE
 /v1/account/consents/<application>`, or an administrator with `DELETE /v1/accounts/<id>/consents/<application>`), when

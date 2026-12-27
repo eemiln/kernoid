@@ -259,7 +259,7 @@ pub(crate) async fn run(config: &Config, command: CredentialsCommand) -> error::
         }
         CredentialsCommand::Issuer { tenant } => {
             let settings = oidc.credential_issuer_settings(tenant).await?;
-            println!("{}", serde_json::to_string_pretty(&settings).context("writing JSON")?);
+            std::println!("{}", super::out::json(&serde_json::to_string_pretty(&settings).context("writing JSON")?));
         }
         CredentialsCommand::SetIssuer { tenant, file } => {
             let settings: IssuerSettings = json(&file)?;

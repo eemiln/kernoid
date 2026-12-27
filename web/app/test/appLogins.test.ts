@@ -14,6 +14,7 @@ it("less is said as less", () => {
   expect(access(["openid", "offline_access"])).toBe("name and email address");
 });
 
-it("one without words is shown as it is", () => {
-  expect(access(["openid", "mail", "todo.write", "urn:kernoid:tenant:id:1"])).toBe("mail, todo.write");
+it("one without words is shown apart, short, and not as a sentence", () => {
+  expect(access(["openid", "mail", "todo.write", "urn:kernoid:tenant:id:1"])).toBe("mail. Unknown here: “todo.write”");
+  expect(access(["mail", "a\u202eb", "2", "3", "4"])).toBe("mail. Unknown here: “a�b”, “2”, “3” and 1 more");
 });

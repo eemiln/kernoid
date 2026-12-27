@@ -99,7 +99,7 @@ async fn alive(connection: &mut PgConnection, which: AppLogins) -> std::result::
             id: row.login_id,
             account: row.account_id,
             application: row.application_id,
-            application_name: row.name,
+            application_name: crate::text::shown(&row.name),
             scopes: row.scopes,
             user_agent: row.user_agent,
             created_at: row.created_at.to_jiff(),

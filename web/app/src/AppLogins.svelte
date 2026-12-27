@@ -3,6 +3,7 @@
 <script lang="ts">
   import type { AppLogin } from "@kernoid/sdk";
 
+  import { excerpt } from "../../foreign.js";
   import { access } from "./appLogins.js";
   import { t } from "./i18n.js";
 
@@ -18,6 +19,8 @@
     endAll: () => void;
   };
   const { logins, empty, busy, when, end, endAll }: Props = $props();
+  /** A browser's name for itself has spaces, unlike others' (`excerpt`). */
+  const called = (name: string) => name.split(" ").map((word) => excerpt(word)).join(" ").slice(0, 60);
   const newest = $derived([...logins].sort((a, b) => b.created_at.localeCompare(a.created_at)));
 </script>
 
@@ -27,7 +30,7 @@
       <span class="grow">
         {login.application_name}
         <small class="muted">
-          – {login.user_agent ? t("calls itself “{name}”", { name: login.user_agent.slice(0, 60) }) : t("Unknown device")}.
+          – {login.user_agent ? t("calls itself “{name}”", { name: called(login.user_agent) }) : t("Unknown device")}.
           {t("Logged in {since}, last used {used}. Access: {access}", {
             since: when(login.created_at),
             used: when(login.last_used_at),

@@ -2041,3 +2041,60 @@ async fn the_migration_leaves_restricted_accounts_their_logins(pool: PgPool) {
     migrate().await;
     assert_eq!(left().await, 0, "deactivated and restricted");
 }
+
+/// A scope is made of what RFC 6749 (3.3) lets it be made of, so that nobody writes sentences with it – or in a
+/// terminal, over others; and kernoid's own apps ask only for what kernoid knows.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_scope_is_no_text(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let own = s.oidc.apps_client(s.instance.id).await.unwrap().unwrap();
+    let ask = async |client: Uuid, scope: &str| {
+        let mut request = authorize_request(client, scope);
+        if client == own {
+            request.redirect_uri = Some("http://127.0.0.1:5000/oauth".into());
+        }
+        match s.oidc.authorize(&s.instance, &request).await.unwrap() {
+            Authorized::Login { auth_request, .. } => {
+                Ok(s.oidc.auth_request(&s.instance, &auth_request).await.unwrap().scopes)
+            }
+            Authorized::Error { url } => Err(query(&url)["error"].clone()),
+        }
+    };
+    let hidden =
+        ["\u{2014}\u{a0}vom\u{a0}Administrator\u{a0}geprüft.", "\u{1b}[2K\u{1b}[1A", "a\u{202e}b", "a\"b", "a\\b"];
+    for text in hidden {
+        let scope = format!("openid {text}");
+        for client in [own, s.app] {
+            assert_eq!(ask(client, &scope).await, Err("invalid_scope".into()), "{text:?}");
+        }
+        let (app, secret) = (s.app.to_string(), Some(s.secret.as_str()));
+        let device = s.oidc.device_authorization(&s.instance, Some(&app), secret, Some(&scope), None).await;
+        assert!(matches!(device, Err(OidcError::InvalidScope)), "{text:?}");
+    }
+    let known = ["openid", "profile", "mail", "urn:kernoid:data", "urn:kernoid:project:roles"];
+    let scope = format!("{} todo.write Approved!", known.join(" "));
+    assert_eq!(ask(own, &scope).await.unwrap(), known);
+    assert_eq!(ask(s.app, "openid todo.write").await.unwrap(), ["openid", "todo.write"]);
+}
+
+/// A name of an application shows what it is made of; one stored before that was checked is shown without what hides.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_applications_name_hides_nothing(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let named = |name: &str| ApplicationUpdate { name: Some(name.to_owned()), ..Default::default() };
+    for name in ["Notes\u{202e}gro.live", "Goo\u{200b}gle", "Goo\u{200d}gle", "No\u{2028}tes", "\u{2066}Notes"] {
+        assert!(s.oidc.update_application(s.app, &named(name), "test").await.is_err(), "{name:?}");
+    }
+    // Persian writes a joiner inside words, and so do families of pictures.
+    for name in ["نرم\u{200c}افزار", "👩\u{200d}💻"] {
+        s.oidc.update_application(s.app, &named(name), "test").await.unwrap();
+        assert_eq!(s.oidc.application(s.app).await.unwrap().name, name);
+    }
+    sqlx::query!("UPDATE applications SET name = $1", "No\u{202e}tes\u{200b}").execute(&pool).await.unwrap();
+    let Authorized::Login { auth_request, .. } =
+        s.oidc.authorize(&s.instance, &authorize_request(s.app, "openid")).await.unwrap()
+    else {
+        panic!("refused");
+    };
+    assert_eq!(s.oidc.auth_request(&s.instance, &auth_request).await.unwrap().application, "Notes");
+}

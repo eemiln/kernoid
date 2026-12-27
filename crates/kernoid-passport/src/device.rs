@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use crate::{
     Oidc, OidcError, Result, TokenRequest, TokenResponse,
-    flow::{Grant, OFFLINE_SCOPE, issue, require_consent, revoke_family, scopes, session_lives, store},
+    flow::{Grant, OFFLINE_SCOPE, asked_scopes, issue, require_consent, revoke_family, session_lives, store},
     internal, lifetime, lookup_hash, random_secret,
 };
 
@@ -81,7 +81,7 @@ impl Oidc {
     ) -> Result<DeviceAuthorization> {
         let client_id = client_id.ok_or(OidcError::InvalidClient)?;
         let client = self.authenticate_client(instance.id, client_id, client_secret).await?;
-        let mut scopes = scopes(scope.unwrap_or("openid"));
+        let mut scopes = asked_scopes(scope.unwrap_or("openid"), client.builtin)?;
         if !client.options.offline_access && !client.builtin {
             scopes.retain(|scope| scope != OFFLINE_SCOPE);
         }

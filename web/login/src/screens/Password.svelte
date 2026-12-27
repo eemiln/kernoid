@@ -31,6 +31,9 @@
   {#if options.confirmation}
     <Message text={options.confirmation} kind="info" />
   {/if}
+  {#if options.aside}
+    <p class="muted">{options.aside}</p>
+  {/if}
   <p class="muted">{address}</p>
   <Form label={t("Log in")} submit={login}>
     <input type="hidden" name="address" value={address} autocomplete="username" />

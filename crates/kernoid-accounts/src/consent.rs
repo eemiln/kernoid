@@ -81,7 +81,7 @@ impl Identity {
             .into_iter()
             .map(|row| ConsentInfo {
                 application: row.application_id,
-                application_name: row.name,
+                application_name: crate::text::shown(&row.name),
                 scopes: row.scopes,
                 granted_at: row.granted_at.to_jiff(),
             })

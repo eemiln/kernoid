@@ -212,6 +212,8 @@ const de: Record<string, string> = {
   "Change password": "Passwort ändern",
   "Password changed – your other sessions and the logins of your apps have ended.": "Passwort geändert – Ihre anderen Sitzungen und die Anmeldungen Ihrer Apps wurden beendet.",
   "Password changed – your other sessions have ended. Your apps stay logged in.": "Passwort geändert – Ihre anderen Sitzungen sind beendet. Ihre Apps bleiben angemeldet.",
+  "{access}. Unknown here: {names}": "{access}. Hier unbekannt: {names}",
+  "{access}. Unknown here: {names} and {count} more": "{access}. Hier unbekannt: {names} und {count} weitere",
   "calls itself “{name}”": "nennt sich „{name}“",
   "Authenticator app": "Authenticator-App",
   "Set up an authenticator app": "Authenticator-App einrichten",

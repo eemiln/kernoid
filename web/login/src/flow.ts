@@ -7,6 +7,7 @@
 
 import { type AuthRequest, type DeclineReason, type KernoidError } from "@kernoid/sdk";
 
+import { unknownScopes } from "../../foreign.js";
 import { showLogin, showSecondFactor, showSetup } from "./factors.js";
 import { t, when } from "./i18n.js";
 import { show } from "./screen.svelte.js";
@@ -37,7 +38,7 @@ export async function answer(id: string): Promise<void> {
       cancel,
       authRequest: id,
       notice,
-      ...(request.confirmation ? { confirmation: confirmation(request) } : {}),
+      ...(request.confirmation ? { confirmation: confirmation(request), ...foreign(request) } : {}),
       ...(session ? { address: session.account.address } : {}),
     });
 
@@ -89,7 +90,7 @@ export async function answer(id: string): Promise<void> {
     const account = (await client.session()).account;
     show(Choice, {
       title: t("Continue to {application}", { application: request.application }),
-      ...(request.confirmation ? { notice: { text: confirmation(request), kind: "info" as const }, deliberate: true } : {}),
+      ...(request.confirmation ? { notice: { text: confirmation(request), kind: "info" as const }, deliberate: true, ...foreign(request) } : {}),
       text: t("You are logged in as {name} ({address}).", { name: account.display_name, address: account.address }),
       actions: [
         { label: t("Continue as {name}", { name: account.display_name }), run: loggedIn, kind: "primary" },
@@ -126,15 +127,22 @@ function confirmation(request: AuthRequest): string {
   return `${asks} ${doubt} ${t("Only continue if you started this login yourself.")}`;
 }
 
+/** The scopes kernoid does not know, said apart from what it says itself: the application made them up. */
+function foreign(request: AuthRequest): { aside?: string } {
+  const others = unknownScopes(request.scopes);
+  if (!others) return {};
+  const aside = others.more > 0
+    ? t("The application also asks for {names} and {count} more. This server does not know what that means.", { names: others.names, count: others.more })
+    : t("The application also asks for {names}. This server does not know what that means.", { names: others.names });
+  return { aside };
+}
+
 /** What the scopes open, in a few words; who the person is goes without saying where there is more. */
 function access(scopes: string[]): string {
   const has = (scope: string) => scopes.includes(scope);
-  const known = ["openid", "profile", "email", "offline_access", "mail", "urn:kernoid:data", "urn:kernoid:data:tasks", "urn:kernoid:project:roles"];
   const opened = [
     ...(has("urn:kernoid:data") ? [t("your mail, calendars, contacts and files")] : has("mail") ? [t("your mail")] : []),
     ...(has("urn:kernoid:data:tasks") ? [t("your tasks")] : []),
-    // One kernoid does not know is said as it is.
-    ...scopes.filter((scope) => !known.includes(scope) && !scope.startsWith("urn:kernoid:tenant:")),
   ];
   return opened.length > 0 ? opened.join(", ") : t("your name and email address");
 }
@@ -146,7 +154,7 @@ function silentError(kind: string): DeclineReason {
   return "access_denied";
 }
 
-/** What a scope means, for the person asked; scopes kernoid does not know are shown as they are. */
+/** What a scope means, for the person asked; those kernoid does not know are said apart (`foreign`). */
 function describeScope(scope: string): string | null {
   switch (scope) {
     case "openid":
@@ -166,7 +174,7 @@ function describeScope(scope: string): string | null {
     case "urn:kernoid:project:roles":
       return t("See your roles in this application");
     default:
-      return scope.startsWith("urn:kernoid:tenant:") ? null : scope;
+      return null;
   }
 }
 
@@ -176,8 +184,8 @@ function askConsent(request: AuthRequest, accept: () => Promise<void>, cancel: (
   show(Choice, {
     title: t("Allow {application}?", { application: request.application }),
     ...(request.confirmation ? { notice: { text: confirmation(request), kind: "info" as const }, deliberate: true } : {}),
-    text: t("{application} asks to:", { application: request.application }),
-    items,
+    ...foreign(request),
+    ...(items.length > 0 ? { text: t("{application} asks to:", { application: request.application }), items } : {}),
     note: t("You can withdraw this on your account page at any time."),
     actions: [
       { label: t("Allow"), run: accept, kind: "primary" },

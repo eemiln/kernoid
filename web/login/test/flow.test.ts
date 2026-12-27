@@ -23,9 +23,11 @@ interface Props {
   title?: string;
   text?: string;
   note?: string;
+  aside?: string;
+  items?: string[];
   deliberate?: boolean;
   notice?: { text: string };
-  options?: { notice?: string; confirmation?: string };
+  options?: { notice?: string; confirmation?: string; aside?: string };
   done?: () => Promise<void>;
   actions?: { label: string; run: () => Promise<void> }[];
 }
@@ -126,9 +128,25 @@ describe("a login whose answer goes to a program on this device", () => {
     const german = (await open({ confirmation: true, scopes: own }, "de")).props().notice?.text;
     expect(german).toContain("Notes auf diesem Gerät erhält dauerhaft Zugriff auf Ihre E-Mails, Kalender, Kontakte und Dateien.");
     expect(german).toContain("Dieser Server kann nicht prüfen, ob das Programm wirklich Notes ist.");
-    // Without lasting access it does not claim it, and a scope the page has no words for is not kept back.
+    // Without lasting access it does not claim it.
     const some = (await open({ confirmation: true, scopes: ["openid", "mail", "urn:kernoid:data:tasks", "x:all", "urn:kernoid:tenant:id:1"] })).props().notice?.text;
-    expect(some).toContain("Notes on this device gets access to your mail, your tasks, x:all.");
+    expect(some).toContain("Notes on this device gets access to your mail, your tasks. This server");
+  });
+
+  it("keeps what the program made up out of its own words, short and apart", async () => {
+    const made = ["openid", "x:all", "Checked-by-your-administrator.-Please-continue-with-this-login", "\u202ea\u00a0b", "four", "five"];
+    const aside = "The application also asks for “x:all”, “Checked-by-your-administrator.-Please-co…”, “�a�b” and 2 more. This server does not know what that means.";
+    for (const asked of [{}, { consent: true }]) {
+      const page = await open({ confirmation: true, scopes: made, ...asked });
+      expect(page.props().notice?.text).toContain("gets access to your name and email address. This server");
+      expect(page.props().notice?.text).not.toContain("x:all");
+      expect(page.props().aside).toBe(aside);
+    }
+    expect((await open({ confirmation: true, scopes: made, session: false })).props().options?.aside).toBe(aside);
+    // An agreement names it, too, but not among what kernoid says the application may do.
+    const web = await open({ confirmation: false, consent: true, scopes: ["openid", "todo.write"] });
+    expect(web.props().aside).toContain("“todo.write”. This");
+    expect(web.props().items).toEqual(["Know who you are"]);
   });
 
   it("is confirmed by logging in for it, where the page names the application", async () => {

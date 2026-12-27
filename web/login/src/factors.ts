@@ -17,6 +17,8 @@ export interface LoginOptions {
   notice?: string;
   /** Logging in confirms a login for a program on this device: what it is about, said on every step up to there. */
   confirmation?: string;
+  /** What that program says itself, under it. */
+  aside?: string;
   address?: string;
   cancel?: () => Promise<void>;
   authRequest?: string;

@@ -46,7 +46,14 @@ async fn main() -> error::Result<ExitCode> {
     if let Some(traces) = traces {
         traces.shutdown();
     }
-    result.map(|()| ExitCode::SUCCESS)
+    Ok(match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            // An error may quote what somebody else wrote.
+            eprintln!("{}", cli::out::lines(&format!("Error: {error:?}")));
+            ExitCode::FAILURE
+        }
+    })
 }
 
 /// Logs to stdout as text or JSON; with `log.otlp_endpoint`, traces also go to an OpenTelemetry collector. The

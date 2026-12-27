@@ -33,6 +33,30 @@ const PATTERNS: [RegExp, Key][] = [
   [/^passkeys are not available here/, "Passkeys cannot be used here."],
 ];
 
+/** Why a login at an identity provider failed, as kernoid says it in the address it sends the browser to. Anybody can make
+ * such an address: only what kernoid says is shown, never the text itself. */
+const FAILED: readonly Key[] = [
+  "This login was not started in this browser, or it has expired. Please start again.",
+  "The login was cancelled.",
+  "The identity provider refused the login.",
+  "The identity provider's answer is incomplete.",
+  "The identity provider's answer was not accepted.",
+  "The identity provider's answer does not name its issuer (iss, RFC 9207), although the provider announces that it does. An administrator can correct this at the provider – in Keycloak by switching off “Exclude Issuer From Authentication Response” for this client.",
+  "The identity provider could not be reached or answered unexpectedly.",
+  "The identity provider is switched off.",
+  "This login is linked to another account already.",
+  "There is no kernoid account for this login. Ask your administrator.",
+  "Log in to the account with this address to link it.",
+  "This login was started to link it to an account.",
+  "Registering is not possible here.",
+  "The account is deactivated.",
+];
+
+export function whyFailed(said: string | null): string {
+  const known = FAILED.find((key) => key === said);
+  return t(known ?? "The login could not be completed.");
+}
+
 export function describe(error: unknown): string {
   // The browser's words are English, and about its API.
   if (error instanceof DOMException) return error.name === "InvalidStateError" ? t("This device has a passkey for the account already.") : t("The passkey was not used.");

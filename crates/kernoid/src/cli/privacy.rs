@@ -278,7 +278,7 @@ pub(crate) async fn run(config: &Arc<Config>, command: PrivacyCommand) -> error:
                     lists.insert(instance.id, list);
                 }
             }
-            println!("{}", serde_json::to_string(&lists)?);
+            std::println!("{}", super::out::json(&serde_json::to_string(&lists)?));
         }
         PrivacyCommand::PutBackErasedList => {
             // The last line is the list; the log may have written before it.

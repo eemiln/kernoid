@@ -192,6 +192,23 @@ const de = {
   "Stay connected while you are not logged in": "Verbunden bleiben, während Sie nicht angemeldet sind",
   "Read and send your email (IMAP, SMTP)": "Ihre E-Mails lesen und senden (IMAP, SMTP)",
   "See your roles in this application": "Ihre Rollen in dieser Anwendung sehen",
+  "The application also asks for {names}. This server does not know what that means.":
+    "Die Anwendung verlangt außerdem {names}. Was das bedeutet, weiß dieser Server nicht.",
+  "The application also asks for {names} and {count} more. This server does not know what that means.":
+    "Die Anwendung verlangt außerdem {names} und {count} weitere. Was das bedeutet, weiß dieser Server nicht.",
+  "This login was not started in this browser, or it has expired. Please start again.": "Diese Anmeldung wurde nicht in diesem Browser begonnen oder ist abgelaufen. Bitte beginnen Sie von vorn.",
+  "The login was cancelled.": "Die Anmeldung wurde abgebrochen.",
+  "The identity provider refused the login.": "Der Anmeldedienst hat die Anmeldung abgelehnt.",
+  "The identity provider's answer is incomplete.": "Die Antwort des Anmeldedienstes ist unvollständig.",
+  "The identity provider's answer was not accepted.": "Die Antwort des Anmeldedienstes wurde nicht angenommen.",
+  "The identity provider could not be reached or answered unexpectedly.": "Der Anmeldedienst war nicht erreichbar oder hat unerwartet geantwortet.",
+  "The identity provider's answer does not name its issuer (iss, RFC 9207), although the provider announces that it does. An administrator can correct this at the provider – in Keycloak by switching off “Exclude Issuer From Authentication Response” for this client.":
+    "Die Antwort des Anmeldedienstes nennt ihren Aussteller nicht (iss, RFC 9207), obwohl er das ankündigt. Seine Administration kann das beheben – in Keycloak, indem sie für diesen Client „Exclude Issuer From Authentication Response“ abschaltet.",
+  "The identity provider is switched off.": "Der Anmeldedienst ist abgeschaltet.",
+  "This login is linked to another account already.": "Diese Anmeldung ist schon mit einem anderen Konto verknüpft.",
+  "There is no kernoid account for this login. Ask your administrator.": "Zu dieser Anmeldung gibt es hier kein Konto. Fragen Sie Ihre Administration.",
+  "Log in to the account with this address to link it.": "Melden Sie sich mit dem Konto dieser Adresse an, um es zu verknüpfen.",
+  "This login was started to link it to an account.": "Diese Anmeldung wurde begonnen, um sie mit einem Konto zu verknüpfen.",
   "Allow {application}?": "{application} erlauben?",
   "{application} asks to:": "{application} möchte:",
   "You can withdraw this on your account page at any time.":

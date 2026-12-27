@@ -42,6 +42,15 @@ affected.
   inactive, and good again once it was reactivated. An account that is only restricted while a request on its data is open
   keeps them. The same goes for a service account's tokens and a wallet's for
   credentials to be issued.
+- **What others write no longer passes for kernoid's own words.** A scope could be any text, and one kernoid does not know
+  stood in the sentence that asks the person to confirm a login, on the account page and in the terminal. Scopes have the
+  characters of RFC 6749, 3.3, or the request is refused (`invalid_scope`); kernoid's own apps get only scopes kernoid
+  knows; unknown ones are shown apart, shortened, three at most. A new name of an application has no invisible characters
+  and none that turn the direction of writing; names stored earlier are shown without them. The login page showed any text in
+  the address `/login/idp#error=…` as the reason a login failed; now only kernoid's own reasons. The name a wallet gives itself is
+  shortened and shown in plain characters.
+- **The commands print control, invisible and direction-turning characters as numbers** (`\u{1b}`; in JSON as `\u001b`): a device's
+  name for itself, a calendar's or another server's answer could write over other lines of the terminal.
 - A token renewed at the moment its login or consent was withdrawn could outlive that. No longer.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
   not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if

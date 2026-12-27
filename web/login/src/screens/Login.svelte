@@ -56,6 +56,9 @@
   {#if options.notice || options.confirmation}
     <Message text={[options.notice, options.confirmation].filter(Boolean).join(" ")} kind="info" />
   {/if}
+  {#if options.aside}
+    <p class="muted">{options.aside}</p>
+  {/if}
   <Form label={t("Continue")} submit={next}>
     <Field label={t("Email address or username")} name="address" autocomplete="username webauthn" required value={options.address} spellcheck="false" />
   </Form>
