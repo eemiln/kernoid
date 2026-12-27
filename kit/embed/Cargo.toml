@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# A folder of the crate – a built web app – in the program: a build script writes the table of its files, the program
+# answers requests from it. In the kit (MIT): kernoid's web app and those of programs built on kernoid are embedded with it.
+[package]
+name = "kernoid-embed"
+description = "Embeds a folder, such as a built web app, into a program and serves it: media types, ETags, caching, the app's page for its own paths"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["embed", "assets", "web-app", "axum", "kernoid"]
+categories = ["web-programming::http-server", "development-tools::build-utils"]
+
+[lints]
+workspace = true
+
+[features]
+# Requests answered from the folder (`Web`). The build script does without.
+axum = ["dep:axum"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, optional = true }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tokio = { version = "1.54.1", features = ["macros", "rt"] }

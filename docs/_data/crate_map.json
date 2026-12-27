@@ -1093,6 +1093,33 @@
    ]
   },
   {
+   "name": "kernoid-embed",
+   "layer": "kit",
+   "area": "blocks",
+   "licence": "MIT",
+   "description": "Embeds a folder, such as a built web app, into a program and serves it: media types, ETags, caching, the app's page for its own paths",
+   "path": "kit/embed",
+   "default": [],
+   "features": [
+    {
+     "name": "axum",
+     "enables": [],
+     "note": "Requests answered from the folder (`Web`). The build script does without."
+    }
+   ],
+   "depends": [],
+   "optional": [],
+   "external": [
+    {
+     "name": "axum",
+     "optional": true
+    }
+   ],
+   "kprs": [
+    "0008"
+   ]
+  },
+  {
    "name": "kernoid-files",
    "layer": "server",
    "area": "files",
@@ -2574,6 +2601,7 @@
     "kernoid-codec",
     "kernoid-config",
     "kernoid-crypt",
+    "kernoid-embed",
     "kernoid-http",
     "kernoid-modules",
     "kernoid-passport",
@@ -3116,7 +3144,9 @@
    "path": "crates/kernoid-web",
    "default": [],
    "features": [],
-   "depends": [],
+   "depends": [
+    "kernoid-embed"
+   ],
    "optional": [],
    "external": [],
    "kprs": [
@@ -3277,6 +3307,7 @@
     "kernoid",
     "kernoid-config",
     "kernoid-runtime",
+    "kernoid-embed",
     "kernoid-server",
     "kernoid-auth",
     "kernoid-platform",

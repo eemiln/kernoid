@@ -2406,6 +2406,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kernoid-embed"
+version = "0.11.0"
+dependencies = [
+ "axum",
+]
+
+[[package]]
 name = "kernoid-files"
 version = "0.11.0"
 dependencies = [
@@ -2778,6 +2785,7 @@ dependencies = [
  "kernoid-credentials",
  "kernoid-crypt",
  "kernoid-dav",
+ "kernoid-embed",
  "kernoid-files",
  "kernoid-groupware",
  "kernoid-http",
@@ -2906,6 +2914,9 @@ dependencies = [
 [[package]]
 name = "kernoid-web"
 version = "0.11.0"
+dependencies = [
+ "kernoid-embed",
+]
 
 [[package]]
 name = "lazy_static"
