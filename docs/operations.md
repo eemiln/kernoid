@@ -255,7 +255,8 @@ it says what to do besides migrating. Then:
 
 While the migration runs, processes of the old version keep running against the new schema; a release whose
 migrations the old version cannot work with says so in the changelog, and then the old processes stop first. So it is from
-0.11 to 0.12; the operator replaces them pod by pod, so deactivate no account until all pods are new. Before 1.0 upgrades are
+0.11 to 0.12 – with Compose, leave out the last line of the backup's commands, which starts the old version again, change the
+version and then run `docker compose up -d`; the operator replaces them pod by pod, so deactivate no account until all pods are new. Before 1.0 upgrades are
 not checked with every release.
 
 **Back to the version before.** Migrations go forward only, and `kernoid migrate` of an older version refuses a schema it
@@ -281,7 +282,7 @@ go on until they are ended. So after this update, or a later one that skipped it
 
    It ends the logins of kernoid's own apps and of every registered application that is answered on the device: with a
    redirect URI of a private scheme, `localhost` or a loopback address, now or when a login that is still kept was made. It
-   shows how many and asks first; `--dry-run` only counts. People log in to these apps again. If it is interrupted, run
+   shows how many and asks first – a script says `--yes` –; `--dry-run` only counts. People log in to these apps again. If it is interrupted, run
    it again.
 3. If accounts were deactivated to lock somebody out and activated again later, end their logins, too: before this update
    they came back with the account. `kernoid account end-app-login <ACCOUNT> all`. App passwords still come back with it: to

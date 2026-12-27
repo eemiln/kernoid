@@ -35,12 +35,13 @@ cleanup() {
 }
 trap cleanup EXIT
 licences() { # the texts are in the image, and the program prints them
+    local container text
     step "the licences of what is in it"
     docker run --rm "$image" licenses | grep -c "^Rust's standard library\$" >/dev/null || fail "the program does not print them"
     container=$(docker create "$image")
-    for file in "$@"; do
-        docker cp "$container:/usr/share/doc/$file" "$work/licences" || fail "$file is not in the image"
-        grep -q "WITHOUT WARRANT" "$work/licences" || fail "$file has no licences in it"
+    for text in "$@"; do
+        docker cp "$container:/usr/share/doc/$text" "$work/licences" || fail "$text is not in the image"
+        grep -q "WITHOUT WARRANT" "$work/licences" || fail "$text has no licences in it"
     done
     docker rm "$container" >/dev/null
 }
