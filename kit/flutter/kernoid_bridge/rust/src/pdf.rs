@@ -271,7 +271,7 @@ fn settings(missing: &Arc<Noticed>) -> InterpreterSettings {
             && let Some(collection) = &font.character_collection
         {
             let found = fonts::of_system(&collection.family);
-            if found.is_none() {
+            if found.is_none() || !fonts::is_complete(&collection.family) {
                 noticed.fonts.store(true, Ordering::Relaxed);
             }
             return found.or_else(|| own(query));

@@ -27,6 +27,12 @@ enum Script {
     Korean,
 }
 
+/// Whether the system has the characters of a collection in a font that hayro reads. iOS has Chinese only in PingFang,
+/// whose outlines are of a kind of Apple's own (`hvgl`): the Japanese font, which has many of the characters, stands in.
+pub(super) fn is_complete(family: &CidFamily) -> bool {
+    !(cfg!(target_os = "ios") && matches!(family, CidFamily::AdobeGB1 | CidFamily::AdobeCNS1))
+}
+
 /// The font for a character collection, with its number in the file.
 pub(super) fn of_system(family: &CidFamily) -> Option<(FontData, u32)> {
     let script = match family {
@@ -57,15 +63,30 @@ fn in_folder(folder: &Path, files: &[(&str, u32)]) -> Vec<(PathBuf, u32)> {
     files.iter().map(|(file, index)| (folder.join(file), *index)).collect()
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 fn candidates(script: Script) -> Vec<(PathBuf, u32)> {
     let files: &[(&str, u32)] = match script {
-        Script::Japanese => &[("ヒラギノ角ゴシック W3.ttc", 0), ("LanguageSupport/HiraginoSans.ttc", 0)],
+        Script::Japanese => &[("ヒラギノ角ゴシック W3.ttc", 0)],
         Script::Simplified => &[("Hiragino Sans GB.ttc", 0), ("STHeiti Light.ttc", 1)],
         Script::Traditional => &[("STHeiti Light.ttc", 0)],
-        Script::Korean => &[("AppleSDGothicNeo.ttc", 0), ("LanguageSupport/AppleSDGothicNeo.ttc", 0)],
+        Script::Korean => &[("AppleSDGothicNeo.ttc", 0)],
     };
     in_folder(Path::new("/System/Library/Fonts"), files)
+}
+
+/// As in iOS 27.2: Hiragino Sans W3 and Apple SD Gothic Neo Regular.
+#[cfg(target_os = "ios")]
+fn candidates(script: Script) -> Vec<(PathBuf, u32)> {
+    let files: &[(&str, u32)] = match script {
+        Script::Korean => &[("AppleSDGothicNeo.ttc", 0)],
+        _ => &[("HiraginoKakuGothic.ttc", 4)],
+    };
+    // An app in the simulator sees the files of the Mac, and those of its iOS in a folder.
+    let root = std::env::var_os("IPHONE_SIMULATOR_ROOT").unwrap_or_default();
+    in_folder(&Path::new(&root).join("System/Library/Fonts/Core"), files)
+        .into_iter()
+        .map(|(path, index)| (Path::new("/").join(path), index))
+        .collect()
 }
 
 #[cfg(target_os = "android")]
