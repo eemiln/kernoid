@@ -1,9 +1,11 @@
+use crate::cost::rasterize;
 use crate::{GlobalState, Renderer, convert_blend_mode, derive_settings};
+use hayro_interpret::hayro_syntax::budget;
 use hayro_interpret::{BlendMode, CacheKey, MaskType, SoftMask};
 use kurbo::Rect;
-use vello_cpu::color::palette::css::BLACK;
+use vello_cpu::color::palette::css::{BLACK, TRANSPARENT};
 use vello_cpu::color::{AlphaColor, Srgb};
-use vello_cpu::{Mask, Pixmap, RenderSettings};
+use vello_cpu::{Mask, Pixmap, RenderSettings, TargetInit};
 
 impl Renderer<'_> {
     pub(super) fn apply_soft_mask(&mut self, mask: Option<&SoftMask<'_>>) {
@@ -32,6 +34,7 @@ impl Renderer<'_> {
         mask: Option<SoftMask<'_>>,
         blend_mode: BlendMode,
     ) {
+        self.count_layer();
         let settings = *self.ctx.render_settings();
         let global = self.global;
         self.ctx.push_layer(
@@ -64,6 +67,11 @@ fn draw_soft_mask(
     height: u16,
     global: &GlobalState,
 ) -> Mask {
+    // kernoid: within the budget, with the pictures it is made from; it stays until the page is drawn.
+    let pixels = usize::from(width) * usize::from(height);
+    if !budget::fits(pixels * 5) || !budget::keep(pixels) {
+        return Mask::from_parts(vec![0; pixels], width, height);
+    }
     let mut ctx = vello_cpu::RenderContext::new_with(width, height, derive_settings(&settings));
     ctx.set_aliasing_threshold(global.aliasing_threshold);
     let mut renderer = Renderer::new(&mut ctx, global);
@@ -88,9 +96,13 @@ fn draw_soft_mask(
     }
 
     let mut pix = Pixmap::new(width, height);
-    renderer.ctx.flush();
-    let mut resources = vello_cpu::Resources::default();
-    renderer.ctx.render(&mut pix, &mut resources);
+    let painted = renderer.painted;
+    rasterize(
+        &mut ctx,
+        painted,
+        TargetInit::Clear(TRANSPARENT),
+        pix.data_as_u8_slice_mut(),
+    );
 
     let mut rendered_mask = match mask.mask_type() {
         MaskType::Luminosity => Mask::new_luminance(&pix),

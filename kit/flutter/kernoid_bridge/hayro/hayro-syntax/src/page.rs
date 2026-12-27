@@ -1,5 +1,6 @@
 //! Reading the pages of a PDF document.
 
+use crate::budget;
 use crate::content::{TypedIter, UntypedIter};
 use crate::object::Array;
 use crate::object::Dict;
@@ -125,6 +126,10 @@ fn resolve_pages<'a>(
     let mut stack = vec![PageTreeFrame::new(pages_dict, ctx)?];
 
     while let Some(frame) = stack.last_mut() {
+        // kernoid: within the budget.
+        if !budget::go_on() {
+            return None;
+        }
         let Some(kid) = frame.kids.next() else {
             stack.pop();
 
@@ -261,6 +266,10 @@ impl<'a> Page<'a> {
                     let mut collected = vec![];
 
                     for stream in streams {
+                        // kernoid: within the budget; the same stream can be named again and again.
+                        if !budget::fits(collected.len() * 2 + stream.len()) {
+                            return None;
+                        }
                         collected.extend(stream);
                         // Streams must have at least one whitespace in-between.
                         collected.push(b' ');
@@ -271,6 +280,8 @@ impl<'a> Page<'a> {
                     None
                 }
                 .map(Vec::into_boxed_slice)
+                // kernoid: the document keeps it.
+                .filter(|stream| budget::keep(stream.len()))
             })
             .as_deref()
     }

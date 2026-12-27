@@ -1,3 +1,4 @@
+use crate::budget;
 use crate::bit_reader::BitWriter;
 use crate::filter::FilterResult;
 use crate::object::stream::{ImageColorSpace, ImageData, ImageDecodeParams};
@@ -24,7 +25,7 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         resolve_palette_indices: false,
         strict: false,
         target_resolution: params.target_dimension,
-        cancel: None,
+        cancel: Some(hayro_jpeg2000::CancelHandle::new(|| !budget::go_on())),
     };
 
     let image = params
@@ -56,6 +57,11 @@ pub(crate) fn decode(data: &[u8], params: &ImageDecodeParams) -> Option<FilterRe
         },
     };
     let has_alpha = image.has_alpha();
+    // kernoid: within the budget. The decoder works on a 32-bit number for each sample.
+    let samples = usize::from(cs.num_components()) + usize::from(has_alpha);
+    if !budget::fits((width as usize).saturating_mul(height as usize).saturating_mul(samples * 5)) {
+        return None;
+    }
     let mut decoder_context = hayro_jpeg2000::DecoderContext::default();
     let bitmap = image.decode(&mut decoder_context).ok()?.data_u8().ok()?;
 

@@ -165,7 +165,9 @@ impl<'a> ImageXObject<'a> {
             context.fill_paint().alpha,
             std::mem::take(&mut soft_mask),
             blend_mode,
-            false,
+            // kernoid: isolated, as in https://github.com/LaurenzV/hayro/pull/2216: a picture on its own needs nothing
+            // of what is below it, and keeps its layer.
+            true,
             false,
         );
 

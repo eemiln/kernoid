@@ -61,6 +61,11 @@ impl<'a> Array<'a> {
         FlexArrayIter::new(self.data, &self.ctx)
     }
 
+    /// kernoid: resolves an item of [`Array::raw_iter`].
+    pub fn resolve(&self, item: MaybeRef<Object<'a>>) -> Option<Object<'a>> {
+        item.resolve(&self.ctx)
+    }
+
     /// Return the raw data of the array.
     pub fn data(&self) -> &'a [u8] {
         self.data

@@ -1,3 +1,4 @@
+use crate::budget;
 use crate::object::Dict;
 use crate::object::dict::keys::{
     BLACK_IS_1, COLUMNS, ENCODED_BYTE_ALIGN, END_OF_BLOCK, END_OF_LINE, K, ROWS,
@@ -13,8 +14,6 @@ pub(crate) fn decode(
     params: &Dict<'_>,
     image_params: &ImageDecodeParams,
 ) -> Option<FilterResult<'static>> {
-    let k = params.get::<i32>(K).unwrap_or(0);
-
     let columns = params.get::<usize>(COLUMNS).unwrap_or(1728) as u32;
     // The image height takes precedence over `Rows`.
     let rows = if image_params.height > 0 {
@@ -23,23 +22,16 @@ pub(crate) fn decode(
         params.get::<u32>(ROWS).unwrap_or(0)
     };
     let output_len = (columns as usize).checked_mul(rows as usize)?;
+    if let Some(factor) = reduction(columns, rows, image_params) {
+        return decode_reduced(data, params, factor, columns, rows);
+    }
+    // kernoid: within the budget; without a height the rows are only known in the end.
+    let most_rows = if rows == 0 { 1 << 16 } else { rows as usize };
+    if !budget::fits((columns as usize).saturating_mul(most_rows)) {
+        return None;
+    }
 
-    let settings = DecodeSettings {
-        columns,
-        rows,
-        end_of_block: params.get::<bool>(END_OF_BLOCK).unwrap_or(true),
-        end_of_line: params.get::<bool>(END_OF_LINE).unwrap_or(false),
-        rows_are_byte_aligned: params.get::<bool>(ENCODED_BYTE_ALIGN).unwrap_or(false),
-        encoding: if k < 0 {
-            EncodingMode::Group4
-        } else if k == 0 {
-            EncodingMode::Group3_1D
-        } else {
-            EncodingMode::Group3_2D
-        },
-        strict: false,
-        cancel: None,
-    };
+    let settings = settings(params, columns, rows);
     let white: u8 = if params.get::<bool>(BLACK_IS_1).unwrap_or(false) {
         0x00
     } else {
@@ -168,6 +160,119 @@ pub(crate) fn decode(
             bits_per_component: bpc,
             width: columns,
             height: if rows == 0 { decoded_rows } else { rows },
+        }),
+    })
+}
+
+fn settings(params: &Dict<'_>, columns: u32, rows: u32) -> DecodeSettings {
+    let k = params.get::<i32>(K).unwrap_or(0);
+
+    DecodeSettings {
+        columns,
+        rows,
+        end_of_block: params.get::<bool>(END_OF_BLOCK).unwrap_or(true),
+        end_of_line: params.get::<bool>(END_OF_LINE).unwrap_or(false),
+        rows_are_byte_aligned: params.get::<bool>(ENCODED_BYTE_ALIGN).unwrap_or(false),
+        encoding: if k < 0 {
+            EncodingMode::Group4
+        } else if k == 0 {
+            EncodingMode::Group3_1D
+        } else {
+            EncodingMode::Group3_2D
+        },
+        strict: false,
+        cancel: Some(hayro_ccitt::CancelHandle::new(|| !budget::go_on())),
+    }
+}
+
+/// kernoid: larger pictures than this many pixels are made smaller while they are read.
+const REDUCE_FROM: u64 = 1 << 26;
+
+/// kernoid: by how much a large picture can be reduced, as so many pixels are not asked for: a plan on A0 with 600 dpi
+/// would take 560 MB as grey.
+fn reduction(columns: u32, rows: u32, image_params: &ImageDecodeParams) -> Option<u32> {
+    let (width, height) = image_params.target_dimension?;
+    let large = u64::from(columns) * u64::from(rows) >= REDUCE_FROM;
+    let factor = (columns / width.max(1)).min(rows / height.max(1)).min(255);
+    (large && !image_params.is_indexed && factor >= 2).then_some(factor)
+}
+
+/// kernoid: decodes to the mean of squares of `factor` times `factor` pixels.
+fn decode_reduced(
+    data: &[u8],
+    params: &Dict<'_>,
+    factor: u32,
+    columns: u32,
+    rows: u32,
+) -> Option<FilterResult<'static>> {
+    struct Reducer {
+        output: Vec<u8>,
+        /// The black pixels of the squares that are not complete.
+        black: Vec<u32>,
+        columns: u32,
+        factor: u32,
+        rows: u32,
+        black_is_1: bool,
+    }
+
+    impl Reducer {
+        fn finish_squares(&mut self) {
+            let area = self.factor * self.factor;
+            for black in &mut self.black {
+                let black = core::mem::take(black).min(area);
+                let share = if self.black_is_1 { black } else { area - black };
+                self.output.push((share * 255 / area) as u8);
+            }
+        }
+    }
+
+    impl Decoder for Reducer {
+        fn push_row(&mut self, changes: &[u32]) {
+            for (start, end) in black_spans(changes, self.columns) {
+                let (mut start, end) = (start as u32, (end as u32).min(self.columns));
+                while start < end {
+                    let square = start / self.factor;
+                    let until = ((square + 1) * self.factor).min(end);
+                    self.black[square as usize] += until - start;
+                    start = until;
+                }
+            }
+            self.rows += 1;
+            if self.rows.is_multiple_of(self.factor) {
+                self.finish_squares();
+            }
+        }
+    }
+
+    // What is left over at the right and at the bottom is less than a pixel of the target.
+    let (width, height) = (columns / factor, rows / factor);
+    let len = width as usize * height as usize;
+    if !budget::fits(len * 2) {
+        return None;
+    }
+    let mut decoder = Reducer {
+        output: Vec::with_capacity(len),
+        black: vec![0; width as usize],
+        columns: width * factor,
+        factor,
+        rows: 0,
+        black_is_1: params.get::<bool>(BLACK_IS_1).unwrap_or(false),
+    };
+    let result = hayro_ccitt::decode(data, &mut decoder, &settings(params, columns, rows));
+    if result.is_err() && decoder.rows == 0 {
+        return None;
+    }
+    let white = if decoder.black_is_1 { 0 } else { 255 };
+    decoder.output.resize(len, white);
+
+    Some(FilterResult {
+        data: Cow::Owned(decoder.output),
+        image_data: Some(ImageData {
+            alpha: None,
+            color_space: Some(ImageColorSpace::Gray),
+            bits_per_component: 8,
+            width,
+            height,
         }),
     })
 }

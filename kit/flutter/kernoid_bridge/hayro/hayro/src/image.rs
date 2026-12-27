@@ -1,8 +1,9 @@
 use crate::Renderer;
 use fearless_simd::{Level, Select, Simd, SimdBase, SimdInto, mask8x32, u8x32, u16x16};
+use hayro_interpret::hayro_syntax::budget;
 use hayro_interpret::util::x_y_advances;
 use hayro_interpret::{FillRule, ImageData, ImageDrawProps, LumaData, Paint, RgbData};
-use kurbo::{Affine, Rect};
+use kurbo::{Affine, Rect, Shape};
 use pic_scale::{
     ImageSize, ImageStore, ImageStoreMut, PicScaleError, Resampling, ResamplingFunction, Scaler,
 };
@@ -156,6 +157,19 @@ impl Renderer<'_> {
         } else {
             (img_width, img_height)
         };
+
+        // kernoid: within the budget; the picture stays until the page is drawn.
+        let new_pixels = new_width as usize * new_height as usize;
+        let old_pixels = img_width as usize * img_height as usize;
+        let old = match &image_data {
+            RenderImageData::Rgb(_) if has_alpha => old_pixels * 8,
+            RenderImageData::Rgb(_) => old_pixels * 3,
+            _ if has_alpha => old_pixels * 4,
+            _ => old_pixels,
+        };
+        if !budget::fits(new_pixels * 8 + old) || !budget::keep(new_pixels * 4) {
+            return;
+        }
 
         let mut needs_premultiplication = has_alpha;
         let mut rgba_data = if matches!(&image_data, RenderImageData::Solid(_)) && has_alpha {
@@ -408,6 +422,10 @@ impl Renderer<'_> {
 
         self.ctx.set_transform(transform);
         self.ctx.set_paint(image);
+        self.may_draw(
+            &Rect::new(0.0, 0.0, width as f64, height as f64).to_path(0.1),
+            transform,
+        );
         self.ctx
             .fill_rect(&Rect::new(0.0, 0.0, width as f64, height as f64));
     }
@@ -419,6 +437,11 @@ impl Renderer<'_> {
     ) {
         let local = Rect::new(0.0, 0.0, image.width() as f64, image.height() as f64);
         if self.misses_target(props.transform.transform_rect_bbox(local)) {
+            return;
+        }
+
+        // kernoid: within the budget.
+        if !budget::look() {
             return;
         }
 
@@ -485,6 +508,14 @@ impl Renderer<'_> {
                                     stencil.width as f64,
                                     stencil.height as f64,
                                 );
+                                // kernoid: within the budget.
+                                let pixels = usize::from(width) * usize::from(height);
+                                let source = stencil.width as usize * stencil.height as usize;
+                                if !budget::fits(pixels * 5 + source * 8)
+                                    || !budget::keep(pixels)
+                                {
+                                    return;
+                                }
                                 let mask_pix = {
                                     let rgb_bytes = ImageData::Rgb(RgbData {
                                         data: vec![

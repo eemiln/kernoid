@@ -67,6 +67,19 @@ impl Renderer<'_> {
             return;
         }
 
+        // kernoid: within the budget.
+        if !self.may_draw(path, props.transform) {
+            return;
+        }
+        let period = self.ctx.stroke().dash_pattern.iter().sum::<f64>();
+        if period > 0.0 && self.too_many_dashes(path, period) {
+            let stroke = self.ctx.stroke().clone();
+            self.ctx.set_stroke(kurbo::Stroke {
+                dash_pattern: kurbo::Dashes::new(),
+                ..stroke
+            });
+        }
+
         let clip_path = self.set_paint(&props.paint, || path.bounding_box(), true);
         if let Some(clip_path) = clip_path.as_ref() {
             self.push_clip_path_inner(clip_path, FillRule::NonZero);
@@ -85,6 +98,10 @@ impl Renderer<'_> {
     pub(super) fn fill_path(&mut self, path: &BezPath, props: DrawProps<'_>, fill_rule: FillRule) {
         self.ctx.set_fill_rule(convert_fill_rule(fill_rule));
         self.apply_draw_props(&props);
+        // kernoid: within the budget.
+        if !self.may_draw(path, props.transform) {
+            return;
+        }
 
         let clip_path = self.set_paint(&props.paint, || path.bounding_box(), false);
         if let Some(clip_path) = clip_path.as_ref() {
@@ -129,6 +146,11 @@ impl Renderer<'_> {
             DrawMode::Fill(fill_rule) => {
                 self.ctx.set_fill_rule(convert_fill_rule(*fill_rule));
                 self.apply_draw_props(&props);
+
+                // kernoid: within the budget.
+                if !self.may_draw(&rect.to_path(0.1), props.transform) {
+                    return;
+                }
 
                 let clip_path = self.set_paint(&props.paint, || *rect, false);
                 if let Some(clip_path) = clip_path.as_ref() {

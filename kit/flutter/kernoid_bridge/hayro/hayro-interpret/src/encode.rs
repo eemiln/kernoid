@@ -307,6 +307,11 @@ impl EncodedRadialAxialShading {
         let mut row_start = to_shading * Point::new(0.5, 0.5);
 
         for row in canvas.pixels.chunks_exact_mut(canvas.width) {
+            // kernoid: within the budget.
+            if !hayro_syntax::budget::go_on() {
+                break;
+            }
+
             let mut point = row_start;
 
             for pixel in row {

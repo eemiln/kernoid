@@ -9,6 +9,7 @@ use crate::color::ColorSpace;
 use crate::function::interpolate;
 use crate::x_object::image::{ImageKind, ImageXObject};
 use hayro_syntax::bit_reader::BitReader;
+use hayro_syntax::budget;
 use hayro_syntax::object::Array;
 use hayro_syntax::object::dict::keys::*;
 use hayro_syntax::object::stream::{FilterResult, ImageColorSpace, ImageDecodeParams};
@@ -93,6 +94,17 @@ fn decode_context<'a>(
         .map(|i| i.bits_per_component)
         .or(dict_bpc)
         .unwrap_or(fallback_bpc);
+
+    // kernoid: within the budget, as a picture is unpacked to the size it says, whatever is in the file: a byte for
+    // each sample if it isn't that already, colours other than RGB converted to it, and a mask from a colour.
+    let components = color_space.num_components() as usize;
+    let mut bytes = if bits_per_component == 8 { 0 } else { components };
+    bytes += if matches!(components, 1 | 3) && !color_space.is_indexed() { 0 } else { 3 };
+    bytes += if obj.kind == ImageKind::Image && dict.get::<Array<'_>>(MASK).is_some() { 2 * components + 1 } else { 0 };
+    let pixels = width as usize * height as usize;
+    if !budget::fits(pixels.saturating_mul(bytes).saturating_add(decoded.data.len())) {
+        return None;
+    }
 
     let decode_arr = dict
         .get::<Array<'_>>(D)

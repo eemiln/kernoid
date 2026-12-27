@@ -43,6 +43,11 @@ pub(crate) fn draw_function(
     let mut previous = sample_row(0);
 
     for row in 1..=rows {
+        // kernoid: within the budget.
+        if !hayro_syntax::budget::look() {
+            break;
+        }
+
         let current = sample_row(row);
 
         for column in 0..columns {

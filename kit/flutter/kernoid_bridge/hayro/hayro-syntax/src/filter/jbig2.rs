@@ -1,3 +1,4 @@
+use crate::budget;
 use crate::object::Dict;
 use crate::object::Stream;
 use crate::object::dict::keys::JBIG2_GLOBALS;
@@ -14,13 +15,28 @@ pub(crate) fn decode(
         .get::<Stream<'_>>(JBIG2_GLOBALS)
         .and_then(|g| g.decoded_data().ok());
 
-    let settings = hayro_jbig2::DecodeSettings::default();
+    // kernoid: within the budget.
+    let settings = hayro_jbig2::DecodeSettings {
+        memory_limit: Some(budget::room().min(1 << 30)),
+        cancel: Some(hayro_jbig2::CancelHandle::new(|| !budget::go_on())),
+        ..Default::default()
+    };
     let globals = globals
         .map(|globals| hayro_jbig2::Globals::new(&globals, &settings))
         .transpose()
         .ok()?;
     let page = hayro_jbig2::Page::new_embedded(data, globals.as_ref(), &settings).ok()?;
-    let bitmap = page.decode().ok()?;
+    let bitmap = match page.decode() {
+        Ok(bitmap) => bitmap,
+        Err(hayro_jbig2::DecodeError::MemoryLimitExceeded) => {
+            budget::fits(usize::MAX);
+            return None;
+        }
+        Err(_) => return None,
+    };
+    if !budget::fits((bitmap.width() as usize).saturating_mul(bitmap.height() as usize)) {
+        return None;
+    }
 
     // Expand to 8 bpc unless indexed, for easier RGBA8 conversion.
     // JBIG2 uses 1 for black, PDF uses 0.

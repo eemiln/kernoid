@@ -7,6 +7,7 @@ use crate::cache::Cache;
 use crate::color::{ColorComponents, ColorSpace};
 use crate::function::{Function, interpolate};
 use crate::util::{Float32Ext, PointExt, RectExt};
+use hayro_syntax::budget;
 use hayro_syntax::bit_reader::BitReader;
 use hayro_syntax::object::Array;
 use hayro_syntax::object::Dict;
@@ -407,6 +408,11 @@ fn read_free_form_triangles(
             continue;
         }
 
+        // kernoid: within the budget.
+        if !budget::keep(size_of::<Triangle>()) {
+            return None;
+        }
+
         triangles.push(Triangle {
             vertices: [p0, p1, p2],
         });
@@ -539,6 +545,7 @@ fn read_lattice_triangles(
     };
 
     'outer: loop {
+        // kernoid: within the budget, with the two triangles for each vertex.
         let mut single_row = vec![];
 
         for _ in 0..vertices_per_row {
@@ -546,6 +553,9 @@ fn read_lattice_triangles(
                 break 'outer;
             };
 
+            if !budget::keep(size_of::<TriangleVertex>() + 2 * size_of::<Triangle>()) {
+                return None;
+            }
             single_row.push(next);
         }
 
@@ -611,6 +621,11 @@ fn read_patch_mesh(
     let mut patches = vec![];
 
     while let Some(flag) = reader.read(bpf) {
+        // kernoid: within the budget.
+        if !budget::keep(size_of::<Patch>()) {
+            return None;
+        }
+
         let mut control_points = [Point::ZERO; 16];
         let mut colors = [smallvec![], smallvec![], smallvec![], smallvec![]];
 

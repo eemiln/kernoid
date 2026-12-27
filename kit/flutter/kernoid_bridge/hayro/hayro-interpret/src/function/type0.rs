@@ -91,6 +91,11 @@ impl Type0 {
             return None;
         }
 
+        // kernoid: within the budget; the function stays.
+        if !hayro_syntax::budget::keep(stride.saturating_mul(4)) {
+            return None;
+        }
+
         let mut reader = BitReader::new(&decoded);
         let samples = (0..stride)
             .map(|_| reader.read(bits_per_sample).map(|sample| sample as f32))

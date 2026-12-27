@@ -1,3 +1,4 @@
+use crate::budget;
 use crate::object::Dict;
 use crate::object::dict::keys::COLOR_TRANSFORM;
 use crate::object::stream::{FilterResult, ImageColorSpace, ImageData, ImageDecodeParams};
@@ -57,6 +58,13 @@ pub(crate) fn decode(
     }
 
     decoder.set_options(DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace));
+    // kernoid: within the budget; a progressive picture is kept as numbers of 16 bits until it is whole.
+    let info = decoder.info()?;
+    let samples = usize::from(info.width) * usize::from(info.height) * usize::from(info.components);
+    let progressive = find_sof_marker(&data).and_then(|sof| data.get(sof + 1)) == Some(&0xC2);
+    if !budget::go_on() || !budget::fits(samples * if progressive { 3 } else { 1 }) {
+        return None;
+    }
     let mut decoded = decoder.decode().ok()?;
 
     if out_colorspace == ColorSpace::YCCK {

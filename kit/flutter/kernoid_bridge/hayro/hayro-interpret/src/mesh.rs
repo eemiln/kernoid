@@ -221,7 +221,8 @@ fn draw_triangle_piece<const N: usize>(
     depth: u32,
     colors: &impl MeshColors<N>,
 ) {
-    if !canvas.is_visible(&points) {
+    // kernoid: within the budget.
+    if !hayro_syntax::budget::go_on() || !canvas.is_visible(&points) {
         return;
     }
 
@@ -304,7 +305,8 @@ fn draw_patch_piece<const N: usize>(
     [u_depth, v_depth]: [u32; 2],
     colors: &impl MeshColors<N>,
 ) {
-    if !canvas.is_visible(points.as_flattened()) {
+    // kernoid: within the budget.
+    if !hayro_syntax::budget::go_on() || !canvas.is_visible(points.as_flattened()) {
         return;
     }
 

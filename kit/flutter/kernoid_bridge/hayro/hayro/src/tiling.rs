@@ -1,11 +1,14 @@
 use crate::Renderer;
+use crate::cost::rasterize;
+use hayro_interpret::hayro_syntax::budget;
 use hayro_interpret::pattern::TilingPattern;
 use hayro_interpret::util::x_y_advances;
 use kurbo::{Affine, Rect};
 use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 use vello_cpu::peniko::{ImageQuality, ImageSampler};
-use vello_cpu::{Image, ImageSource, Pixmap, peniko};
+use vello_cpu::color::palette::css::TRANSPARENT;
+use vello_cpu::{Image, ImageSource, Pixmap, TargetInit, peniko};
 
 impl Renderer<'_> {
     pub(crate) fn tiling_paint(&self, t: &TilingPattern<'_>, area: Rect) -> (Image, Affine) {
@@ -47,20 +50,35 @@ impl Renderer<'_> {
     fn render_tiling(&self, t: &TilingPattern<'_>, x: &TileAxis, y: &TileAxis) -> Pixmap {
         let to_texture =
             Affine::scale_non_uniform(x.scale, y.scale) * Affine::translate((-x.start, -y.start));
+        // kernoid: within the budget; it stays until the page is drawn.
+        if !budget::keep(usize::from(x.size) * usize::from(y.size) * 4) {
+            return Pixmap::new(1, 1);
+        }
         let mut ctx = self.child_context(x.size, y.size);
         let mut renderer = Renderer::new(&mut ctx, self.global);
         renderer.inside_pattern = true;
 
         for j in y.copies.clone() {
+            if !budget::go_on() {
+                break;
+            }
             for i in x.copies.clone() {
+                if !budget::go_on() {
+                    break;
+                }
                 let offset = Affine::translate((f64::from(i) * x.step, f64::from(j) * y.step));
                 t.interpret(&mut renderer, to_texture * offset);
             }
         }
 
         let mut pixmap = Pixmap::new(x.size, y.size);
-        ctx.flush();
-        ctx.render(&mut pixmap, &mut vello_cpu::Resources::default());
+        let painted = renderer.painted;
+        rasterize(
+            &mut ctx,
+            painted,
+            TargetInit::Clear(TRANSPARENT),
+            pixmap.data_as_u8_slice_mut(),
+        );
 
         pixmap
     }

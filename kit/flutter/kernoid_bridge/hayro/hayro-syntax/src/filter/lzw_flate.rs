@@ -1,4 +1,5 @@
 pub(crate) mod flate {
+    use crate::budget;
     use crate::filter::predictor;
     use crate::object::Dict;
     use alloc::vec::Vec;
@@ -41,6 +42,10 @@ pub(crate) mod flate {
         let initial = data.len().clamp(512, WINDOW_SIZE);
 
         loop {
+            // kernoid: within the budget; growing holds the old bytes, too.
+            if !budget::go_on() || !budget::fits(out.len() * 3) {
+                return Err(Vec::new());
+            }
             out.resize((out.len() * 2).max(initial), 0);
 
             let (total_in, total_out) = (inflate.total_in(), inflate.total_out());
@@ -79,6 +84,10 @@ pub(crate) mod flate {
         let initial = data.len().clamp(512, WINDOW_SIZE);
 
         loop {
+            // kernoid: within the budget; growing holds the old bytes, too.
+            if !budget::go_on() || !budget::fits(out.len() * 3) {
+                return Err(Vec::new());
+            }
             out.resize((out.len() * 2).max(initial), 0);
 
             let (status, consumed, produced) = decompress(
@@ -106,6 +115,7 @@ pub(crate) mod flate {
 
 pub(crate) mod lzw {
     use crate::bit_reader::BitReader;
+    use crate::budget;
     use crate::filter::predictor;
     use crate::object::Dict;
     use crate::object::dict::keys::EARLY_CHANGE;
@@ -135,6 +145,10 @@ pub(crate) mod lzw {
         let mut prev = None;
 
         loop {
+            // kernoid: within the budget.
+            if !budget::go_on() || !budget::fits(decoded.len() * 2) {
+                return None;
+            }
             let next = match reader.read(bit_size) {
                 Some(code) => code as usize,
                 None => {

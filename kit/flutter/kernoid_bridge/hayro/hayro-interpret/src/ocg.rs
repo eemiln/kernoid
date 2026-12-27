@@ -1,5 +1,8 @@
-use hayro_syntax::object::dict::keys::{BASE_STATE, D, OCGS, OCMD, OCPROPERTIES, OFF, ON, P, TYPE};
-use hayro_syntax::object::{Array, Dict, Name, ObjectIdentifier};
+use hayro_syntax::object::dict::keys::{
+    AS, BASE_STATE, D, OCGS, OCMD, OCPROPERTIES, OFF, ON, P, TYPE, USAGE, VE,
+};
+use hayro_syntax::budget;
+use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier};
 use std::collections::HashSet;
 
 pub(crate) struct OcgState {
@@ -58,6 +61,7 @@ impl OcgState {
 
         read_ocg_array(ON, true);
         read_ocg_array(OFF, false);
+        apply_usage(&config, &mut inactive);
 
         Self {
             inactive_ocgs: inactive,
@@ -89,7 +93,13 @@ impl OcgState {
             ocg_ids.push(ref_.into());
         }
 
-        let is_active = if ocg_ids.is_empty() {
+        // kernoid: an expression comes before the policy.
+        let expression = ocmd.get::<Array<'_>>(VE);
+        let expression = expression.and_then(|e| self.evaluate(&e, 0));
+
+        let is_active = if let Some(is_active) = expression {
+            is_active
+        } else if ocg_ids.is_empty() {
             true
         } else {
             match policy {
@@ -102,6 +112,35 @@ impl OcgState {
 
         let visible = self.is_visible() && is_active;
         self.visibility_stack.push(visible);
+    }
+
+    /// kernoid: a visibility expression, `[/And …]`, `[/Or …]` or `[/Not …]` of groups and further expressions.
+    fn evaluate(&self, expression: &Array<'_>, depth: u32) -> Option<bool> {
+        if depth > MAX_EXPRESSION_DEPTH {
+            return None;
+        }
+
+        let mut items = expression.raw_iter();
+        let resolve = |item: MaybeRef<Object<'_>>| -> Option<bool> {
+            // A reference is to a group, or to an expression.
+            let id = item.as_obj_ref().map(ObjectIdentifier::from);
+            match (expression.resolve(item)?, id) {
+                (Object::Array(nested), _) => self.evaluate(&nested, depth + 1),
+                (_, Some(id)) => Some(!self.inactive_ocgs.contains(&id)),
+                _ => None,
+            }
+        };
+        let Object::Name(operator) = expression.resolve(items.next()?)? else {
+            return None;
+        };
+        let mut operands = items.take_while(|_| budget::go_on()).filter_map(resolve);
+
+        match operator.as_ref() {
+            b"And" => Some(operands.all(|on| on)),
+            b"Or" => Some(operands.any(|on| on)),
+            b"Not" => operands.next().map(|on| !on),
+            _ => None,
+        }
     }
 
     pub(crate) fn begin_ocg(&mut self, props: &Dict<'_>, ref_id: ObjectIdentifier) {
@@ -122,6 +161,69 @@ impl OcgState {
 
     pub(crate) fn is_visible(&self) -> bool {
         self.visibility_stack.last().copied().unwrap_or(true)
+    }
+}
+
+/// kernoid: how deeply expressions may be nested.
+const MAX_EXPRESSION_DEPTH: u32 = 32;
+
+/// kernoid: the groups that the configuration switches by what they are for, when a page is viewed.
+fn apply_usage(config: &Dict<'_>, inactive: &mut HashSet<ObjectIdentifier>) {
+    let Some(applications) = config.get::<Array<'_>>(AS) else {
+        return;
+    };
+
+    for application in applications.filter_iter::<Dict<'_>>() {
+        if application.get::<Name<'_>>(b"Event").as_deref() != Some(b"View") {
+            continue;
+        }
+        let (Some(categories), Some(ocgs)) = (
+            application.get::<Array<'_>>(b"Category"),
+            application.get::<Array<'_>>(OCGS),
+        ) else {
+            continue;
+        };
+        let states = categories
+            .filter_iter::<Name<'_>>()
+            .filter_map(|category| match category.as_ref() {
+                b"View" => Some(("View", "ViewState")),
+                b"Print" => Some(("Print", "PrintState")),
+                b"Export" => Some(("Export", "ExportState")),
+                _ => None,
+            })
+            .take(3)
+            .collect::<Vec<_>>();
+
+        for item in ocgs.raw_iter() {
+            if !budget::go_on() {
+                return;
+            }
+            let Some(id) = item.as_obj_ref().map(ObjectIdentifier::from) else {
+                continue;
+            };
+            let Some(Object::Dict(group)) = ocgs.resolve(item) else {
+                continue;
+            };
+            let Some(usage) = group.get::<Dict<'_>>(USAGE) else {
+                continue;
+            };
+            let recommended = states
+                .iter()
+                .filter_map(|(category, state)| {
+                    let state = usage.get::<Dict<'_>>(category)?.get::<Name<'_>>(state)?;
+                    Some(state.as_ref() != b"OFF")
+                })
+                .reduce(|a, b| a && b);
+            match recommended {
+                Some(true) => {
+                    inactive.remove(&id);
+                }
+                Some(false) => {
+                    inactive.insert(id);
+                }
+                None => {}
+            }
+        }
     }
 }
 

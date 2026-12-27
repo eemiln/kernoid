@@ -2,6 +2,7 @@ use crate::Renderer;
 use hayro_interpret::Paint;
 use hayro_interpret::encode::{EncodedShadingType, texture_dimensions};
 use hayro_interpret::gradient::SvgGradientKind;
+use hayro_interpret::hayro_syntax::budget;
 use hayro_interpret::pattern::Pattern;
 use hayro_interpret::util::x_y_advances;
 use kurbo::{Affine, BezPath, Rect};
@@ -92,6 +93,13 @@ impl Renderer<'_> {
                         } else {
                             let bbox = bbox.expand();
                             let (width, height) = texture_dimensions(bbox, 1.0);
+                            // kernoid: within the budget, first in numbers of 32 bits; the picture stays until the
+                            // page is drawn.
+                            let pixels = width as usize * height as usize;
+                            if !budget::fits(pixels * 20) || !budget::keep(pixels * 4) {
+                                self.ctx.set_paint(AlphaColor::<Srgb>::TRANSPARENT);
+                                return None;
+                            }
                             let mut image = Vec::with_capacity(width as usize * height as usize);
                             let mut may_have_transparency = false;
                             let (width, height, transform) =

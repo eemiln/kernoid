@@ -224,6 +224,11 @@ impl Renderer<'_> {
                     let (path, transform, hinted) =
                         self.fill_outline(outline, id, props.transform * glyph.transform(), hint);
 
+                    // kernoid: within the budget.
+                    if !self.may_draw(path.as_ref(), transform) {
+                        continue;
+                    }
+
                     if !use_cache || !self.fill_cached_glyph(id, hinted, &path, transform, color) {
                         self.ctx.set_paint(color);
                         self.ctx.set_transform(transform);
@@ -236,6 +241,9 @@ impl Renderer<'_> {
                 let outlines = self.transformed_fill_outlines(glyph_run, props.transform);
                 let clip_path = self.begin_fill_run(props, Self::outline_bbox(&outlines));
                 for outline in &outlines {
+                    if !self.may_draw(outline, props.transform) {
+                        continue;
+                    }
                     self.ctx.fill_path(outline);
                 }
                 self.finish_run(clip_path);
@@ -259,6 +267,9 @@ impl Renderer<'_> {
 
                     let outline = self.cached_outline(outline, outline.identifier().glyph_key());
                     let outline = glyph.transform() * outline.as_ref().clone();
+                    if !self.may_draw(&outline, props.transform) {
+                        continue;
+                    }
                     self.ctx.stroke_path(&outline);
                 }
                 self.finish_run(clip_path);
@@ -268,6 +279,9 @@ impl Renderer<'_> {
                 let clip_path =
                     self.begin_stroke_run(props, stroke_props, Self::outline_bbox(&outlines));
                 for outline in &outlines {
+                    if !self.may_draw(outline, props.transform) {
+                        continue;
+                    }
                     self.ctx.stroke_path(outline);
                 }
                 self.finish_run(clip_path);

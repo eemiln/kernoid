@@ -11,13 +11,16 @@ use crate::interpret::text::TextRenderingMode;
 use crate::pattern::{Pattern, ShadingPattern};
 use crate::shading::Shading;
 use crate::util::RectExt;
-use crate::x_object::{FormXObject, ImageXObject, XObject};
+use crate::types::BlendMode;
+use crate::x_object::{FormXObject, ImageXObject, XObject, xobject_oc};
 use bitflags::bitflags;
+use hayro_syntax::budget;
 use hayro_syntax::content::TypedIter;
 use hayro_syntax::content::ops::TypedInstruction;
-use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT};
+use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, OCMD, RECT, TYPE};
 use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
 use hayro_syntax::page::{Page, Resources};
+use hayro_syntax::xref::XRef;
 use kurbo::{Affine, Point, Shape};
 use rustc_hash::FxHashMap;
 use smallvec::smallvec;
@@ -48,6 +51,23 @@ pub struct InterpreterSettings {
     pub warning_sink: WarningSinkFn,
     /// Which parts of a page should be rendered.
     pub render_content: RenderContent,
+    /// kernoid: makes up the appearance of an annotation that has none.
+    pub appearance: Option<AppearanceFn>,
+}
+
+/// kernoid: a callback for the annotations without an appearance.
+pub type AppearanceFn = Arc<dyn for<'a> Fn(&Dict<'a>, &'a XRef) -> Option<Appearance<'a>> + Send + Sync>;
+
+/// kernoid: what stands for the appearance of an annotation.
+pub struct Appearance<'a> {
+    /// Drawing instructions in the coordinates of the page.
+    pub content: Vec<u8>,
+    /// The resources they use.
+    pub resources: Resources<'a>,
+    /// The opacity of the whole.
+    pub opacity: f32,
+    /// How the whole is blended with the page.
+    pub blend_mode: BlendMode,
 }
 
 impl Default for InterpreterSettings {
@@ -66,6 +86,7 @@ impl Default for InterpreterSettings {
             cmap_resolver: Arc::new(|_| None),
             warning_sink: Arc::new(|_| {}),
             render_content: RenderContent::all(),
+            appearance: None,
         }
     }
 }
@@ -127,6 +148,22 @@ fn interpret_annotation<'a>(
         return;
     }
 
+    // kernoid: an annotation can be in a layer, too.
+    let has_oc = xobject_oc(annot, context);
+    if context.ocg_state.is_visible() {
+        draw_annotation(annot, resources, context, device);
+    }
+    if has_oc {
+        context.ocg_state.end_marked_content();
+    }
+}
+
+fn draw_annotation<'a>(
+    annot: &Dict<'a>,
+    resources: &Resources<'a>,
+    context: &mut Context<'a>,
+    device: &mut impl Device<'a>,
+) {
     if let Some(apx) = appearance_stream(annot).and_then(|o| FormXObject::new(&o)) {
         let Some(rect) = annot.get::<Rect>(RECT) else {
             return;
@@ -161,6 +198,29 @@ fn interpret_annotation<'a>(
         apx.draw(resources, context, device);
         context.pop_root_transform();
         context.restore_state(device);
+    } else if let Some(appearance) = (context.settings.appearance.clone())
+        .and_then(|appearance| appearance(annot, context.xref))
+    {
+        // kernoid: made up, as the file has none.
+        let layer = appearance.opacity < 1.0 || appearance.blend_mode != BlendMode::Normal;
+        if layer {
+            device.push_transparency_group(
+                appearance.opacity,
+                None,
+                appearance.blend_mode,
+                true,
+                false,
+            );
+        }
+        interpret(
+            TypedIter::new(&appearance.content),
+            &appearance.resources,
+            context,
+            device,
+        );
+        if layer {
+            device.pop_transparency_group();
+        }
     } else if annot.get::<Dict<'_>>(AP).is_some() {
         (context.settings.warning_sink)(InterpreterWarning::UnresolvedAnnotationAppearance);
     }
@@ -190,6 +250,11 @@ pub fn interpret<'a>(
     context.save_state();
 
     while let Some(op) = ops.next() {
+        // kernoid: within the budget.
+        if !budget::go_on() {
+            break;
+        }
+
         match op {
             TypedInstruction::SaveState(_) => context.save_state(),
             TypedInstruction::StrokeColorDeviceRgb(s) => {
@@ -451,6 +516,11 @@ pub fn interpret<'a>(
 
                 if let Some((dict, oc_ref)) = oc {
                     context.ocg_state.begin_ocg(&dict, oc_ref.into());
+                } else if let Some(ocmd) = properties.as_ref().filter(|dict| {
+                    // kernoid: a membership dictionary doesn't have to be an object of its own.
+                    dict.get::<Name<'_>>(TYPE).as_deref() == Some(OCMD)
+                }) {
+                    context.ocg_state.begin_ocmd(ocmd);
                 } else {
                     context.ocg_state.begin_marked_content();
                 }

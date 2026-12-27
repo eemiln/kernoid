@@ -2,6 +2,7 @@ use super::xobject_oc;
 use crate::context::Context;
 use crate::device::Device;
 use crate::{ClipPath, FillRule, interpret};
+use hayro_syntax::budget;
 use hayro_syntax::content::TypedIter;
 use hayro_syntax::object::Dict;
 use hayro_syntax::object::Stream;
@@ -19,6 +20,8 @@ pub(crate) struct FormXObject<'a> {
     knockout: bool,
     pub(crate) dict: Dict<'a>,
     pub(crate) resources: Option<Resources<'a>>,
+    /// kernoid: `decoded`, within the budget.
+    _held: budget::Held,
 }
 
 impl<'a> FormXObject<'a> {
@@ -26,6 +29,7 @@ impl<'a> FormXObject<'a> {
         let dict = stream.dict();
 
         let decoded = stream.decoded_data().ok()?;
+        let held = budget::hold(decoded.len());
         let resources = dict.get(RESOURCES).map(Resources::new);
 
         let matrix = Affine::new(
@@ -50,6 +54,7 @@ impl<'a> FormXObject<'a> {
             bbox,
             dict: dict.clone(),
             resources,
+            _held: held,
         })
     }
 

@@ -78,6 +78,8 @@ extern crate alloc;
 
 pub(crate) mod sync;
 
+// kernoid: what reading and drawing may cost.
+pub mod budget;
 mod data;
 pub(crate) mod filter;
 pub(crate) mod pdf;

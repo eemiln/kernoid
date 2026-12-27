@@ -4,6 +4,11 @@ use kurbo::{Affine, BezPath, Rect};
 
 impl Renderer<'_> {
     pub(super) fn push_clip_path_inner(&mut self, clip_path: &BezPath, fill: FillRule) {
+        // kernoid: a clip is taken away again, so there has to be one: at least the box around it.
+        if !self.may_draw(clip_path, Affine::IDENTITY) {
+            return self.push_clip_rect(&clip_path.control_box());
+        }
+
         let old_transform = *self.ctx.transform();
 
         self.ctx.set_fill_rule(convert_fill_rule(fill));

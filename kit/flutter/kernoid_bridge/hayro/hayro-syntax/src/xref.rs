@@ -1,5 +1,6 @@
 //! Reading and querying the xref table of a PDF file.
 
+use crate::budget;
 use crate::crypto::{DecryptionError, DecryptionTarget, Decryptor};
 use crate::data::Data;
 use crate::metadata::Metadata;
@@ -83,6 +84,11 @@ fn fallback_xref_map_inner<'a>(
 
     loop {
         let cur_pos = r.offset();
+
+        // kernoid: within the budget.
+        if !budget::go_on() {
+            break;
+        }
 
         let mut old_r = r.clone();
 
@@ -879,6 +885,10 @@ fn xref_stream_subsection<'a>(
     insert_map: &mut XrefMap,
 ) -> Option<()> {
     for i in 0..num_elements {
+        // kernoid: within the budget, with the entry's place in the map.
+        if !budget::keep(64) || !budget::go_on() {
+            return None;
+        }
         let f_type = if f1_len == 0 {
             1
         } else {
@@ -983,6 +993,10 @@ pub(crate) struct ObjectStream {
 impl ObjectStream {
     pub(crate) fn new(stream: &Stream<'_>) -> Option<Self> {
         let data = stream.decoded_data().ok()?.into_owned();
+        // kernoid: the document keeps it.
+        if !budget::keep(data.len()) {
+            return None;
+        }
         let members = Self::read_members(stream, &data).unwrap_or_default();
 
         Some(Self { data, members })

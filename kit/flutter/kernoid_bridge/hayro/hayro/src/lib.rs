@@ -61,6 +61,7 @@ use vello_cpu::peniko::{Compose, Fill, Mix};
 use vello_cpu::{Mask, Pixmap, RenderContext, peniko};
 
 mod clip;
+mod cost;
 mod glyph;
 mod glyph_cache;
 mod image;
@@ -105,6 +106,10 @@ pub(crate) struct Renderer<'a> {
     pub(crate) inside_pattern: bool,
     pub(crate) soft_mask_cache: FxHashMap<u128, Mask>,
     pub(crate) in_type3_glyph: bool,
+    /// kernoid: whether each open group is a layer; see `push_transparency_group`.
+    pub(crate) layers: Vec<bool>,
+    /// kernoid: how many pixels rasterizing will touch.
+    pub(crate) painted: f64,
 }
 
 impl<'r> Renderer<'r> {
@@ -115,6 +120,8 @@ impl<'r> Renderer<'r> {
             inside_pattern: false,
             soft_mask_cache: FxHashMap::default(),
             in_type3_glyph: false,
+            layers: Vec::new(),
+            painted: 0.0,
         }
     }
 
@@ -163,10 +170,21 @@ impl<'a, 'r> Device<'a> for Renderer<'r> {
         opacity: f32,
         mask: Option<SoftMask<'a>>,
         blend_mode: BlendMode,
-        _: bool,
-        _: bool,
+        isolated: bool,
+        knockout: bool,
     ) {
-        Self::push_transparency_group(self, opacity, mask, blend_mode);
+        // kernoid: a group that is neither isolated nor a knockout group, opaque, without a mask and blended normally
+        // is what it holds. As a layer, which vello always isolates, a "Multiply" in it would not see the page. The same
+        // change as in https://github.com/LaurenzV/hayro/pull/2216.
+        let layer = isolated
+            || knockout
+            || opacity < 1.0
+            || mask.is_some()
+            || blend_mode != BlendMode::Normal;
+        self.layers.push(layer);
+        if layer {
+            Self::push_transparency_group(self, opacity, mask, blend_mode);
+        }
     }
 
     fn pop_clip(&mut self) {
@@ -174,7 +192,9 @@ impl<'a, 'r> Device<'a> for Renderer<'r> {
     }
 
     fn pop_transparency_group(&mut self) {
-        Self::pop_transparency_group(self);
+        if self.layers.pop().unwrap_or(true) {
+            Self::pop_transparency_group(self);
+        }
     }
 
     fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, draw_mode: &DrawMode) {
@@ -271,15 +291,39 @@ pub fn render<'a>(
     pixmap_settings: &PixmapSettings,
 ) -> Pixmap {
     let (width, height) = page.render_dimensions();
-    let mut ctx = RenderContext::new(
+    let mut pixmap = Pixmap::new(
         (width * pixmap_settings.x_scale) as u16,
         (height * pixmap_settings.y_scale) as u16,
     );
+    let (width, height) = (pixmap.width(), pixmap.height());
+    render_to(
+        page,
+        cache,
+        interpreter_settings,
+        render_settings,
+        pixmap_settings,
+        (width, height),
+        pixmap.data_as_u8_slice_mut(),
+    );
+    pixmap
+}
+
+/// kernoid: renders a page into `pixels`, premultiplied RGBA with four bytes for each of `width` times `height`.
+pub fn render_to<'a>(
+    page: &'a Page<'a>,
+    cache: &RenderCache<'a>,
+    interpreter_settings: &InterpreterSettings,
+    render_settings: &RenderSettings,
+    pixmap_settings: &PixmapSettings,
+    (width, height): (u16, u16),
+    pixels: &mut [u8],
+) {
+    let mut ctx = RenderContext::new(width, height);
     let transform = Affine::scale_non_uniform(
         pixmap_settings.x_scale as f64,
         pixmap_settings.y_scale as f64,
     ) * page.initial_transform(true).to_kurbo();
-    render_into(
+    let painted = render_into(
         page,
         cache,
         interpreter_settings,
@@ -287,21 +331,13 @@ pub fn render<'a>(
         &mut ctx,
         transform,
     );
-    ctx.flush();
 
-    let mut pixmap = Pixmap::new(ctx.width(), ctx.height());
-    ctx.render_with(
-        &mut pixmap,
-        &mut vello_cpu::Resources::default(),
-        vello_cpu::RasterizerSettings {
-            target_init: vello_cpu::TargetInit::Clear(pixmap_settings.bg_color),
-            ..Default::default()
-        },
-    );
-    pixmap
+    let target_init = vello_cpu::TargetInit::Clear(pixmap_settings.bg_color);
+    cost::rasterize(&mut ctx, painted, target_init, pixels);
 }
 
-/// Render a page into the given [`RenderContext`] with the given transform.
+/// Render a page into the given [`RenderContext`] with the given transform. kernoid: returns how many pixels
+/// rasterizing it will touch.
 pub fn render_into<'a>(
     page: &'a Page<'a>,
     cache: &RenderCache<'a>,
@@ -309,7 +345,7 @@ pub fn render_into<'a>(
     render_settings: &RenderSettings,
     ctx: &mut RenderContext,
     transform: Affine,
-) {
+) -> f64 {
     let target = Rect::new(0.0, 0.0, ctx.width() as f64, ctx.height() as f64);
     let mut state = Context::new(
         transform,
@@ -343,6 +379,8 @@ pub fn render_into<'a>(
     if clip_crop_box {
         device.pop_clip();
     }
+
+    device.painted
 }
 
 #[doc(hidden)]
