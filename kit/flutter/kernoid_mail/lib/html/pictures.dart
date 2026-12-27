@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The pictures of a mail. A few bytes may describe a picture of any size: how large it is is read before it is decoded.
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -21,6 +22,15 @@ const maxMailPixels = 40 * 1000 * 1000;
 /// As many bytes a picture has, encoded.
 const maxPictureBytes = 20 * 1024 * 1024;
 
+/// As many bytes all the pictures of a mail may load from the internet together.
+const maxMailBytes = 50 * 1024 * 1024;
+
+/// As many pictures a mail may load from the internet.
+const maxMailPictures = 300;
+
+/// As many pictures of a mail are loaded and decoded at once; the others wait.
+const maxPicturesAtOnce = 5;
+
 /// A picture that is not shown for its size, or because the others of the mail left no room for it.
 class PictureTooLarge implements Exception {
   const PictureTooLarge();
@@ -29,11 +39,66 @@ class PictureTooLarge implements Exception {
   String toString() => 'the picture is too large to show';
 }
 
-/// What the pictures of one mail share: the pixels they may keep, and that they are decoded one after the other.
+/// Loads the picture at `uri`: tells `read` of every piece that arrives, which may refuse more, and ends with an
+/// error when `stop` does.
+typedef Fetch = Future<Uint8List> Function(
+  Uri uri, {
+  required void Function(int bytes) read,
+  required Future<void> stop,
+});
+
+/// What the pictures of one mail share: what they may load and keep, and that they are loaded a few at a time and
+/// decoded one after the other.
 class PictureRoom {
+  PictureRoom({this._fetch = fetchPicture});
+
+  final Fetch _fetch;
+  final _stop = Completer<void>();
+  final _asked = <Uri>{};
+  int _bytes = maxMailBytes;
+  int _free = maxPicturesAtOnce;
+  final _waiting = Queue<Completer<void>>();
   int _pixels = maxMailPixels;
   final _taken = <MailPicture, int>{};
   Future<void> _last = Future.value();
+
+  /// The mail is closed: nothing is loaded for it any more, and what is on its way is given up.
+  void close() {
+    if (!_stop.isCompleted) _stop.complete();
+  }
+
+  /// Runs `work` once it is among the first few.
+  Future<T> inPlace<T>(Future<T> Function() work) async {
+    if (_free > 0) {
+      _free--;
+    } else {
+      final place = Completer<void>();
+      _waiting.add(place);
+      await place.future;
+    }
+    try {
+      if (_stop.isCompleted) throw const PictureRefused('the mail was closed');
+      return await work();
+    } finally {
+      if (_waiting.isEmpty) {
+        _free++;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+
+  /// The picture at `uri`, if the mail may load that much.
+  Future<Uint8List> load(Uri uri) {
+    if (!_asked.contains(uri) && _asked.length >= maxMailPictures) throw const PictureTooLarge();
+    _asked.add(uri);
+    return _fetch(uri, read: _read, stop: _stop.future);
+  }
+
+  void _read(int bytes) {
+    _bytes -= bytes;
+    if (_bytes < 0) throw const PictureTooLarge();
+  }
 
   /// Runs `work` after what was asked for before it.
   Future<T> inTurn<T>(Future<T> Function() work) {
@@ -73,11 +138,13 @@ sealed class MailPicture extends ImageProvider<MailPicture> {
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
     try {
-      final bytes = await _read();
-      if (bytes.length > maxPictureBytes) throw const PictureTooLarge();
-      return await room.inTurn(() async {
-        final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-        return _Decoded.of(await decode(buffer, getTargetSize: (width, height) => room.take(this, width, height)));
+      return await room.inPlace(() async {
+        final bytes = await _read();
+        if (bytes.length > maxPictureBytes) throw const PictureTooLarge();
+        return room.inTurn(() async {
+          final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+          return _Decoded.of(await decode(buffer, getTargetSize: (width, height) => room.take(this, width, height)));
+        });
       });
     } catch (_) {
       // What failed is not kept: it is tried anew when the mail is opened again.
@@ -153,7 +220,7 @@ class RemotePicture extends MailPicture {
   final Uri uri;
 
   @override
-  Future<Uint8List> _read() => fetchPicture(uri);
+  Future<Uint8List> _read() => room.load(uri);
 
   @override
   bool operator ==(Object other) => other is RemotePicture && other.room == room && other.uri == uri;

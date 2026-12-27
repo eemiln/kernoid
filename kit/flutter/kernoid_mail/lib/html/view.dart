@@ -32,11 +32,14 @@ class _HtmlViewState extends State<HtmlView> {
   @override
   void didUpdateWidget(HtmlView old) {
     super.didUpdateWidget(old);
-    if (old.tree != widget.tree) _room = PictureRoom();
+    if (old.tree == widget.tree) return;
+    _room.close();
+    _room = PictureRoom();
   }
 
   @override
   void dispose() {
+    _room.close();
     for (final link in _links.values) {
       link.dispose();
     }

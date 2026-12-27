@@ -29,11 +29,11 @@ typedef Answer = ({int status, String? location, Stream<List<int>> body});
 /// Asks for one address, following nothing.
 typedef Ask = Future<Answer> Function(Uri uri);
 
-/// The picture at `uri`.
-Future<Uint8List> fetchPicture(Uri uri) async {
+/// The picture at `uri`: `read` hears of every piece that arrives and may refuse more; when `stop` ends, so does this.
+Future<Uint8List> fetchPicture(Uri uri, {required void Function(int bytes) read, required Future<void> stop}) async {
   final client = pictureClient();
   try {
-    return await followPicture(uri, (uri) async {
+    final picture = followPicture(uri, read: read, (uri) async {
       final request = await client.getUrl(uri);
       request.followRedirects = false;
       final response = await request.close();
@@ -42,14 +42,17 @@ Future<Uint8List> fetchPicture(Uri uri) async {
         location: response.headers.value(HttpHeaders.locationHeader),
         body: response as Stream<List<int>>,
       );
-    }).timeout(_timeLimit);
+    });
+    // Closing the client ends what is on its way, but not that a name is looked up.
+    final stopped = stop.then<Uint8List>((_) => throw const PictureRefused('the mail was closed'));
+    return await Future.any([picture, stopped]).timeout(_timeLimit);
   } finally {
     client.close(force: true);
   }
 }
 
 /// Follows `uri` to its picture; every address on the way has to be one of the internet's over TLS.
-Future<Uint8List> followPicture(Uri uri, Ask ask) async {
+Future<Uint8List> followPicture(Uri uri, Ask ask, {void Function(int bytes)? read}) async {
   var next = uri;
   for (var hops = 0; hops <= _maxRedirects; hops++) {
     checkAddress(next);
@@ -62,6 +65,7 @@ Future<Uint8List> followPicture(Uri uri, Ask ask) async {
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in body) {
       bytes.add(chunk);
+      read?.call(chunk.length);
       if (bytes.length > maxPictureBytes) throw const PictureTooLarge();
     }
     return bytes.takeBytes();
