@@ -96,12 +96,13 @@ impl IntoIterator for &Folder {
 }
 
 /// The media type of a file by its extension – the kinds a built web app holds; `application/octet-stream` for others.
+/// Text is UTF-8 (`text/html; charset=utf-8`), as a built web app's is.
 pub fn media_type(path: &str) -> &'static str {
     let extension = path.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
     match extension.as_str() {
-        "html" | "htm" => "text/html",
-        "js" | "mjs" => "text/javascript",
-        "css" => "text/css",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json",
         "webmanifest" => "application/manifest+json",
         "wasm" => "application/wasm",
@@ -116,7 +117,7 @@ pub fn media_type(path: &str) -> &'static str {
         "woff2" => "font/woff2",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
-        "txt" => "text/plain",
+        "txt" => "text/plain; charset=utf-8",
         "xml" => "application/xml",
         "pdf" => "application/pdf",
         _ => "application/octet-stream",
@@ -132,7 +133,7 @@ mod tests {
         static FILES: Folder =
             Folder::new(&[File::new("assets/a.js", b"1", "\"1\""), File::new("index.html", b"2", "\"2\"")]);
         assert_eq!(FILES.get("index.html").map(File::data), Some(&b"2"[..]));
-        assert_eq!(FILES.get("assets/a.js").map(File::media_type), Some("text/javascript"));
+        assert_eq!(FILES.get("assets/a.js").map(File::media_type), Some("text/javascript; charset=utf-8"));
         for path in ["", "assets", "/index.html", "INDEX.HTML"] {
             assert!(FILES.get(path).is_none(), "{path}");
         }

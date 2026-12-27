@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use crate::{File, Folder};
+use crate::{File, Folder, media_type};
 
 const PAGE: &str = "index.html";
 /// Where the files are whose names carry a hash of their content (Vite's `build.assetsDir`).
@@ -80,7 +80,7 @@ impl<'a, F: Fn(&str) -> String> Web<'a, F> {
 
     fn found(&self, path: &str, headers: &HeaderMap) -> Response {
         let Some(page) = self.folder.get(PAGE) else {
-            return ([(header::CONTENT_TYPE, "text/html")], self.not_built).into_response();
+            return ([(header::CONTENT_TYPE, media_type(PAGE))], self.not_built).into_response();
         };
         let name = if path.is_empty() || path.ends_with('/') {
             Cow::Owned(format!("{path}{PAGE}"))
@@ -147,13 +147,13 @@ mod tests {
     async fn a_file_or_the_page() {
         let web = Web::new(&BUILT, POLICY);
         for (path, media_type, content) in [
-            ("/", "text/html", "<title>app</title>"),
-            ("", "text/html", "<title>app</title>"),
-            ("/index.html", "text/html", "<title>app</title>"),
-            ("/notes/7", "text/html", "<title>app</title>"),
-            ("/blob/main/README.md", "text/html", "<title>app</title>"),
-            ("/notes/", "text/html", "<title>app</title>"),
-            ("/help/", "text/html", "help"),
+            ("/", "text/html; charset=utf-8", "<title>app</title>"),
+            ("", "text/html; charset=utf-8", "<title>app</title>"),
+            ("/index.html", "text/html; charset=utf-8", "<title>app</title>"),
+            ("/notes/7", "text/html; charset=utf-8", "<title>app</title>"),
+            ("/blob/main/README.md", "text/html; charset=utf-8", "<title>app</title>"),
+            ("/notes/", "text/html; charset=utf-8", "<title>app</title>"),
+            ("/help/", "text/html; charset=utf-8", "help"),
             ("/logo.svg", "image/svg+xml", "<svg/>"),
         ] {
             let answer = web.answer(path, &HeaderMap::new());
@@ -172,7 +172,7 @@ mod tests {
     async fn assets_are_kept_and_missing_ones_not_found() {
         let web = Web::new(&BUILT, POLICY);
         let asset = web.answer("/assets/app-1234.js", &HeaderMap::new());
-        assert_eq!(asset.headers()[header::CONTENT_TYPE], "text/javascript");
+        assert_eq!(asset.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
         assert_eq!(asset.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
         assert_eq!(body(asset).await, "run()");
         for path in ["/assets/app-9999.js", "/assets/", "/assets/deeper/x.css"] {
@@ -215,7 +215,7 @@ mod tests {
     #[tokio::test]
     async fn without_a_build_it_says_so() {
         let answer = Web::new(&EMPTY, POLICY).answer("/", &HeaderMap::new());
-        assert_eq!(answer.headers()[header::CONTENT_TYPE], "text/html");
+        assert_eq!(answer.headers()[header::CONTENT_TYPE], "text/html; charset=utf-8");
         assert_eq!(answer.headers()[header::CONTENT_SECURITY_POLICY], POLICY);
         assert!(body(answer).await.contains("built without its web app"));
         let own = Web::new(&EMPTY, POLICY).not_built("<p>the API alone").answer("/x", &HeaderMap::new());
