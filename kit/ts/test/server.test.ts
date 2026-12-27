@@ -374,7 +374,10 @@ describe.skipIf(!server)("against kernoid", { timeout: 60_000 }, () => {
       const person = new LoginClient({ baseUrl: server });
       await person.login(address, password);
       const toLogin = await fetch(left, { redirect: "manual" });
-      at(await person.finishAuthRequest(toLogin.headers.get("location")?.split("authRequest=")[1] ?? ""));
+      const asked = toLogin.headers.get("location")?.split("authRequest=")[1] ?? "";
+      expect((await person.authRequest(asked)).confirmation).toBe(true);
+      await expect(person.finishAuthRequest(asked)).rejects.toMatchObject({ kind: "confirmation-required" });
+      at(await person.finishAuthRequest(asked, { confirmed: true }));
       await use(login, await login.start(), () => left);
     } finally {
       vi.unstubAllGlobals();

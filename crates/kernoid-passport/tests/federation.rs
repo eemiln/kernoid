@@ -21,7 +21,7 @@ use kernoid_accounts::{
 use kernoid_codec::base64::URL_SAFE_NO_PAD;
 use kernoid_passport::{
     Oidc, OidcError,
-    federation::{Browser, IdpSettings},
+    federation::{Browser, Callback, IdpSettings},
 };
 use kernoid_store::events::EventStore;
 use kernoid_store::{MainKeys, crypto::Key};
@@ -41,6 +41,10 @@ struct Provider {
     claims: Value,
     /// What userinfo says, if anything.
     userinfo: Value,
+    /// Its metadata promise its issuer in every callback (RFC 9207, 3).
+    names_issuer: bool,
+    /// How often a code was exchanged.
+    exchanged: usize,
 }
 
 type Shared = Arc<(Mutex<Provider>, KeyPair)>;
@@ -53,14 +57,21 @@ fn jwk(key: &KeyPair) -> Value {
 }
 
 async fn discovery(State(shared): State<Shared>) -> Json<Value> {
-    let issuer = shared.0.lock().unwrap().issuer.clone();
-    Json(json!({
+    let (issuer, names_issuer) = {
+        let provider = shared.0.lock().unwrap();
+        (provider.issuer.clone(), provider.names_issuer)
+    };
+    let mut metadata = json!({
         "issuer": issuer,
         "authorization_endpoint": format!("{issuer}/authorize"),
         "token_endpoint": format!("{issuer}/token"),
         "jwks_uri": format!("{issuer}/keys"),
         "userinfo_endpoint": format!("{issuer}/userinfo"),
-    }))
+    });
+    if names_issuer {
+        metadata["authorization_response_iss_parameter_supported"] = json!(true);
+    }
+    Json(metadata)
 }
 
 async fn keys(State(shared): State<Shared>) -> Json<Value> {
@@ -82,7 +93,8 @@ async fn token(
     State(shared): State<Shared>,
     Form(form): Form<HashMap<String, String>>,
 ) -> (axum::http::StatusCode, Json<Value>) {
-    let provider = shared.0.lock().unwrap();
+    let mut provider = shared.0.lock().unwrap();
+    provider.exchanged += 1;
     let verifier = form.get("code_verifier").cloned().unwrap_or_default();
     if URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())) != provider.challenge
         || form.get("client_secret").map(String::as_str) != Some("s3cret")
@@ -171,6 +183,12 @@ async fn open(s: &Setup, url: &str, browser: &Browser) -> Result<String, String>
     Ok(start.url)
 }
 
+/// What a provider that does not name itself sends the browser back with.
+fn sent_back(state: &str, code: Option<&str>, error: Option<&str>) -> Callback {
+    let [state, code, error] = [Some(state), code, error].map(|value| value.map(str::to_owned));
+    Callback { state, code, error, iss: None }
+}
+
 /// Starts a login, lets the fake provider answer with `claims`, and returns the login UI's fragment.
 async fn login(s: &Setup, idp: Uuid, claims: Value) -> HashMap<String, String> {
     let url = open(s, &s.oidc.start_idp_login(&s.instance, idp, None, Some("bob@firma.de")).await.unwrap(), &browser())
@@ -189,7 +207,7 @@ async fn login(s: &Setup, idp: Uuid, claims: Value) -> HashMap<String, String> {
     }
     let back = s
         .oidc
-        .idp_callback(&s.instance, Some(&query["state"]), Some("the-code"), None, browser().secret.as_deref())
+        .idp_callback(&s.instance, &sent_back(&query["state"], Some("the-code"), None), browser().secret.as_deref())
         .await;
     let (page, fragment) = back.split_once('#').unwrap();
     assert_eq!(page, "https://login.firma.de/login/idp");
@@ -315,13 +333,15 @@ async fn without_creating_or_linking_unknown_people_are_refused(pool: PgPool) {
         provider.nonce = "another".into();
         provider.claims = json!({ "sub": "ext-alice" });
     }
-    let back =
-        s.oidc.idp_callback(&s.instance, Some(&query["state"]), Some("c"), None, browser().secret.as_deref()).await;
+    let back = s
+        .oidc
+        .idp_callback(&s.instance, &sent_back(&query["state"], Some("c"), None), browser().secret.as_deref())
+        .await;
     assert!(back.contains("error="), "{back}");
     // An unknown state, and a provider that said no.
     assert!(
         s.oidc
-            .idp_callback(&s.instance, Some("forged"), Some("c"), None, browser().secret.as_deref())
+            .idp_callback(&s.instance, &sent_back("forged", Some("c"), None), browser().secret.as_deref())
             .await
             .contains("expired")
     );
@@ -329,7 +349,11 @@ async fn without_creating_or_linking_unknown_people_are_refused(pool: PgPool) {
     let query: HashMap<String, String> = url::Url::parse(&url).unwrap().query_pairs().into_owned().collect();
     let back = s
         .oidc
-        .idp_callback(&s.instance, Some(&query["state"]), None, Some("access_denied"), browser().secret.as_deref())
+        .idp_callback(
+            &s.instance,
+            &sent_back(&query["state"], None, Some("access_denied")),
+            browser().secret.as_deref(),
+        )
         .await;
     assert!(back.contains("cancelled"), "{back}");
 }
@@ -493,7 +517,7 @@ async fn answer(s: &Setup, url: &str, claims: Value) -> HashMap<String, String> 
     }
     let back = s
         .oidc
-        .idp_callback(&s.instance, Some(&query["state"]), Some("the-code"), None, browser().secret.as_deref())
+        .idp_callback(&s.instance, &sent_back(&query["state"], Some("the-code"), None), browser().secret.as_deref())
         .await;
     let (_, fragment) = back.split_once('#').unwrap();
     kernoid_codec::percent::form::parse(fragment).collect()
@@ -639,7 +663,7 @@ async fn a_provider_login_belongs_to_one_browser(pool: PgPool) {
     // The provider's answer opened in another browser, in one without the cookie, or for a login never opened.
     let query = state(&first);
     for browser in [other.secret.as_deref(), None] {
-        let back = s.oidc.idp_callback(&s.instance, Some(&query["state"]), Some("the-code"), None, browser).await;
+        let back = s.oidc.idp_callback(&s.instance, &sent_back(&query["state"], Some("the-code"), None), browser).await;
         assert!(back.contains("not+started+in+this+browser") || back.contains("not%20started"), "{back}");
     }
 
@@ -655,6 +679,59 @@ async fn a_provider_login_belongs_to_one_browser(pool: PgPool) {
     // A login UI on another site gets no cookie of kernoid's, nor does its server.
     let elsewhere = Browser::default();
     s.oidc.exchange_idp_login(s.instance.id, &done["login"], &elsewhere, None, &ClientMeta::default()).await.unwrap();
+}
+
+/// RFC 9207, 2.4: an answer that names another provider, or none though the provider asked promises to, is none – also
+/// one that says the login failed. Providers that promise nothing and name nobody work as ever.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_answer_has_to_come_from_the_provider_asked(pool: PgPool) {
+    let s = setup(&pool).await;
+    let issuer = s.shared.0.lock().unwrap().issuer.clone();
+    let idp =
+        s.oidc.add_identity_provider(s.tenant, &settings(&issuer, true, true), Some("s3cret"), "test").await.unwrap();
+    let answered = async |names_issuer: bool, code: Option<&str>, error: Option<&str>, iss: Option<&str>| {
+        let start = s.oidc.start_idp_login(&s.instance, idp, None, None).await.unwrap();
+        let url = url::Url::parse(&open(&s, &start, &browser()).await.unwrap()).unwrap();
+        let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
+        {
+            let mut provider = s.shared.0.lock().unwrap();
+            provider.challenge = query["code_challenge"].clone();
+            provider.nonce = query["nonce"].clone();
+            provider.claims = json!({ "sub": "ext-bob", "email": "bob@firma.de", "email_verified": true });
+            provider.names_issuer = names_issuer;
+            provider.exchanged = 0;
+        }
+        let callback = Callback { iss: iss.map(str::to_owned), ..sent_back(&query["state"], code, error) };
+        let to = s.oidc.idp_callback(&s.instance, &callback, browser().secret.as_deref()).await;
+        let (_, fragment) = to.split_once('#').unwrap();
+        let said: HashMap<String, String> = kernoid_codec::percent::form::parse(fragment).collect();
+        (said, s.shared.0.lock().unwrap().exchanged)
+    };
+    let slash = format!("{issuer}/");
+
+    for (names_issuer, iss) in [
+        (true, None),
+        (true, Some("https://other.example")),
+        (true, Some(slash.as_str())),
+        (true, Some("")),
+        (false, Some("https://other.example")),
+        (false, Some(slash.as_str())),
+    ] {
+        let (said, exchanged) = answered(names_issuer, Some("the-code"), None, iss).await;
+        assert!(!said.contains_key("login"), "{names_issuer} {iss:?}: {said:?}");
+        assert_eq!(said["error"], "The identity provider's answer was not accepted.", "{names_issuer} {iss:?}");
+        assert_eq!(exchanged, 0, "no code goes out: {names_issuer} {iss:?}");
+        // What a stranger says about the login is not repeated as the provider's word.
+        let (said, _) = answered(names_issuer, None, Some("access_denied"), iss).await;
+        assert_eq!(said["error"], "The identity provider's answer was not accepted.", "{names_issuer} {iss:?}");
+    }
+    for (names_issuer, iss) in [(true, Some(issuer.as_str())), (false, Some(issuer.as_str())), (false, None)] {
+        let (said, exchanged) = answered(names_issuer, Some("the-code"), None, iss).await;
+        assert!(said.contains_key("login"), "{names_issuer} {iss:?}: {said:?}");
+        assert_eq!(exchanged, 1);
+        let (said, _) = answered(names_issuer, None, Some("access_denied"), iss).await;
+        assert_eq!(said["error"], "The login was cancelled.", "{names_issuer} {iss:?}");
+    }
 }
 
 /// What a tenant's own provider says about addresses confirms those of the tenant's domains alone: a verified contact

@@ -98,6 +98,21 @@ pub struct AuthRequestInfo {
     pub expires_at: Timestamp,
     /// A device's login (RFC 8628): the person entered its user code; finishing it asks for consent every time.
     pub device: bool,
+    /// The answer goes to a program on the person's device (a private scheme, a loopback address): finishing it needs
+    /// [`Answer::confirmed`] every time.
+    pub confirmation: bool,
+}
+
+/// What the person said to an auth request on the login UI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Answer {
+    /// They agreed to what the application asks for, after the login UI showed it (on
+    /// [`OidcError::ConsentRequired`]).
+    pub consent: bool,
+    /// They want this login: the login UI named the application and said to go on only with a login one started
+    /// oneself, and the person did – with a button, or by logging in on that page (on
+    /// [`OidcError::ConfirmationRequired`]).
+    pub confirmed: bool,
 }
 
 /// The form of a token request, with the client as authenticated by the caller (Basic header or form).
@@ -358,6 +373,13 @@ pub(crate) fn redirect_allowed(registered: &str, given: &str) -> bool {
     registered == given || matches!((loopback(registered), loopback(given)), (Some(a), Some(b)) if a == b)
 }
 
+/// Whether an answer to this redirect URI goes to a program on the person's device – a private scheme or a loopback
+/// address – instead of a web site, whose name and certificate say who gets it: of those kernoid registers
+/// ([`crate::application::valid_redirect_uri`]), all but `https`.
+fn answers_on_the_device(redirect_uri: &str) -> bool {
+    !url::Url::parse(redirect_uri).is_ok_and(|uri| uri.scheme() == "https")
+}
+
 /// The host of a loopback redirect URI and what follows its authority (`/` for nothing), leaving out the port. Read as
 /// a browser reads it – parsed, without userinfo or fragment – and compared as written: whatever a parser would
 /// rewrite (another spelling of the address, backslashes, white space) is none.
@@ -520,7 +542,7 @@ impl Oidc {
     pub async fn auth_request(&self, instance: &InstanceInfo, id: &str) -> Result<AuthRequestInfo> {
         let row = sqlx::query!(
             r#"SELECT r.id, a.name, r.scopes, r.prompt, r.max_age, r.expires_at,
-                      r.device_code_hash IS NOT NULL AS "device!"
+                      r.device_code_hash IS NOT NULL AS "device!", r.redirect_uri
                FROM auth_requests r JOIN applications a ON a.id = r.application_id
                WHERE r.id = $1 AND r.instance_id = $2 AND r.session_id IS NULL AND r.denied_at IS NULL
                  AND r.expires_at > now()"#,
@@ -539,18 +561,19 @@ impl Oidc {
             max_age: row.max_age,
             expires_at: row.expires_at.to_jiff(),
             device: row.device,
+            confirmation: !row.device && answers_on_the_device(&row.redirect_uri),
         })
     }
 
     /// Finishes an auth request with the session of `session_token`: issues a one-time code and returns the URL the
-    /// browser goes back to. `consent` says the person agreed to what the application asks for, after the login UI
-    /// showed it (on [`OidcError::ConsentRequired`]).
+    /// browser goes back to. `answer` is what the person said to this very request: it is not kept – a consent aside –,
+    /// and the request is used up with it.
     pub async fn finish(
         &self,
         instance: &InstanceInfo,
         id: &str,
         session_token: &str,
-        consent: bool,
+        answer: Answer,
     ) -> Result<String> {
         let session = self.identity.session(instance.id, session_token).await?;
         let request = sqlx::query!(
@@ -596,8 +619,12 @@ impl Oidc {
         // A device's login is confirmed every time: the person may have been given a user code by someone else
         // (RFC 8628, 5.4).
         let asks_consent = request.device || request.prompt.iter().any(|value| value == "consent");
-        // With prompt=none nobody was asked, so nobody can have agreed just now.
-        let consent = consent && !request.prompt.iter().any(|value| value == "none");
+        // With prompt=none nobody was asked, so nobody can have agreed or confirmed just now.
+        let asked = !request.prompt.iter().any(|value| value == "none");
+        let (consent, confirmed) = (answer.consent && asked, answer.confirmed && asked);
+        // Which program on a device started the login, nobody can tell (RFC 8252, 8.6): neither a session nor a consent
+        // given earlier answers for the person. A device's login (RFC 8628) asks for consent every time instead.
+        let unconfirmed = !request.device && !confirmed && answers_on_the_device(&request.redirect_uri);
         if asks_consent
             || application.options.consent_required
             || !scopes_needing_consent(&application, &request.scopes).is_empty()
@@ -607,10 +634,14 @@ impl Oidc {
             if !consent && (asks_consent || !covered) {
                 return Err(OidcError::ConsentRequired);
             }
-            if consent {
+            if consent && !unconfirmed {
                 let creator = format!("account:{}", session.account.id);
                 self.identity.grant_consent(session.account.id, application.id, &request.scopes, &creator).await?;
             }
+        }
+
+        if unconfirmed {
+            return Err(OidcError::ConfirmationRequired);
         }
 
         let code = random_secret("kac1.")?;

@@ -14,10 +14,10 @@ use uuid::Uuid;
 
 #[cfg(not(feature = "saml"))]
 use super::settings::NO_SAML;
-use super::{IdpSummary, LOGIN_LIFETIME, refused};
+use super::{Callback, IdpInfo, IdpSummary, LOGIN_LIFETIME, refused};
 use crate::{
     Oidc, OidcError, Result,
-    external::{self, Expected},
+    external::{self, Expected, ProviderMetadata},
     internal, lookup_hash, random_secret,
 };
 
@@ -98,6 +98,11 @@ impl std::fmt::Debug for IdpStart {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("IdpStart").field("url", &self.url).finish_non_exhaustive()
     }
+}
+
+fn unreachable(idp: Uuid, error: &external::ExternalError) -> OidcError {
+    tracing::warn!(%idp, %error, "identity provider");
+    refused("The identity provider could not be reached or answered unexpectedly.")
 }
 
 /// A cookie's value kernoid may have made: what [`random_secret`] returns.
@@ -475,15 +480,8 @@ impl Oidc {
 
     /// An OpenID provider's answer at `/idp/callback`; returns where to send the browser: the login UI, with a
     /// one-time code for the session or with an error to show.
-    pub async fn idp_callback(
-        &self,
-        instance: &InstanceInfo,
-        state: Option<&str>,
-        code: Option<&str>,
-        error: Option<&str>,
-        browser: Option<&str>,
-    ) -> String {
-        let Some(state) = state else {
+    pub async fn idp_callback(&self, instance: &InstanceInfo, callback: &Callback, browser: Option<&str>) -> String {
+        let Some(state) = callback.state.as_deref() else {
             return self.fail_to_ui(instance, "The identity provider's answer is incomplete.", None);
         };
         let login = match self.pending_login(instance, state, browser).await {
@@ -491,7 +489,11 @@ impl Oidc {
             Err(redirect) => return redirect,
         };
         let request = login.auth_request.as_deref();
-        if let Some(error) = error {
+        let (info, metadata) = match self.answering_provider(login.idp, callback).await {
+            Ok(provider) => provider,
+            Err(error) => return self.hand_over(instance, &login, Err(error), None).await,
+        };
+        if let Some(error) = callback.error.as_deref() {
             let message = if error == "access_denied" {
                 "The login was cancelled."
             } else {
@@ -499,12 +501,10 @@ impl Oidc {
             };
             return self.fail_to_ui(instance, message, request);
         }
-        let Some(code) = code else {
+        let Some(code) = callback.code.as_deref() else {
             return self.fail_to_ui(instance, "The identity provider's answer is incomplete.", request);
         };
-        let outcome = self
-            .complete_oidc_login(instance, login.idp, code, &login.verifier, &login.nonce, login.link_account)
-            .await;
+        let outcome = self.complete_oidc_login(instance, &info, &metadata, code, &login).await;
         self.hand_over(instance, &login, outcome, None).await
     }
 
@@ -596,50 +596,56 @@ impl Oidc {
         Ok((found, subject))
     }
 
-    /// Exchanges the code, verifies the ID token and finds – or links, or creates – the account.
-    async fn complete_oidc_login(
-        &self,
-        instance: &InstanceInfo,
-        idp: Uuid,
-        code: &str,
-        verifier: &str,
-        nonce: &str,
-        link_account: Option<Uuid>,
-    ) -> Result<Resolved> {
+    /// The provider a login was started at, once `callback` is known to be its answer (RFC 9207, 2.4).
+    async fn answering_provider(&self, idp: Uuid, callback: &Callback) -> Result<(IdpInfo, ProviderMetadata)> {
         let info = self.identity_provider(idp).await?;
         if !info.active {
             return Err(refused("The identity provider is switched off."));
         }
-        let secret = self.idp_secret(idp).await?;
-        let unreachable = |e: external::ExternalError| {
-            tracing::warn!(%idp, error = %e, "identity provider");
-            refused("The identity provider could not be reached or answered unexpectedly.")
-        };
-        let metadata =
-            external::discover(&self.outbound, &info.settings.issuer, self.allow_private).await.map_err(unreachable)?;
+        let metadata = external::discover(&self.outbound, &info.settings.issuer, self.allow_private)
+            .await
+            .map_err(|error| unreachable(idp, &error))?;
+        callback.comes_from(&metadata).map_err(|error| {
+            tracing::warn!(%idp, %error, "identity provider");
+            refused("The identity provider's answer was not accepted.")
+        })?;
+        Ok((info, metadata))
+    }
+
+    /// Exchanges the code, verifies the ID token and finds – or links, or creates – the account.
+    async fn complete_oidc_login(
+        &self,
+        instance: &InstanceInfo,
+        info: &IdpInfo,
+        metadata: &ProviderMetadata,
+        code: &str,
+        login: &PendingLogin,
+    ) -> Result<Resolved> {
+        let secret = self.idp_secret(login.idp).await?;
+        let unreachable = |error: external::ExternalError| unreachable(login.idp, &error);
         let tokens = external::exchange_code(
             &self.outbound,
-            &metadata,
+            metadata,
             code,
             &self.idp_redirect_uri(&instance.primary_domain),
-            verifier,
+            &login.verifier,
             &info.settings.client_id,
             secret.as_ref().map(|secret| secret.as_str()),
             self.allow_private,
         )
         .await
         .map_err(unreachable)?;
-        let keys = external::keys(&self.outbound, &metadata, self.allow_private).await.map_err(unreachable)?;
+        let keys = external::keys(&self.outbound, metadata, self.allow_private).await.map_err(unreachable)?;
         let expected = Expected {
             issuer: &metadata.issuer,
             client_id: &info.settings.client_id,
-            nonce,
+            nonce: &login.nonce,
             now: Timestamp::now().as_second(),
         };
         let mut claims = external::verify_id_token(&tokens.id_token, &keys, expected).map_err(unreachable)?;
         external::add_profile(
             &self.outbound,
-            &metadata,
+            metadata,
             &mut claims,
             tokens.access_token.as_deref(),
             &info.settings.scopes,
@@ -651,7 +657,7 @@ impl Oidc {
         // Linking and creating need an email address the provider vouches for.
         let email = claims["email"].as_str().filter(|_| claims["email_verified"].as_bool() == Some(true));
         let name = claims["name"].as_str();
-        self.resolve_account(&info, &subject, email, name, multi_factor, link_account).await
+        self.resolve_account(info, &subject, email, name, multi_factor, login.link_account).await
     }
 
     /// Exchanges the one-time code from `/idp/callback` (`<login id>.<code>`) for a session – once, in the browser the

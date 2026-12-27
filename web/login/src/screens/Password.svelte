@@ -9,6 +9,7 @@
   import Card from "../ui/Card.svelte";
   import Field from "../ui/Field.svelte";
   import Form from "../ui/Form.svelte";
+  import Message from "../ui/Message.svelte";
   import ForgottenPassword from "./ForgottenPassword.svelte";
   import Login from "./Login.svelte";
 
@@ -27,6 +28,9 @@
 </script>
 
 <Card title={t("Log in")}>
+  {#if options.confirmation}
+    <Message text={options.confirmation} kind="info" />
+  {/if}
   <p class="muted">{address}</p>
   <Form label={t("Log in")} submit={login}>
     <input type="hidden" name="address" value={address} autocomplete="username" />

@@ -18,7 +18,8 @@ kernoid brings its own login UI, served at `https://<instance domain>/login`:
   it logs in with a passkey alone; then for a second factor if the account has one – or has one set up, a passkey or an
   authenticator app with recovery codes, if one is required and the account has none yet. It honours `prompt=none`,
   `login`, `consent`, `select_account` and `max_age`, and the person can choose another account or cancel. An
-  application that needs consent shows what it asks for, once (see [Consent](#consent-and-offline-access)).
+  application that needs consent shows what it asks for, once (see [Consent](#consent-and-offline-access)); a program on
+  the person's device goes on only once they say so, every time (see [below](#logins-of-programs-on-a-device)).
 - **The account page** is a section of the [web app]({{ '/app/' | relative_url }}) (`/app/#/account`): display name,
   appearance (light, dark or as the system), password, authenticator app, passkeys, recovery codes, app passwords for
   mail programs and file managers with their settings, applications allowed (consents, to withdraw), sessions on
@@ -191,7 +192,8 @@ discovery document is at `/.well-known/openid-configuration`.
 - **The login UI:** an authorization request sends the browser to `https://<primary domain>/login?authRequest=<id>`.
   The UI reads the request (`GET /v1/auth-requests/<id>`), logs the person in and finishes it with the session
   (`POST /v1/auth-requests/<id>`), or declines it (`POST /v1/auth-requests/<id>/decline`). `prompt` (`none`,
-  `login`, `consent`, `select_account`) and `max_age` are honoured.
+  `login`, `consent`, `select_account`) and `max_age` are honoured. An answer to a program on the person's device is
+  [confirmed](#logins-of-programs-on-a-device) first.
 - **Devices** without a browser of their own (RFC 8628) – kernoid's terminal app – ask
   `/oauth/v2/device_authorization` for a device code and a user code of eight consonants (`BCDF-GHJK`, valid 15
   minutes), and show the person where to enter it: `https://<primary domain>/login/device` (`verification_uri`, or
@@ -285,6 +287,25 @@ their last use. They end when the account withdraws its consent (on the account 
 the application may no longer ask for offline access, or when the account or its tenant is deactivated. Withdrawing a
 consent also withdraws every token the application holds for the account. A new password ends the account's sessions, not its
 offline grants – withdraw those on the account page, too.
+
+### Logins of programs on a device
+
+Where the answer to an authorization request goes to a program on the person's device – the redirect URI has a private
+scheme (`org.example.app:/callback`) or is a loopback address (`http://127.0.0.1`, `http://[::1]`, `http://localhost`,
+`http://….localhost`) –, kernoid cannot tell which program there asked (RFC 8252, 8.6). A session in the browser and a
+consent given earlier are not enough then: the person confirms every such login. This holds for kernoid's own apps and
+for every other application, confidential ones and web apps in development on `localhost` included. Redirect URIs with
+`https` are not affected, renewing tokens with a refresh token is not either, and a device's login (RFC 8628) asks for
+consent every time instead.
+
+Finishing answers `403` with the problem type `urn:kernoid:problem:confirmation-required` (GraphQL:
+`CONFIRMATION_REQUIRED`) until the login UI finishes with `{"confirmed": true}`. The confirmation counts for this one
+auth request, which is used up with it, and is not kept. kernoid's login UI names the application and says to continue only
+with a login one started oneself; logging in on a page that says so is the confirmation, too. With `prompt=none` the
+application gets `interaction_required`.
+
+A login UI of your own reads `confirmation` in the auth request, says the same, and sends `confirmed` only after the
+person went on – never by itself.
 
 ### Logout
 

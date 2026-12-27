@@ -15,6 +15,8 @@ import { client } from "./session.js";
 
 export interface LoginOptions {
   notice?: string;
+  /** Logging in confirms a login for a program on this device: what it is about, said on every step up to there. */
+  confirmation?: string;
   address?: string;
   cancel?: () => Promise<void>;
   authRequest?: string;

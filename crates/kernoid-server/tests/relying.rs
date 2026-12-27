@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use kernoid_accounts::{Address, DomainName, Identity, session::ClientMeta};
-use kernoid_auth::relying::{RelyingParty, Settings};
+use kernoid_auth::relying::{Callback, RelyingParty, Settings};
 use kernoid_config::{Blob, Http};
 use kernoid_passport::{Oidc, application::Kind};
 use kernoid_server::{AppState, router};
@@ -68,12 +68,16 @@ async fn the_first_login_of_a_new_kernoid_says_who_it_is(pool: PgPool) {
         let finished = http
             .post(format!("http://{HOST}:{port}/v1/auth-requests/{request}"))
             .bearer_auth(&session.token)
+            // `.localhost` is this machine: the person confirms the login.
+            .json(&serde_json::json!({ "confirmed": true }))
             .send()
             .await
             .unwrap();
         let finished: serde_json::Value = finished.json(65536).await.unwrap();
         let callback = finished["callback_url"].as_str().unwrap();
-        let login = music.finish(&start.pending, &query(callback, "code"), &query(callback, "state")).await.unwrap();
+        let callback = Callback::parse(callback.split_once('?').unwrap().1).unwrap();
+        assert!(callback.iss.is_some(), "kernoid names itself (RFC 9207)");
+        let login = music.finish(&start.pending, &callback).await.unwrap();
         assert_eq!(login.principal.subject, alice.to_string());
         assert_eq!(login.principal.tenant, Some(tenant.to_string()));
         assert_eq!(login.principal.name.as_deref(), Some("Alice"));

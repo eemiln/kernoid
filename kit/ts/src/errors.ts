@@ -19,6 +19,8 @@ export type ErrorKind =
   | "mfa-required"
   /** The application needs the person's consent: show what it asks for, then finish with `consent: true`. */
   | "consent-required"
+  /** The answer goes to a program on this device: ask whether the person started the login, then finish with `confirmed: true`. */
+  | "confirmation-required"
   /** No valid session, or wrong credentials. */
   | "unauthenticated"
   /** The session may not do this. */
@@ -73,6 +75,7 @@ function kindOf(problem: Problem): ErrorKind {
   if (problem.type === "urn:kernoid:problem:login-required") return "login-required";
   if (problem.type === "urn:kernoid:problem:mfa-required") return "mfa-required";
   if (problem.type === "urn:kernoid:problem:consent-required") return "consent-required";
+  if (problem.type === "urn:kernoid:problem:confirmation-required") return "confirmation-required";
   switch (problem.status) {
     case 401:
       return "unauthenticated";

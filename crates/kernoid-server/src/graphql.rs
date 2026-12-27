@@ -234,6 +234,9 @@ pub struct AuthRequest {
     expires_at: DateTime,
     /// A device's login (RFC 8628): finishing it asks for consent every time.
     device: bool,
+    /// The answer goes to a program on this device – a private scheme or a loopback address: finishing it needs
+    /// `confirmed` every time.
+    confirmation: bool,
 }
 
 /// An OpenID Connect error as a GraphQL error with a code.
@@ -358,6 +361,7 @@ impl Query {
             max_age: info.max_age,
             expires_at: info.expires_at.into(),
             device: info.device,
+            confirmation: info.confirmation,
         })
     }
 
@@ -451,15 +455,20 @@ impl Mutation {
     }
 
     /// Finishes an auth request with the session of the bearer token; returns the URL to send the browser to. With
-    /// `CONSENT_REQUIRED`, show what the application asks for and finish again with `consent: true`.
+    /// `CONSENT_REQUIRED`, show what the application asks for and finish again with `consent: true`; with
+    /// `CONFIRMATION_REQUIRED`, name the application, say to go on only with a login one started oneself, and finish
+    /// again with `confirmed: true`.
     async fn finish_auth_request(
         &self,
         context: &Context<'_>,
         id: String,
         consent: Option<bool>,
+        confirmed: Option<bool>,
     ) -> async_graphql::Result<String> {
         let oidc = context.data::<Oidc>()?;
-        oidc.finish(&instance(context)?, &id, token(context)?, consent.unwrap_or(false)).await.map_err(oidc_error)
+        let answer =
+            kernoid_passport::Answer { consent: consent.unwrap_or(false), confirmed: confirmed.unwrap_or(false) };
+        oidc.finish(&instance(context)?, &id, token(context)?, answer).await.map_err(oidc_error)
     }
 
     /// The auth request of a device's user code (RFC 8628), entered by the person logged in with the bearer token;

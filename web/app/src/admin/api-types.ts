@@ -1599,7 +1599,10 @@ export interface paths {
         /**
          * Finishes an auth request with the session of the bearer token; answers with the URL to send the browser to. If
          *     the application needs consent, the answer is `403` with type `urn:kernoid:problem:consent-required`: show what it
-         *     asks for, and finish again with `{"consent": true}`.
+         *     asks for, and finish again with `{"consent": true}`. If the answer goes to a program on this device
+         *     (`confirmation`), it is `403` with type `urn:kernoid:problem:confirmation-required` until the person confirmed the
+         *     login: name the application, say to go on only with a login one started oneself, and finish again with
+         *     `{"confirmed": true}`.
          */
         post: operations["post_v1_auth_requests_id"];
         delete?: never;
@@ -4921,6 +4924,11 @@ export interface components {
         AuthRequestView: {
             /** @description The name of the application asking. */
             application: string;
+            /**
+             * @description The answer goes to a program on this device – a private scheme or a loopback address: finishing it needs
+             *     `confirmed` every time.
+             */
+            confirmation: boolean;
             /** @description A device's login (RFC 8628): finishing it asks for consent every time. */
             device: boolean;
             /** Format: date-time */
@@ -5342,6 +5350,11 @@ export interface components {
             fingerprint: string;
         };
         Finish: {
+            /**
+             * @description The person wants this login (after `urn:kernoid:problem:confirmation-required`, or by logging in for it): the
+             *     page named the application and said to go on only with a login one started oneself.
+             */
+            confirmed?: boolean;
             /** @description The person agreed to what the application asks for (after `urn:kernoid:problem:consent-required`). */
             consent?: boolean;
         };
@@ -12439,7 +12452,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description the account may not use this application, or consent is needed */
+            /** @description the account may not use this application, or consent or a confirmation is needed */
             403: {
                 headers: {
                     [name: string]: unknown;

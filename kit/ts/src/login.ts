@@ -84,6 +84,9 @@ export interface AuthRequest {
   expires_at: string;
   /** A device's login (RFC 8628): finishing it asks for consent every time. */
   device: boolean;
+  /** The answer goes to a program on this device – a private scheme or a loopback address: finishing it needs the
+   * person's confirmation (`confirmed`) every time. */
+  confirmation: boolean;
 }
 
 /** A login at an identity provider linked to the account. */
@@ -420,10 +423,14 @@ export class LoginClient {
    * Finishes an auth request with the session; returns where to send the browser. If it fails with `consent-required`,
    * show what the application asks for and finish again with `{ consent: true }`; with `mfa-required` – also where the
    * account has a second factor of its own accord –, have it passed (`checkTotp`, `checkPasskey`) or set one up first.
+   * With `confirmation-required`, the answer goes to a program on this device (`AuthRequest.confirmation`), and nobody but
+   * the person knows which one asked: name the application, say to go on only with a login one started oneself, and
+   * finish with `{ confirmed: true }` once the person did – with a button, or by logging in on a page that says so.
    */
-  async finishAuthRequest(id: string, options: { consent?: boolean } = {}): Promise<string> {
+  async finishAuthRequest(id: string, options: { consent?: boolean; confirmed?: boolean } = {}): Promise<string> {
     const path = `/v1/auth-requests/${encodeURIComponent(id)}`;
-    const body = options.consent ? { consent: true } : undefined;
+    const said = { ...(options.consent ? { consent: true } : {}), ...(options.confirmed ? { confirmed: true } : {}) };
+    const body = options.consent || options.confirmed ? said : undefined;
     const finished = await this.http.request<{ callback_url: string }>("POST", path, body);
     return finished.callback_url;
   }

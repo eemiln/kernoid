@@ -90,6 +90,13 @@ RFC 8174) when, and only when, they appear in all capitals.
   problem type `urn:kernoid:problem:consent-required` until the login UI finishes with the person's consent. A consent
   covers the scopes agreed to; a request for more asks again. Withdrawing it – by the account, or an administrator who
   holds every permission the account holds – deletes the application's tokens for the account.
+- **Confirmation of logins on a device** (RFC 8252, 8.6): where the redirect URI is not `https` – a private scheme or a
+  loopback address –, any program on the device may have sent the request in the application's name. Finishing such a
+  request MUST NOT rest on the session or on a recorded consent, whichever application it is, kernoid's own apps
+  included: it is refused with `urn:kernoid:problem:confirmation-required` until the login UI says that the person confirmed
+  this login (`confirmed`). The confirmation belongs to the one auth request and is never recorded. The login UI names the
+  application and says when not to go on, before the person confirms or logs in; with `prompt=none` it ends the request with
+  `interaction_required`. The device authorization grant asks for consent every time instead.
 - **Offline access:** `offline_access` is dropped from requests of applications that may not ask for it (OpenID
   Connect Core, 11). Refresh tokens of an offline grant carry `offline`, `auth_time` and the checks themselves, outlive
   the session and last 30 days from their last use; their access tokens are not bound to the session. Refreshing still
@@ -130,7 +137,10 @@ RFC 8174) when, and only when, they appear in all capitals.
   external identity is linked to one account; a provider with linked accounts cannot be removed.
 - **Flow:** the login UI asks where a name logs in (`GET /v1/login-options` – by domain, saying nothing about whether
   the account exists), starts the login (`POST /v1/idp-logins`: PKCE, `state`, `nonce`, `login_hint`), the provider
-  sends the browser to `https://<instance>/idp/callback`, kernoid exchanges the code, verifies the ID token against the
+  sends the browser to `https://<instance>/idp/callback`, kernoid makes sure that the answer is this provider's (RFC 9207,
+  2.4: `iss` MUST be its issuer if it is there, and MUST be there if the provider's metadata say
+  `authorization_response_iss_parameter_supported`; also for an error, before anything of it is believed; an answer with
+  a parameter twice is refused with `400`), exchanges the code, verifies the ID token against the
   provider's keys (RS256/384/512, PS256, ES256/384; issuer, audience, `azp`, expiry, nonce) and sends the browser to
   `/login/idp` with a one-time code in the fragment, which the UI exchanges for a session
   (`POST /v1/idp-logins/session`). No session token ever appears in a URL.

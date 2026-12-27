@@ -43,6 +43,9 @@ pub struct ProviderMetadata {
     /// Where it says more about a person than in the ID token (OpenID Connect Core 1.0, 5.3), if it says.
     #[serde(default)]
     pub userinfo_endpoint: Option<String>,
+    /// Whether it names itself in every callback of a login (RFC 9207, 2.3).
+    #[serde(default, rename = "authorization_response_iss_parameter_supported")]
+    pub names_issuer: bool,
 }
 
 /// Reads an answer of at most `MAX_BODY` bytes as JSON.

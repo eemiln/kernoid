@@ -44,8 +44,8 @@ pub mod service;
 pub mod xml;
 
 pub use flow::{
-    AuthRequestInfo, AuthorizeRequest, Authorized, Claims, Cleaned, EndSession, EndSessionRequest, OFFLINE_SCOPE,
-    PROMPTS, ROLES_CLAIM, ROLES_SCOPE, TENANT_CLAIM, TokenRequest, TokenResponse, UI_ERRORS, discovery,
+    Answer, AuthRequestInfo, AuthorizeRequest, Authorized, Claims, Cleaned, EndSession, EndSessionRequest,
+    OFFLINE_SCOPE, PROMPTS, ROLES_CLAIM, ROLES_SCOPE, TENANT_CLAIM, TokenRequest, TokenResponse, UI_ERRORS, discovery,
 };
 
 use kernoid_accounts::{
@@ -100,6 +100,10 @@ pub enum OidcError {
     /// shows what it asks for and finishes again with the consent.
     #[error("the application needs consent")]
     ConsentRequired,
+    /// The answer goes to a program on the person's device, which kernoid cannot tell from another there (RFC 8252,
+    /// 8.6): the login UI asks the person whether they started this login and finishes again with the confirmation.
+    #[error("the person has to confirm this login")]
+    ConfirmationRequired,
     #[error("{0}")]
     AccessDenied(String),
     /// Unknown, expired or already used.

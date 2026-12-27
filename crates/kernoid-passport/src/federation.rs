@@ -32,6 +32,7 @@ use uuid::Uuid;
 
 use crate::{Oidc, OidcError};
 
+pub use kernoid_auth::relying::Callback;
 pub use link::LinkProposal;
 pub use login::{Browser, IdpLoginResult, IdpStart};
 #[cfg(feature = "saml")]

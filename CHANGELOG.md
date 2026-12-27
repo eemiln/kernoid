@@ -8,7 +8,28 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 ## [Unreleased]
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
-`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone.
+`get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
+an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`.
+
+**Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
+has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
+apps' included – are refused. Web applications with `https` redirect URIs, device logins and logins that stand are not
+affected.
+
+### Security
+
+- **Logins of apps on a device are confirmed by the person** (RFC 8252, 8.6). Where the answer to a login goes to a private
+  scheme or a loopback address, kernoid cannot tell which program on the device asked for it; a session in the browser was
+  enough to finish such a login without asking – for kernoid's own apps, and for other applications whose consent was given
+  earlier or not needed. Now the server finishes it only after the person confirmed this one login, on a page that names
+  the application, or logged in for it there; `prompt=none` gets `interaction_required`. In the API: `confirmation` in an auth
+  request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
+  ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they were. All earlier versions are
+  affected – kernoid's own apps since 0.2.0 –: update.
+- **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
+  not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
+  the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
+  twice is refused. Providers that neither announce nor send it log in as before.
 
 ### Added
 
@@ -60,6 +81,11 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ### Changed
 
+- **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
+  does, and may have no parameter twice (RFC 6749).
+- **kernoid-auth:** the same, also for a callback that says the login failed. A callback that named another provider was
+  taken before; the ID token was checked and is still. `RelyingParty::finish` takes a `relying::Callback`
+  (`Callback::parse` reads it from the URL's query) in place of the code and the state; the routes of `web` need no change.
 - `kernoid_crypt::keystore::dbus` is gone: the client is `kernoid-dbus`, the Secret Service
   `kernoid_crypt::keystore::secret_service`, on Linux alone. The key store itself is as it was: the same functions, the same
   items.

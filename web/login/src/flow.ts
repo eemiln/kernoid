@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Answering an OpenID Connect auth request: kernoid sends the browser to /login?authRequest=<id>; this page logs the
 // person in – honouring prompt and max_age – and finishes the request, which sends the browser back to the
-// application.
+// application. Where the answer goes to a program on this device (`confirmation`), any program there may have asked
+// (RFC 8252, 8.6): the person is told which application it is said to be and goes on – or logs in – knowing that; the
+// session in the browser alone never does, and kernoid refuses it.
 
 import { type AuthRequest, type DeclineReason, type KernoidError } from "@kernoid/sdk";
 
@@ -28,16 +30,24 @@ export async function answer(id: string): Promise<void> {
   // prompt=none: only an existing session that needs nothing more.
   if (silent && !session) return decline("login_required");
 
-  const login = (notice?: string) =>
-    showLogin(finish, {
+  // Whoever logs in on a page that names the application and says when not to has confirmed the login.
+  let confirmed = false;
+  const login = (notice: string) =>
+    showLogin(loggedIn, {
       cancel,
       authRequest: id,
-      ...(notice ? { notice } : {}),
+      notice,
+      ...(request.confirmation ? { confirmation: confirmation(request) } : {}),
       ...(session ? { address: session.account.address } : {}),
     });
 
   // Within the tenant's grace period, someone without a second factor is offered to set one up – once.
   let offered = silent;
+
+  async function loggedIn(): Promise<void> {
+    confirmed = request.confirmation;
+    return finish();
+  }
 
   async function finish(consent = false): Promise<void> {
     if (!offered) {
@@ -56,16 +66,43 @@ export async function answer(id: string): Promise<void> {
       }
     }
     try {
-      window.location.assign(await client.finishAuthRequest(id, { consent }));
+      window.location.assign(await client.finishAuthRequest(id, { consent, confirmed }));
     } catch (error) {
       const kind = (error as KernoidError).kind;
       if (silent) return decline(silentError(kind));
-      if (kind === "consent-required") return askConsent(request, () => finish(true), cancel);
+      if (kind === "consent-required") return askConsent(request, accept, cancel);
+      if (kind === "confirmation-required") return askWhoGoesOn();
       if (kind === "login-required") return login(t("{application} asks you to log in again.", { application: request.application }));
-      if (kind === "mfa-required") return showSecondFactor(finish, () => login(t("Log in again to set up a second factor.")));
+      if (kind === "mfa-required") return showSecondFactor(() => finish(consent), () => login(t("Log in again to set up a second factor.")));
       if (kind === "forbidden") return refused(request, cancel);
       throw error;
     }
+  }
+
+  async function accept(): Promise<void> {
+    confirmed = request.confirmation;
+    return finish(true);
+  }
+
+  /** The person goes on with the account logged in, with another one, or not at all. */
+  async function askWhoGoesOn(): Promise<void> {
+    const account = (await client.session()).account;
+    show(Choice, {
+      title: t("Continue to {application}", { application: request.application }),
+      ...(request.confirmation ? { notice: { text: confirmation(request), kind: "info" as const }, deliberate: true } : {}),
+      text: t("You are logged in as {name} ({address}).", { name: account.display_name, address: account.address }),
+      actions: [
+        { label: t("Continue as {name}", { name: account.display_name }), run: loggedIn, kind: "primary" },
+        {
+          label: t("Use another account"),
+          run: async () => {
+            await client.logout().catch(() => undefined);
+            login(t("Log in to continue to {application}.", { application: request.application }));
+          },
+        },
+        { label: t("Cancel"), run: cancel, kind: "link" },
+      ],
+    });
   }
 
   if (!session || request.prompt.includes("login")) {
@@ -74,30 +111,20 @@ export async function answer(id: string): Promise<void> {
     }
     return login(t("Log in to continue to {application}.", { application: request.application }));
   }
-  if (request.prompt.includes("select_account")) {
-    return show(Choice, {
-      title: t("Continue to {application}", { application: request.application }),
-      text: t("You are logged in as {name} ({address}).", { name: session.account.display_name, address: session.account.address }),
-      actions: [
-        { label: t("Continue as {name}", { name: session.account.display_name }), run: () => finish(), kind: "primary" },
-        {
-          label: t("Use another account"),
-          run: async () => {
-            await client.logout().catch(() => undefined);
-            login();
-          },
-        },
-        { label: t("Cancel"), run: cancel, kind: "link" },
-      ],
-    });
-  }
+  if (request.prompt.includes("select_account")) return askWhoGoesOn();
   return finish();
+}
+
+/** Said wherever a login for a program on this device may go on: which application, and when not to. */
+function confirmation(request: AuthRequest): string {
+  const asks = t("{application} on this device wants to use your account.", { application: request.application });
+  return `${asks} ${t("Only continue if you started this login yourself.")}`;
 }
 
 function silentError(kind: string): DeclineReason {
   if (kind === "login-required") return "login_required";
   if (kind === "consent-required") return "consent_required";
-  if (kind === "mfa-required") return "interaction_required";
+  if (kind === "mfa-required" || kind === "confirmation-required") return "interaction_required";
   return "access_denied";
 }
 
@@ -130,6 +157,7 @@ function askConsent(request: AuthRequest, accept: () => Promise<void>, cancel: (
   const items = request.scopes.map(describeScope).filter((text): text is string => text !== null);
   show(Choice, {
     title: t("Allow {application}?", { application: request.application }),
+    ...(request.confirmation ? { notice: { text: confirmation(request), kind: "info" as const }, deliberate: true } : {}),
     text: t("{application} asks to:", { application: request.application }),
     items,
     note: t("You can withdraw this on your account page at any time."),
