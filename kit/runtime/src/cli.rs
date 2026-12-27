@@ -55,10 +55,24 @@
 //! | `delimiter = ','` | one value may hold several |
 //! | `values = &["a", "b"]` | the only values allowed |
 //! | `requires = "other"`, `conflicts = "other"` | other fields of the command that must, or must not, be given too |
+//! | `overrides = "other"` | of two options of the command the one given last counts (`--color`, `--no-color`); with the field itself, it may be given again |
+//! | `required_unless = "other"` | an `Option` that must be given unless the other field is |
+//! | `equals` | the value only after `=`, never as the next argument |
+//! | `negative` | a value may be a negative number (`-13.4`) |
+//! | `trailing` | a positional `Vec` that takes everything from its first value on, options too (`ssh HOST COMMAND…`) |
+//! | `value_name = "PATH"` | the value's name in help |
+//! | `hide` | left out of help |
 //! | `global` | understood after every subcommand (only in the program's own struct) |
 //! | `secret` | its value never appears in an error |
 //! | `command` | the field is the program's subcommand |
 //! | `flatten` | the field is a struct whose fields belong to this command |
+//!
+//! An option of the type `Option<Option<T>>` may be given with a value or without one: `--wait` is `Some(None)`,
+//! `--wait 600` and `--wait=600` are `Some(Some(600))`. A subcommand of the type `Option<Command>` may be left out; the
+//! command's own fields say what to do then.
+//!
+//! `#[command(…)]` on a variant changes the subcommand: `name = "rm"` calls it otherwise than the variant,
+//! `alias = "del"` gives it another name, which help does not show, and `hide` leaves the subcommand out of help.
 //!
 //! `#[one_of(a, b)]` on a struct: exactly one of these fields must be given.
 //!
@@ -124,7 +138,7 @@ pub fn read<T: Arguments>(
     let program = program::<T>(name);
     let mut arguments = arguments.into_iter().map(Into::into);
     let mut reader =
-        Reader { name, version, arguments: &mut arguments, environment: &environment, globals: Vec::new() };
+        Reader { name, version, arguments: &mut arguments, environment: &environment, back: None, globals: Vec::new() };
     let matches = reader.command(&program, name, &[])?;
     T::read(&matches).map_err(|error| usage_error(&program, name, &error))
 }
@@ -178,10 +192,25 @@ pub trait Arguments: Sized {
 
 /// An enum whose variants are subcommands. Implemented by [`commands!`](crate::commands).
 pub trait Subcommands: Sized {
+    /// Whether the command does without one.
+    #[doc(hidden)]
+    const OPTIONAL: bool = false;
     #[doc(hidden)]
     fn describe() -> Vec<Command>;
     #[doc(hidden)]
     fn read(matches: &Matches) -> Result<Self, String>;
+}
+
+impl<T: Subcommands> Subcommands for Option<T> {
+    const OPTIONAL: bool = true;
+
+    fn describe() -> Vec<Command> {
+        T::describe()
+    }
+
+    fn read(matches: &Matches) -> Result<Self, String> {
+        matches.subcommand.as_ref().map(|_| T::read(matches)).transpose()
+    }
 }
 
 /// A command: its name, its help, its arguments or its subcommands.
@@ -194,6 +223,14 @@ pub struct Command {
     /// Groups of ids of which exactly one must be given.
     pub one_of: Vec<Vec<&'static str>>,
     pub subcommands: Vec<Command>,
+    /// It does without a subcommand, too.
+    pub subcommand_optional: bool,
+    /// Other names it is called by.
+    pub aliases: Vec<&'static str>,
+    /// Left out of help.
+    pub hidden: bool,
+    /// The variant it is.
+    id: String,
 }
 
 /// An argument of a command.
@@ -216,6 +253,19 @@ pub struct Arg {
     pub repeated: bool,
     pub global: bool,
     pub secret: bool,
+    /// Options this one takes the place of, and the other way round: the last given counts.
+    pub overrides: Vec<&'static str>,
+    /// Required unless one of these is given.
+    pub required_unless: Vec<&'static str>,
+    /// Its value may be left out.
+    pub optional_value: bool,
+    /// Its value follows `=`.
+    pub equals: bool,
+    pub negative: bool,
+    pub trailing: bool,
+    /// Left out of help.
+    pub hidden: bool,
+    value_name: Option<&'static str>,
     set: bool,
     check: fn(&OsStr) -> Result<(), String>,
 }
@@ -265,7 +315,32 @@ impl Command {
             args: Vec::new(),
             one_of: Vec::new(),
             subcommands: Vec::new(),
+            subcommand_optional: false,
+            aliases: Vec::new(),
+            hidden: false,
+            id: kebab(name),
         }
+    }
+
+    /// Called otherwise than its variant.
+    #[must_use]
+    pub fn name(mut self, name: &str) -> Self {
+        self.name = name.to_owned();
+        self
+    }
+
+    /// Another name for it.
+    #[must_use]
+    pub fn alias(mut self, name: &'static str) -> Self {
+        self.aliases.push(name);
+        self
+    }
+
+    /// Leaves it out of help.
+    #[must_use]
+    pub fn hide(mut self) -> Self {
+        self.hidden = true;
+        self
     }
 
     #[must_use]
@@ -286,11 +361,32 @@ impl Command {
         self
     }
 
+    /// Whether the command does without a subcommand, too.
+    #[must_use]
+    pub fn optional(mut self, optional: bool) -> Self {
+        self.subcommand_optional = optional;
+        self
+    }
+
+    fn subcommand(&self, name: &str) -> Option<&Command> {
+        self.subcommands.iter().find(|command| command.name == name || command.aliases.contains(&name))
+    }
+
     /// The interface as text, a line per command and argument: a program keeps it as test data ([`differences`]), so
     /// that no command, option, default or variable goes or changes unnoticed.
     pub fn outline(&self) -> String {
         fn walk(command: &Command, path: &str, out: &mut String) {
-            let _ = writeln!(out, "{}", if path.is_empty() { "(program)" } else { path });
+            let mut notes = String::new();
+            for alias in &command.aliases {
+                let _ = write!(notes, " alias={alias}");
+            }
+            if command.hidden {
+                notes.push_str(" hidden");
+            }
+            if command.subcommand_optional {
+                notes.push_str(" optional-subcommand");
+            }
+            let _ = writeln!(out, "{}{notes}", if path.is_empty() { "(program)" } else { path });
             for arg in &command.args {
                 let _ = match &arg.long {
                     Some(long) => write!(out, "  --{long}"),
@@ -302,6 +398,11 @@ impl Command {
                     (arg.switch, " switch".into()),
                     (arg.repeated, " repeated".into()),
                     (arg.delimiter.is_some(), format!(" delimiter={}", arg.delimiter.unwrap_or_default())),
+                    (arg.optional_value, " optional-value".into()),
+                    (arg.equals, " equals".into()),
+                    (arg.negative, " negative".into()),
+                    (arg.trailing, " trailing".into()),
+                    (arg.hidden, " hidden".into()),
                     (arg.env.is_some(), format!(" env={}", arg.env.unwrap_or_default())),
                     (arg.default.is_some(), format!(" default={}", arg.default.unwrap_or_default())),
                 ] {
@@ -332,23 +433,24 @@ impl Command {
             out.push('\n');
         }
         let _ = writeln!(out, "{}", self.usage(path));
-        if !self.subcommands.is_empty() {
+        if self.subcommands.iter().any(|command| !command.hidden) {
             let mut rows: Vec<(String, String)> = self
                 .subcommands
                 .iter()
+                .filter(|command| !command.hidden)
                 .map(|command| (command.name.clone(), command.help.first().cloned().unwrap_or_default()))
                 .collect();
             rows.push(("help".into(), "Print the help of a command".into()));
             table(&mut out, "Commands", &rows);
         }
         let positional: Vec<_> =
-            self.args.iter().filter(|a| a.is_positional()).map(|a| (a.label(), a.described())).collect();
+            self.args.iter().filter(|a| a.is_positional() && !a.hidden).map(|a| (a.label(), a.described())).collect();
         table(&mut out, "Arguments", &positional);
         let mut options: Vec<_> = self
             .args
             .iter()
             .chain(globals)
-            .filter(|a| !a.is_positional())
+            .filter(|a| !a.is_positional() && !a.hidden)
             .map(|a| {
                 let short = a.short.map_or_else(|| "    ".to_owned(), |c| format!("-{c}, "));
                 (format!("{short}{}", a.label()), a.described())
@@ -365,7 +467,7 @@ impl Command {
     fn usage(&self, path: &str) -> String {
         let mut out = format!("Usage: {path}");
         let grouped = |id: &str| self.one_of.iter().flatten().any(|other| *other == id);
-        if self.args.iter().any(|a| !a.is_positional() && !a.required && !grouped(a.id)) {
+        if self.args.iter().any(|a| !a.is_positional() && !a.hidden && !a.required && !grouped(a.id)) {
             out.push_str(" [OPTIONS]");
         }
         for arg in self.args.iter().filter(|a| !a.is_positional() && a.required) {
@@ -375,15 +477,15 @@ impl Command {
             let labels: Vec<_> = group.iter().map(|id| self.find(id).label()).collect();
             let _ = write!(out, " <{}>", labels.join("|"));
         }
-        for arg in self.args.iter().filter(|a| a.is_positional()) {
+        for arg in self.args.iter().filter(|a| a.is_positional() && (a.required || !a.hidden)) {
             let _ = match (arg.required, arg.repeated) {
                 (true, false) => write!(out, " {}", arg.label()),
                 (true, true) => write!(out, " {}...", arg.label()),
-                (false, repeated) => write!(out, " [{}]{}", arg.value_name(), if repeated { "..." } else { "" }),
+                (false, repeated) => write!(out, " [{}]{}", arg.named_value(), if repeated { "..." } else { "" }),
             };
         }
         if !self.subcommands.is_empty() {
-            out.push_str(" <COMMAND>");
+            out.push_str(if self.subcommand_optional { " [COMMAND]" } else { " <COMMAND>" });
         }
         out
     }
@@ -452,6 +554,14 @@ impl Arg {
             repeated: false,
             global: false,
             secret: false,
+            overrides: Vec::new(),
+            required_unless: Vec::new(),
+            optional_value: false,
+            equals: false,
+            negative: false,
+            trailing: false,
+            hidden: false,
+            value_name: None,
             set: false,
             check: anything,
         }
@@ -461,18 +571,33 @@ impl Arg {
         self.long.is_none() && self.short.is_none()
     }
 
-    fn value_name(&self) -> String {
+    fn named_value(&self) -> String {
+        if let Some(name) = self.value_name {
+            return name.to_owned();
+        }
         self.long.as_deref().unwrap_or(self.id).replace('-', "_").to_uppercase()
     }
 
-    /// `--name <NAME>`, `--switch`, `<NAME>`.
+    /// Whether `raw`, which begins with `-`, is a value of it all the same.
+    fn takes(&self, raw: &OsStr) -> bool {
+        self.negative && is_number(raw)
+    }
+
+    /// `--name <NAME>`, `--name [<NAME>]`, `--switch`, `<NAME>`.
     fn label(&self) -> String {
         let name = match (&self.long, self.short) {
             (Some(long), _) => format!("--{long}"),
             (None, Some(short)) => format!("-{short}"),
-            (None, None) => return format!("<{}>", self.value_name()),
+            (None, None) => return format!("<{}>", self.named_value()),
         };
-        if self.switch { name } else { format!("{name} <{}>", self.value_name()) }
+        let value = self.named_value();
+        match (self.switch, self.optional_value, self.equals) {
+            (true, ..) => name,
+            (_, true, true) => format!("{name}[=<{value}>]"),
+            (_, true, false) => format!("{name} [<{value}>]"),
+            (_, false, true) => format!("{name}=<{value}>"),
+            (_, false, false) => format!("{name} <{value}>"),
+        }
     }
 
     fn described(&self) -> String {
@@ -542,6 +667,48 @@ impl Arg {
     }
 
     #[must_use]
+    pub fn overrides(mut self, id: &'static str) -> Self {
+        self.overrides.push(id);
+        self
+    }
+
+    #[must_use]
+    pub fn required_unless(mut self, id: &'static str) -> Self {
+        self.required_unless.push(id);
+        self
+    }
+
+    #[must_use]
+    pub fn equals(mut self) -> Self {
+        self.equals = true;
+        self
+    }
+
+    #[must_use]
+    pub fn negative(mut self) -> Self {
+        self.negative = true;
+        self
+    }
+
+    #[must_use]
+    pub fn trailing(mut self) -> Self {
+        self.trailing = true;
+        self
+    }
+
+    #[must_use]
+    pub fn value_name(mut self, name: &'static str) -> Self {
+        self.value_name = Some(name);
+        self
+    }
+
+    #[must_use]
+    pub fn hide(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+
+    #[must_use]
     pub fn delimiter(mut self, delimiter: char) -> Self {
         self.delimiter = Some(delimiter);
         self
@@ -606,7 +773,7 @@ fn check<T: FromStr<Err: Display> + 'static>(raw: &OsStr) -> Result<(), String> 
     value::<T>(raw).map(drop)
 }
 
-/// The type of a field: which of [`One`], [`Optional`] and [`Many`] applies says what the argument is.
+/// The type of a field: which of [`One`], [`Optional`], [`Valued`] and [`Many`] applies says what the argument is.
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct Of<T>(PhantomData<T>);
@@ -658,6 +825,25 @@ impl<T: FromStr<Err: Display> + 'static> Optional<T> for Of<Option<T>> {
     }
 }
 
+/// An option whose value may be left out.
+#[doc(hidden)]
+pub trait Valued<T> {
+    fn describe(self, arg: Arg) -> Arg;
+    fn read(self, matches: &Matches, id: &str) -> Result<Option<Option<T>>, String>;
+}
+
+impl<T: FromStr<Err: Display> + 'static> Valued<T> for Of<Option<Option<T>>> {
+    fn describe(self, mut arg: Arg) -> Arg {
+        arg.check = check::<T>;
+        arg.optional_value = true;
+        arg
+    }
+
+    fn read(self, matches: &Matches, id: &str) -> Result<Option<Option<T>>, String> {
+        matches.values.get(id).map(|given| given.first().map(|raw| value(raw)).transpose()).transpose()
+    }
+}
+
 #[doc(hidden)]
 pub trait Many<T> {
     fn describe(self, arg: Arg) -> Arg;
@@ -682,8 +868,10 @@ struct Reader<'a> {
     version: &'a str,
     arguments: &'a mut dyn Iterator<Item = OsString>,
     environment: &'a dyn Fn(&str) -> Option<OsString>,
+    /// An argument looked at and not taken.
+    back: Option<OsString>,
     /// Values of the program's own options given after a subcommand.
-    globals: Vec<(&'static str, OsString)>,
+    globals: Vec<(&'static str, Option<OsString>)>,
 }
 
 fn usage_error(command: &Command, path: &str, message: &str) -> Stop {
@@ -705,6 +893,13 @@ fn rest(raw: &OsStr, at: usize) -> Option<OsString> {
 
 fn is_option(raw: &OsStr) -> bool {
     raw.as_encoded_bytes().starts_with(b"-") && raw != "-"
+}
+
+fn is_number(raw: &OsStr) -> bool {
+    raw.to_str().and_then(|text| text.strip_prefix('-')).is_some_and(|text| {
+        // `parse` would take `-inf` and `-nan`.
+        text.starts_with(|c: char| c.is_ascii_digit() || c == '.') && text.parse::<f64>().is_ok()
+    })
 }
 
 /// The name closest to what was typed, if it is close.
@@ -740,6 +935,10 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 impl Reader<'_> {
+    fn next(&mut self) -> Option<OsString> {
+        self.back.take().or_else(|| self.arguments.next())
+    }
+
     /// Reads the arguments of one command, and of the subcommand they lead to.
     fn command(&mut self, command: &Command, path: &str, globals: &[Arg]) -> Result<Matches, Stop> {
         let root = path == self.name;
@@ -749,19 +948,23 @@ impl Reader<'_> {
         let mut matches = Matches::default();
         let mut positional = command.args.iter().filter(|a| a.is_positional()).peekable();
         let (mut raw_only, mut count) = (false, 0);
-        while let Some(raw) = self.arguments.next() {
+        while let Some(raw) = self.next() {
             if !raw_only && raw == "--" {
                 raw_only = true;
                 continue;
             }
-            if raw_only || !is_option(&raw) {
-                if !command.subcommands.is_empty() {
+            let value = |arg: &Arg| arg.takes(&raw) || (arg.trailing && !is_known(command, globals, &raw));
+            if raw_only || !is_option(&raw) || positional.peek().is_some_and(|arg| value(arg)) {
+                // What is no subcommand may be the command's own argument, if it does without one.
+                let named = || raw == "help" || command.subcommand(&raw.to_string_lossy()).is_some();
+                let own = command.subcommand_optional && (count > 0 || (positional.peek().is_some() && !named()));
+                if !command.subcommands.is_empty() && !own {
                     let name = raw.to_string_lossy();
                     if name == "help" {
                         return Err(self.help_of(command, path, globals, root));
                     }
-                    let Some(found) = command.subcommands.iter().find(|c| c.name == *name) else {
-                        let names = command.subcommands.iter().map(|c| c.name.as_str());
+                    let Some(found) = command.subcommand(&name) else {
+                        let names = command.subcommands.iter().filter(|c| !c.hidden).map(|c| c.name.as_str());
                         let hint = closest(&name, names)
                             .map(|name| format!("\n\n  tip: a similar command exists: '{name}'"))
                             .unwrap_or_default();
@@ -770,7 +973,7 @@ impl Reader<'_> {
                     let below = if root { own_globals.as_slice() } else { globals };
                     let path = format!("{path} {}", found.name);
                     let inner = self.command(found, &path, below)?;
-                    matches.subcommand = Some((found.name.clone(), Box::new(inner)));
+                    matches.subcommand = Some((found.id.clone(), Box::new(inner)));
                     break;
                 }
                 count += 1;
@@ -785,17 +988,18 @@ impl Reader<'_> {
                 if !arg.repeated {
                     positional.next();
                 }
+                raw_only |= arg.trailing;
                 add(&mut matches, arg, raw);
                 continue;
             }
             self.option(command, path, globals, &raw, &mut matches, &help)?;
         }
-        if !command.subcommands.is_empty() && matches.subcommand.is_none() {
+        if !command.subcommands.is_empty() && !command.subcommand_optional && matches.subcommand.is_none() {
             return Err(help(2));
         }
         if root {
             for (id, value) in std::mem::take(&mut self.globals) {
-                matches.values.insert(id, vec![value]);
+                matches.values.insert(id, Vec::from_iter(value));
             }
         }
         self.complete(command, &mut matches).map_err(|message| error(&message))?;
@@ -808,7 +1012,7 @@ impl Reader<'_> {
         let below = if root { own.as_slice() } else { globals };
         let (mut at, mut path) = (command, path.to_owned());
         for name in &mut *self.arguments {
-            let Some(found) = at.subcommands.iter().find(|c| name == *c.name) else {
+            let Some(found) = at.subcommand(&name.to_string_lossy()) else {
                 return usage_error(at, &path, &format!("unrecognized subcommand '{}'", name.to_string_lossy()));
             };
             let _ = write!(path, " {}", found.name);
@@ -846,12 +1050,12 @@ impl Reader<'_> {
                 return Err(self.version(path));
             }
             let Some(arg) = known().find(|a| a.long.as_deref() == Some(&name)) else {
-                let hint = closest(&name, known().filter_map(|a| a.long.as_deref()))
+                let hint = closest(&name, known().filter(|a| !a.hidden).filter_map(|a| a.long.as_deref()))
                     .map(|name| format!("\n\n  tip: a similar option exists: '--{name}'"))
                     .unwrap_or_default();
                 return Err(error(&format!("unexpected option '--{name}'{hint}")));
             };
-            return self.take(arg, inline, globals, matches).map_err(|message| error(&message));
+            return self.take(command, arg, inline, globals, matches).map_err(|message| error(&message));
         }
         let mut at = 1;
         while at < bytes.len() {
@@ -869,14 +1073,14 @@ impl Reader<'_> {
                 return Err(error(&format!("unexpected option{what}")));
             };
             if arg.switch {
-                self.take(arg, None, globals, matches).map_err(|message| error(&message))?;
+                self.take(command, arg, None, globals, matches).map_err(|message| error(&message))?;
                 continue;
             }
             let from = if bytes.get(at) == Some(&b'=') { at + 1 } else { at };
             let inline = (at < bytes.len())
                 .then(|| rest(raw, from).ok_or_else(|| error(&format!("the value of '-{letter}' is not UTF-8"))))
                 .transpose()?;
-            return self.take(arg, inline, globals, matches).map_err(|message| error(&message));
+            return self.take(command, arg, inline, globals, matches).map_err(|message| error(&message));
         }
         Ok(())
     }
@@ -888,20 +1092,29 @@ impl Reader<'_> {
     /// Takes an option's value: what followed `=`, or the next argument.
     fn take(
         &mut self,
+        command: &Command,
         arg: &Arg,
         inline: Option<OsString>,
         globals: &[Arg],
         matches: &mut Matches,
     ) -> Result<(), String> {
         let label = arg.label();
+        let name = label.split([' ', '=', '[']).next().unwrap_or_default();
         let raw = match (arg.switch, inline) {
             (true, Some(_)) => return Err(format!("'{label}' takes no value")),
-            (true, None) => "true".into(),
-            (false, Some(raw)) => raw,
-            (false, None) => match self.arguments.next() {
-                Some(raw) if !is_option(&raw) => raw,
+            (true, None) => Some("true".into()),
+            (false, Some(raw)) => Some(raw),
+            (false, None) if arg.equals && arg.optional_value => None,
+            (false, None) if arg.equals => {
+                return Err(format!("a value is required for '{label}'; write it as '{name}=…'"));
+            }
+            (false, None) => match self.next() {
+                Some(raw) if !is_option(&raw) || arg.takes(&raw) => Some(raw),
+                following if arg.optional_value => {
+                    self.back = following;
+                    None
+                }
                 Some(_) => {
-                    let name = label.split(' ').next().unwrap_or_default();
                     return Err(format!(
                         "a value is required for '{label}'; write one that begins with '-' as '{name}=…'"
                     ));
@@ -913,17 +1126,28 @@ impl Reader<'_> {
             self.globals.push((arg.id, raw));
             return Ok(());
         }
+        for other in command.args.iter().filter(|other| overrides(arg, other)) {
+            matches.values.remove(other.id);
+        }
         if !arg.repeated && matches.values.contains_key(arg.id) {
             return Err(format!("'{label}' cannot be used multiple times"));
         }
-        add(matches, arg, raw);
+        match raw {
+            Some(raw) => add(matches, arg, raw),
+            None => drop(matches.values.entry(arg.id).or_default()),
+        }
         Ok(())
     }
 
     /// Fills in the environment and the defaults, and checks what belongs together and every value.
     fn complete(&self, command: &Command, matches: &mut Matches) -> Result<(), String> {
+        let typed: Vec<&Arg> = command.args.iter().filter(|arg| matches.values.contains_key(arg.id)).collect();
         for arg in &command.args {
-            if let Some(name) = arg.env.filter(|_| !matches.values.contains_key(arg.id))
+            // An option that takes its place was given, or it was.
+            if typed.iter().any(|given| given.id == arg.id || overrides(given, arg)) {
+                continue;
+            }
+            if let Some(name) = arg.env
                 && let Some(raw) = (self.environment)(name).filter(|raw| !raw.is_empty())
             {
                 add(matches, arg, raw);
@@ -933,7 +1157,8 @@ impl Reader<'_> {
         let mut missing: Vec<String> = Vec::new();
         for arg in &command.args {
             if !given(arg.id) {
-                if arg.required {
+                let unless = &arg.required_unless;
+                if arg.required || (!unless.is_empty() && !unless.iter().any(|id| given(id))) {
                     missing.push(arg.label());
                 }
                 continue;
@@ -988,6 +1213,24 @@ impl Reader<'_> {
     }
 }
 
+/// Whether, of two options, the last given counts alone.
+fn overrides(one: &Arg, other: &Arg) -> bool {
+    one.overrides.contains(&other.id) || other.overrides.contains(&one.id)
+}
+
+/// Whether `raw`, which begins with `-`, is an option the command has.
+fn is_known(command: &Command, globals: &[Arg], raw: &OsStr) -> bool {
+    let text = raw.to_string_lossy();
+    let known = |test: &dyn Fn(&Arg) -> bool| command.args.iter().chain(globals).any(test);
+    match text.strip_prefix("--") {
+        Some(long) => {
+            let name = long.split('=').next().unwrap_or_default();
+            name == "help" || known(&|arg| arg.long.as_deref() == Some(name))
+        }
+        None => text.chars().nth(1).is_some_and(|c| c == 'h' || known(&|arg| arg.short == Some(c))),
+    }
+}
+
 fn add(matches: &mut Matches, arg: &Arg, raw: OsString) {
     let values = matches.values.entry(arg.id).or_default();
     match (arg.delimiter, raw.to_str()) {
@@ -1031,6 +1274,7 @@ macro_rules! commands {
         $vis:vis enum $name:ident {
             $(
                 $(#[doc = $command:expr])*
+                $(#[command($($key:ident $(= $value:expr)?),* $(,)?)])?
                 $variant:ident
                 $( ( $sub:ty ) )?
                 $( {
@@ -1051,7 +1295,10 @@ macro_rules! commands {
             fn describe() -> ::std::vec::Vec<$crate::cli::Command> {
                 ::std::vec![$({
                     let command = $crate::cli::Command::new(stringify!($variant), &[$($command),*]);
-                    $( let command = command.subcommands(<$sub as $crate::cli::Subcommands>::describe()); )?
+                    $( $( let command = command.$key($($value)?); )* )?
+                    $( let command = command
+                        .subcommands(<$sub as $crate::cli::Subcommands>::describe())
+                        .optional(<$sub as $crate::cli::Subcommands>::OPTIONAL); )?
                     $( $( let command =
                         $crate::commands!(@describe command ($($($arg)*)?) $field ($ty) [$($help),*]); )* )?
                     command
@@ -1072,14 +1319,16 @@ macro_rules! commands {
     };
 
     (@describe $command:ident (command) $field:ident ($ty:ty) $help:tt) => {
-        $command.subcommands(<$ty as $crate::cli::Subcommands>::describe())
+        $command
+            .subcommands(<$ty as $crate::cli::Subcommands>::describe())
+            .optional(<$ty as $crate::cli::Subcommands>::OPTIONAL)
     };
     (@describe $command:ident (flatten) $field:ident ($ty:ty) $help:tt) => {
         <$ty as $crate::cli::Arguments>::describe($command)
     };
     (@describe $command:ident ($($key:ident $(= $value:expr)?),* $(,)?) $field:ident ($ty:ty) [$($help:expr),*]) => {{
         #[allow(unused_imports)]
-        use $crate::cli::{Many as _, One as _, Optional as _};
+        use $crate::cli::{Many as _, One as _, Optional as _, Valued as _};
         let arg = $crate::cli::Arg::new(stringify!($field), &[$($help),*]);
         $( let arg = $crate::commands!(@set arg $key $($value)?); )*
         $command.arg($crate::cli::Of::<$ty>::new().describe(arg))
@@ -1095,7 +1344,7 @@ macro_rules! commands {
     };
     (@read $matches:ident ($($arg:tt)*) $field:ident ($ty:ty)) => {{
         #[allow(unused_imports)]
-        use $crate::cli::{Many as _, One as _, Optional as _};
+        use $crate::cli::{Many as _, One as _, Optional as _, Valued as _};
         $crate::cli::Of::<$ty>::new().read($matches, stringify!($field))?
     }};
 }

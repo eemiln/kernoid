@@ -276,3 +276,197 @@ Options:
     assert_eq!(refused(&[]), expected);
     assert!(refused(&["gate"]).contains("Usage: garden gate <COMMAND>"));
 }
+
+// What command lines written for other parsers need.
+
+kernoid_runtime::commands! {
+    /// Drives a crane.
+    pub struct Crane {
+        #[arg(command)]
+        command: Option<CraneCommand>,
+        #[arg(long)]
+        all: bool,
+        load: Option<String>,
+    }
+}
+
+kernoid_runtime::commands! {
+    pub enum CraneCommand {
+        /// Move the hook.
+        Move {
+            #[arg(negative)]
+            x: f64,
+            #[arg(negative, value_name = "height")]
+            y: Option<f64>,
+            #[arg(long, negative)]
+            turn: Option<i32>,
+        },
+        /// Take something down.
+        #[command(name = "rm", alias = "del", alias = "drop")]
+        Remove {
+            #[arg(long, short = 'w')]
+            wait: Option<Option<u32>>,
+            #[arg(long, equals, value_name = "path")]
+            socket: Option<Option<PathBuf>>,
+            #[arg(long, equals)]
+            exact: Option<u8>,
+            what: Vec<String>,
+        },
+        /// Run a command.
+        Run {
+            #[arg(long, short = 'v')]
+            verbose: bool,
+            place: String,
+            #[arg(trailing)]
+            line: Vec<OsString>,
+        },
+        Light {
+            #[arg(long, overrides = "no_beam", env = "CRANE_BEAM")]
+            beam: bool,
+            #[arg(long)]
+            no_beam: bool,
+            #[arg(long, overrides = "colour")]
+            colour: Option<String>,
+        },
+        Weigh {
+            #[arg(long, required_unless = "list")]
+            kilos: Option<u32>,
+            #[arg(long)]
+            list: bool,
+            #[arg(long, hide)]
+            debugging: bool,
+        },
+        #[command(hide)]
+        Switchboard,
+        /// Its parts.
+        Parts(Option<PartsCommand>),
+    }
+}
+
+kernoid_runtime::commands! {
+    pub enum PartsCommand {
+        List,
+    }
+}
+
+fn crane(env: &[(&str, &str)], args: &[&str]) -> Result<String, String> {
+    let read = cli::read::<Crane>("crane", "1", args, |name| {
+        env.iter().find(|(known, _)| *known == name).map(|(_, value)| OsString::from(value))
+    });
+    match read {
+        Ok(Crane { command: Some(command), all: false, load: None }) => Ok(format!("{command:?}")),
+        Ok(crane) => Ok(format!("{crane:?}")),
+        Err(stop) => Err(stop.text),
+    }
+}
+
+fn moved(args: &[&str]) -> String {
+    crane(&[], args).unwrap_or_else(|text| panic!("{args:?}: {text}"))
+}
+
+#[test]
+fn a_subcommand_may_be_left_out() {
+    assert_eq!(moved(&[]), "Crane { command: None, all: false, load: None }");
+    assert_eq!(moved(&["--all"]), "Crane { command: None, all: true, load: None }");
+    assert_eq!(moved(&["beam", "--all"]), "Crane { command: None, all: true, load: Some(\"beam\") }");
+    // After an argument of its own there is none.
+    assert!(crane(&[], &["beam", "rm"]).unwrap_err().contains("unexpected argument number 2"));
+    assert_eq!(moved(&["parts"]), "Parts(None)");
+    assert_eq!(moved(&["parts", "list"]), "Parts(Some(List))");
+    assert!(crane(&[], &["parts", "lits"]).unwrap_err().contains("'list'"));
+    assert!(crane(&[], &["parts", "-h"]).unwrap_err().contains("Usage: crane parts [COMMAND]"));
+}
+
+#[test]
+fn negative_numbers() {
+    assert_eq!(moved(&["move", "-13.4", "-.5"]), "Move { x: -13.4, y: Some(-0.5), turn: None }");
+    assert_eq!(moved(&["move", "--turn", "-90", "2"]), "Move { x: 2.0, y: None, turn: Some(-90) }");
+    assert!(crane(&[], &["move", "-inf"]).unwrap_err().contains("unexpected option"));
+    assert!(crane(&[], &["move", "-1x"]).unwrap_err().contains("unexpected option"));
+    assert!(crane(&[], &["run", "-5"]).unwrap_err().contains("unexpected option"));
+}
+
+#[test]
+fn a_value_may_be_left_out() {
+    let wait = |args: &[&str]| moved(&[&["rm"], args].concat());
+    let rm = |wait: &str, socket: &str, what: &str| {
+        format!("Remove {{ wait: {wait}, socket: {socket}, exact: None, what: {what} }}")
+    };
+    assert_eq!(wait(&[]), rm("None", "None", "[]"));
+    assert_eq!(wait(&["--wait"]), rm("Some(None)", "None", "[]"));
+    for args in [&["--wait", "600"][..], &["--wait=600"], &["-w600"], &["-w", "600"]] {
+        assert_eq!(wait(args), rm("Some(Some(600))", "None", "[]"));
+    }
+    assert_eq!(wait(&["-w", "--socket", "a"]), rm("Some(None)", "Some(None)", "[\"a\"]"));
+    assert_eq!(wait(&["--wait", "--", "5"]), rm("Some(None)", "None", "[\"5\"]"));
+    assert_eq!(wait(&["--socket=/run/x"]), rm("None", "Some(Some(\"/run/x\"))", "[]"));
+    assert!(crane(&[], &["rm", "--wait", "long"]).unwrap_err().contains("invalid value 'long'"));
+    assert!(crane(&[], &["rm", "--exact", "5"]).unwrap_err().contains("write it as '--exact=…'"));
+    assert!(moved(&["rm", "--exact=5"]).contains("exact: Some(5)"));
+}
+
+#[test]
+fn everything_after_the_first_belongs_to_the_command_that_is_run() {
+    assert_eq!(moved(&["run", "-v", "a"]), "Run { verbose: true, place: \"a\", line: [] }");
+    for args in [&["run", "a", "ls", "-v", "--", "--help"][..], &["run", "a", "--", "ls", "-v", "--", "--help"]] {
+        let expected = "Run { verbose: false, place: \"a\", line: [\"ls\", \"-v\", \"--\", \"--help\"] }";
+        assert_eq!(moved(args), expected);
+    }
+    // Before it, the command's own options are its own.
+    assert_eq!(moved(&["run", "a", "-v", "-x", "-v"]), "Run { verbose: true, place: \"a\", line: [\"-x\", \"-v\"] }");
+}
+
+#[test]
+fn the_last_of_two_options_counts() {
+    let light = |env: &[(&str, &str)], args: &[&str]| crane(env, &[&["light"], args].concat()).unwrap();
+    let expected = |beam, no| format!("Light {{ beam: {beam}, no_beam: {no}, colour: None }}");
+    assert_eq!(light(&[], &["--beam", "--no-beam"]), expected(false, true));
+    assert_eq!(light(&[], &["--no-beam", "--beam"]), expected(true, false));
+    let env = [("CRANE_BEAM", "true")];
+    assert_eq!(light(&env, &[]), expected(true, false));
+    assert_eq!(light(&env, &["--no-beam"]), expected(false, true));
+    assert!(light(&[], &["--colour=red", "--colour=blue"]).contains("colour: Some(\"blue\")"));
+    assert!(crane(&[], &["light", "--beam", "--beam"]).unwrap_err().contains("multiple times"));
+}
+
+#[test]
+fn required_unless_another_is_given() {
+    assert!(moved(&["weigh", "--kilos", "5"]).contains("kilos: Some(5)"));
+    assert!(moved(&["weigh", "--list"]).contains("kilos: None"));
+    assert!(crane(&[], &["weigh"]).unwrap_err().contains("not provided:\n  --kilos <KILOS>"));
+}
+
+#[test]
+fn names_and_what_help_leaves_out() {
+    for name in ["rm", "del", "drop"] {
+        assert!(moved(&[name, "x"]).starts_with("Remove"), "{name}");
+        assert!(crane(&[], &["help", name]).unwrap_err().contains("Usage: crane rm [OPTIONS] [WHAT]..."));
+    }
+    let help = crane(&[], &["-h"]).unwrap_err();
+    assert!(help.contains("Usage: crane [OPTIONS] [LOAD] [COMMAND]\n"), "{help}");
+    assert!(help.contains("\n  rm ") && !help.contains("remove") && !help.contains("switchboard"), "{help}");
+    assert_eq!(moved(&["switchboard"]), "Switchboard");
+    assert!(!crane(&[], &["weigh", "-h"]).unwrap_err().contains("debugging"));
+    assert!(moved(&["weigh", "--list", "--debugging"]).contains("debugging: true"));
+    let help = crane(&[], &["rm", "-h"]).unwrap_err();
+    assert!(help.contains("  -w, --wait [<WAIT>]") && help.contains("      --socket[=<path>]"), "{help}");
+    assert!(help.contains("      --exact=<EXACT>"), "{help}");
+    assert!(crane(&[], &["move", "-h"]).unwrap_err().contains("<X> [height]"));
+}
+
+#[test]
+fn the_outline_says_all_of_it() {
+    let outline = cli::program::<Crane>("crane").outline();
+    for line in [
+        "(program) optional-subcommand",
+        "rm alias=del alias=drop",
+        "  --wait -w optional-value",
+        "  --socket optional-value equals",
+        "  <x> required negative",
+        "  <line> repeated trailing",
+        "  --debugging switch hidden",
+        "switchboard hidden",
+    ] {
+        assert!(outline.lines().any(|l| l == line), "{line}\n{outline}");
+    }
+}

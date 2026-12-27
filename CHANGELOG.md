@@ -18,6 +18,10 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   `10.0.0.0/8` or `fd00::/8`.
 - **kernoid-runtime:** the feature `block-on` with `block_on`, which waits for a future on a thread without an async
   runtime.
+- **kernoid-runtime,** `cli`: options whose value may be left out (`Option<Option<T>>`), a subcommand that may be
+  (`Option<Command>`), and in `#[arg(…)]` `overrides`, `required_unless`, `equals`, `negative` (numbers), `trailing`
+  (the command line of another program), `value_name` and `hide`. `#[command(name = …, alias = …, hide)]` on a variant
+  names a subcommand.
 
 ### Changed
 
