@@ -67,6 +67,7 @@ class _PdfViewState extends State<PdfView> {
     // What is being drawn stops, and with it the memory it holds is free.
     _file?.close();
     _file?.dispose();
+    unawaited(_turns.take(returnFreedMemory));
     _transform.dispose();
     super.dispose();
   }

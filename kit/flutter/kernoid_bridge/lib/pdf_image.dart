@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import 'dart:ffi';
-import 'dart:ui';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:ui' hide Size;
 
 import 'src/rust/api/pdf.dart';
 
@@ -29,5 +31,22 @@ extension PdfPictureImage on PdfPicture {
     } finally {
       dispose();
     }
+  }
+}
+
+/// Gives the system back what was freed after drawing pages: pictures of many megabytes, which the C library otherwise keeps
+/// for the next ones – on Linux for good, on macOS for some minutes. The other systems' libraries do it on their own.
+Future<void> returnFreedMemory() async {
+  if (Platform.isMacOS) {
+    await Isolate.run(() {
+      DynamicLibrary.process().lookupFunction<Size Function(Pointer<Void>, Size), int Function(Pointer<Void>, int)>(
+        'malloc_zone_pressure_relief',
+      )(nullptr, 0);
+    });
+  } else if (Platform.isLinux && DynamicLibrary.process().providesSymbol('malloc_trim')) {
+    // Only glibc has it.
+    await Isolate.run(() {
+      DynamicLibrary.process().lookupFunction<Int Function(Size), int Function(int)>('malloc_trim')(0);
+    });
   }
 }

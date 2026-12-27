@@ -10346,7 +10346,7 @@ class PdfPictureImpl extends RustOpaque implements PdfPicture {
     rustArcDecrementStrongCountPtr: RustLib.instance.api.rust_arc_decrement_strong_count_PdfPicturePtr,
   );
 
-  /// Where the pixels lie, `width × height × 4` bytes, for as long as this picture is not disposed of.
+  /// Where the pixels lie, `width × height × 4` bytes, until this picture is disposed of. Only for `toImage`.
   PlatformInt64 get address => RustLib.instance.api.crateApiPdfPdfPictureAddress(that: this);
 
   int get height => RustLib.instance.api.crateApiPdfPdfPictureHeight(that: this);

@@ -17,6 +17,8 @@ fonts for Chinese, Japanese and Korean, which hayro does not bring.
 - **Whose memory it is:** the pixels belong to the `PdfPicture` on the Rust side, from being drawn until `dispose`, and nothing
   writes to them in between. `toImage` (`lib/pdf_image.dart`) is the only one to read them from Dart, through their address, and
   disposes of the picture before it returns, also if it fails. A picture nobody asks for an image is freed by its finalizer.
+- `returnFreedMemory` hands freed memory back to the system, where the C library keeps it (glibc, macOS); `PdfView` calls it when it
+  is closed.
 - `missingFonts` and `missingImages` say that something on the page is not shown; `PdfView` in `kernoid_files` tells the person.
 
 **OPEN:** iOS has Chinese only in PingFang, whose outlines are of Apple's own kind (`hvgl`), which hayro does not read. For a file that
