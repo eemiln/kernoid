@@ -51,6 +51,8 @@ class _Fake implements Kernoid {
 
   /// Whom the encrypted email names inside, besides the address it came from.
   List<Address> claimed = const [];
+  String text = 'Pay this at once.';
+  String? html;
 
   @override
   Future<Email> email({String? accountId, required String id}) async => Email(
@@ -61,7 +63,8 @@ class _Fake implements Kernoid {
     cc: const [],
     subject: id,
     receivedAt: '2027-01-08T12:00:00Z',
-    text: 'Pay this at once.',
+    text: text,
+    html: html,
     attachments: const [],
     encrypted: true,
     locked: false,
@@ -135,6 +138,30 @@ void main() {
     await tester.tap(find.text('Second'));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(address).data, 'bob@firma.test, eve@firma.test');
+  });
+
+  testWidgets('a long text is cut into pieces once, not whenever the page is drawn', (tester) async {
+    for (final html in [null, '<p>x' * 20000]) {
+      final account = _Fake()
+        ..text = 'x' * 20000
+        ..html = html;
+      await _show(tester, account, width: 1600);
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      if (html != null) {
+        await tester.tap(find.byKey(const ValueKey('show-text')));
+        await tester.pumpAndSettle();
+      }
+      String shown() => tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data ?? '')
+          .firstWhere((text) => text.length == 4000 && text.startsWith('xx'));
+      final before = shown();
+      tester.element(find.byType(EmailView)).markNeedsBuild();
+      await tester.pump();
+      expect(identical(shown(), before), isTrue, reason: html == null ? 'text' : 'as text');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('new mail shows by itself; what is chosen stays chosen, and all stays when asking fails', (tester) async {

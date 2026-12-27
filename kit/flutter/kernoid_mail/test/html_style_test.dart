@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_mail/compose.dart' show addresses;
 import 'package:kernoid_mail/html/reader.dart';
 import 'package:kernoid_mail/html/style.dart';
+import 'package:kernoid_mail/mail.dart' show textPieces;
 
 const _look = Look(
   text: TextStyle(fontSize: 15, color: Color(0xFF000000), fontFamily: 'x'),
@@ -122,6 +123,17 @@ void main() {
       'c': 'important',
       'e': 'x!importantly',
     });
+  });
+
+  test('cutting a text into pieces takes time in proportion to its length', () {
+    final texts = <String, String Function(int)>{
+      'one word': (n) => 'x' * (n * 25),
+      'lines without spaces': (n) => 'x${'y' * 998}\n' * (n ~/ 40),
+      'one break at the start': (n) => '\n ${'x' * (n * 25)}',
+    };
+    for (final MapEntry(key: name, value: text) in texts.entries) {
+      _expectLinear(name, (n) => textPieces(text(n)));
+    }
   });
 
   test('fonts in short', () {

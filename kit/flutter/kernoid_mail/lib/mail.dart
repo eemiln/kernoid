@@ -1049,6 +1049,14 @@ class _EmailViewState extends State<EmailView> {
   /// The email's text instead of its HTML.
   bool _asText = false;
 
+  /// The text last shown, and its pieces: it is cut once, not whenever something on the page changes.
+  (String, List<String>) _cut = ('', const ['']);
+
+  List<String> _pieces(String text) {
+    if (!identical(_cut.$1, text)) _cut = (text, textPieces(text));
+    return _cut.$2;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -1180,7 +1188,7 @@ class _EmailViewState extends State<EmailView> {
                   onMailto: (address) => writeMessage(context, widget.account, to: address),
                 )
               else
-                for (final piece in textPieces(e.text)) Text(piece, style: KText.body(k).copyWith(height: 1.6)),
+                for (final piece in _pieces(e.text)) Text(piece, style: KText.body(k).copyWith(height: 1.6)),
               if (e.attachments.isNotEmpty) ...[
                 Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: const KDivider()),
                 KOverline(l.mailText.attachments, padding: const EdgeInsets.only(bottom: 10)),
@@ -1222,11 +1230,13 @@ List<String> textPieces(String text, {int size = 4000}) {
   final pieces = <String>[];
   var start = 0;
   while (text.length - start > size) {
-    var end = text.lastIndexOf('\n', start + size);
+    // Looked for within the piece alone: a search back in the whole text goes on to its beginning.
+    final piece = text.substring(start, start + size + 1);
+    var end = start + piece.lastIndexOf('\n');
     var next = end + 1;
     if (end <= start) {
       // A line longer than a piece goes on in the next one, after a word if it has any.
-      end = text.lastIndexOf(' ', start + size);
+      end = start + piece.lastIndexOf(' ');
       next = end + 1;
     }
     if (end <= start) {
