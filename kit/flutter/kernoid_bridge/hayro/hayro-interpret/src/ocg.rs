@@ -3,7 +3,7 @@ use hayro_syntax::object::dict::keys::{
 };
 use hayro_syntax::budget;
 use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) struct OcgState {
     inactive_ocgs: HashSet<ObjectIdentifier>,
@@ -167,11 +167,13 @@ impl OcgState {
 /// kernoid: how deeply expressions may be nested.
 const MAX_EXPRESSION_DEPTH: u32 = 32;
 
-/// kernoid: the groups that the configuration switches by what they are for, when a page is viewed.
+/// kernoid: the groups that the configuration switches by what they are for, when a page is viewed. A group is on only
+/// if all its categories in all the dictionaries that name it say so (ISO 32000-1, 8.11.4.4).
 fn apply_usage(config: &Dict<'_>, inactive: &mut HashSet<ObjectIdentifier>) {
     let Some(applications) = config.get::<Array<'_>>(AS) else {
         return;
     };
+    let mut recommended = HashMap::new();
 
     for application in applications.filter_iter::<Dict<'_>>() {
         if application.get::<Name<'_>>(b"Event").as_deref() != Some(b"View") {
@@ -191,8 +193,7 @@ fn apply_usage(config: &Dict<'_>, inactive: &mut HashSet<ObjectIdentifier>) {
                 b"Export" => Some(("Export", "ExportState")),
                 _ => None,
             })
-            .take(3)
-            .collect::<Vec<_>>();
+            .collect::<HashSet<_>>();
 
         for item in ocgs.raw_iter() {
             if !budget::go_on() {
@@ -207,22 +208,22 @@ fn apply_usage(config: &Dict<'_>, inactive: &mut HashSet<ObjectIdentifier>) {
             let Some(usage) = group.get::<Dict<'_>>(USAGE) else {
                 continue;
             };
-            let recommended = states
-                .iter()
-                .filter_map(|(category, state)| {
-                    let state = usage.get::<Dict<'_>>(category)?.get::<Name<'_>>(state)?;
-                    Some(state.as_ref() != b"OFF")
-                })
-                .reduce(|a, b| a && b);
-            match recommended {
-                Some(true) => {
-                    inactive.remove(&id);
+            for (category, state) in &states {
+                let state = usage
+                    .get::<Dict<'_>>(category)
+                    .and_then(|usage| usage.get::<Name<'_>>(state));
+                if let Some(state) = state {
+                    *recommended.entry(id).or_insert(true) &= state.as_ref() != b"OFF";
                 }
-                Some(false) => {
-                    inactive.insert(id);
-                }
-                None => {}
             }
+        }
+    }
+
+    for (id, on) in recommended {
+        if on {
+            inactive.remove(&id);
+        } else {
+            inactive.insert(id);
         }
     }
 }
