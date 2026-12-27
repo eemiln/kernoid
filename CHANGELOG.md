@@ -13,23 +13,26 @@ an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`.
 
 **Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
-apps' included – are refused. Web applications with `https` redirect URIs, device logins and logins that stand are not
+apps' included – are refused. Web sites with `https` redirect URIs, device logins and logins that stand are not
 affected.
 
 ### Security
 
 - **Logins of apps on a device are confirmed by the person** (RFC 8252, 8.6). Where the answer to a login goes to a private
-  scheme or a loopback address, kernoid cannot tell which program on the device asked for it; a session in the browser was
+  scheme or to the device itself – `localhost`, a loopback address, with `https`, too –, kernoid cannot tell which program on the device asked for it; a session in the browser was
   enough to finish such a login without asking – for kernoid's own apps, and for other applications whose consent was given
   earlier or not needed. Now the server finishes it only after the person confirmed this one login, on a page that names
-  the application, or logged in for it there; `prompt=none` gets `interaction_required`. In the API: `confirmation` in an auth
+  the application and what it gets access to, or logged in for it there; `prompt=none` gets `interaction_required`. In the API: `confirmation` in an auth
   request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
-  ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they were. All earlier versions are
+  ask, too. Logins with `https` redirect URIs of web sites, renewals and device logins stay as they were. All earlier versions are
   affected – kernoid's own apps since 0.2.0 –: update.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
   not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
   the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
   twice is refused. Providers that neither announce nor send it log in as before.
+  **Keycloak** (since 23) announces it always: a client there with *Exclude Issuer From Authentication Response* switched on
+  has to have it switched off, or logins are refused with a message that says so
+  ([Federation](https://kernoid.dev/federation/)).
 
 ### Added
 
