@@ -607,36 +607,83 @@ fn what_cannot_be_read_is_told() {
     assert!(picture.missing.parts);
 }
 
+/// IBM Plex Sans, with outlines that are "broken", or "empty" as ConTeXt writes a space.
+fn plex(outlines_are: &str) -> Vec<u8> {
+    let mut font = include_bytes!("../../../../kernoid_ui/assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
+    let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().expect("four bytes")) as usize;
+    let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"glyf").expect("outlines");
+    let outlines = number(table + 8)..number(table + 8) + number(table + 12);
+    let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"loca").expect("their places");
+    let places = number(table + 8)..number(table + 8) + number(table + 12);
+    match outlines_are {
+        "broken" => font[outlines].fill(0xff),
+        // Each has ten bytes, all zero: no contours, and not how long its instructions are.
+        "empty" => {
+            font[outlines].fill(0);
+            for (index, place) in font[places].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *place = (index as u32 * 10).to_be_bytes();
+            }
+        }
+        _ => {}
+    }
+    font
+}
+
 #[test]
 fn a_letter_whose_outline_is_broken_is_told() {
-    let told = |change: &str| {
-        let mut font = include_bytes!("../../../../kernoid_ui/assets/fonts/IBMPlexSans-Regular.ttf").to_vec();
-        let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().expect("four bytes")) as usize;
-        let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"glyf").expect("outlines");
-        let outlines = number(table + 8)..number(table + 8) + number(table + 12);
-        let table = (12..).step_by(16).find(|at| &font[*at..at + 4] == b"loca").expect("their places");
-        let places = number(table + 8)..number(table + 8) + number(table + 12);
-        match change {
-            "broken" => font[outlines].fill(0xff),
-            // Each has ten bytes, all zero: no contours, and not how long its instructions are.
-            "empty" => {
-                font[outlines].fill(0);
-                for (index, place) in font[places].as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    *place = (index as u32 * 10).to_be_bytes();
-                }
-            }
-            _ => {}
-        }
-        let data = stream("", &font.iter().map(|byte| char::from(*byte)).collect::<String>());
+    let told = |outlines_are: &str| {
+        let data = stream("", &plex(outlines_are).iter().map(|byte| char::from(*byte)).collect::<String>());
         let font = "<< /Type /Font /Subtype /TrueType /BaseFont /Own /Encoding /WinAnsiEncoding /FirstChar 65 \
                     /LastChar 65 /Widths [600] /FontDescriptor << /Type /FontDescriptor /Flags 32 /FontFile2 6 0 R >> >>";
         let content = "BT /F 40 Tf 10 20 Td (A) Tj ET";
         let picture = with_resources("/Font << /F 5 0 R >>", content, &[font, &data]).expect("a page");
         (drawn(&picture, 0..100, 0..100) > 0, picture.missing.parts)
     };
-    assert_eq!((told(""), told("broken")), ((true, false), (false, true)));
-    // As ConTeXt writes a space.
+    assert_eq!((told("sound"), told("broken")), ((true, false), (false, true)));
     assert_eq!(told("empty"), (false, false));
+}
+
+#[test]
+fn an_empty_letter_is_looked_up_in_its_own_font_of_a_collection() {
+    // As the system's fonts come: several in one file, each with tables whose places count from the file's start.
+    let fonts = [plex("sound"), plex("empty"), plex("broken")];
+    let mut collection = b"ttcf\0\x01\0\0\0\0\0\x03".to_vec();
+    let mut start = collection.len() + 4 * fonts.len();
+    for font in &fonts {
+        collection.extend((start as u32).to_be_bytes());
+        start += font.len().next_multiple_of(4);
+    }
+    for mut font in fonts {
+        let start = collection.len() as u32;
+        for table in 0..usize::from(u16::from_be_bytes([font[4], font[5]])) {
+            let place = &mut font[12 + table * 16 + 8..][..4];
+            let moved = start + u32::from_be_bytes((&*place).try_into().expect("four bytes"));
+            place.copy_from_slice(&moved.to_be_bytes());
+        }
+        collection.extend(font);
+        collection.resize(collection.len().next_multiple_of(4), 0);
+    }
+    let collection: FontData = Arc::new(collection);
+
+    let font = "<< /Type /Font /Subtype /TrueType /BaseFont /Other /Encoding /WinAnsiEncoding >>";
+    let content = "BT /F 40 Tf 10 20 Td (A) Tj ET";
+    let pdf = Pdf::new(file("/Resources << /Font << /F 5 0 R >> >>", content, "", &[font])).expect("a file");
+    let told = |index: u32| {
+        let collection = collection.clone();
+        let settings = InterpreterSettings {
+            font_resolver: Arc::new(move |_| Some((collection.clone(), index))),
+            ..InterpreterSettings::default()
+        };
+        let scale = PixmapSettings { x_scale: 1.0, y_scale: 1.0, bg_color: WHITE_PAGE };
+        let (picture, report) = budget::run(budget(100 << 20), || {
+            hayro::render(&pdf.pages()[0], &RenderCache::new(), &settings, &RenderSettings::default(), &scale)
+                .data_as_u8_slice()
+                .iter()
+                .any(|byte| *byte != 255)
+        });
+        (picture, report.incomplete)
+    };
+    assert_eq!([told(0), told(1), told(2)], [(true, false), (false, false), (false, true)]);
 }
 
 #[test]
