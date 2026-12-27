@@ -102,6 +102,7 @@ pub async fn suite(db: &Db) {
     takers(db, &part).await;
     lanes(db, &part).await;
     counters(db, &part).await;
+    shared(db, &part).await;
     skew(db, &part).await;
     clean(db, &part).await;
 }
@@ -552,6 +553,106 @@ async fn counters(db: &Db, part: &Part) {
     tasks.join_all().await;
     let row = db.get(counters.at(["n"])).await.expect("get").expect("the counter");
     assert_eq!(row.get::<i64>("value").expect("value"), 180);
+}
+
+/// How long the suite looks whether one waits, and how long it lets something take that does not.
+const WAITS: Duration = Duration::from_millis(300);
+const ENDS: Duration = Duration::from_secs(20);
+
+/// Many hold an object together; who changes or holds it alone waits for all of them, and they for who does.
+async fn shared(db: &Db, part: &Part) {
+    clean(db, part).await;
+    let counters = part.of("conf_counters").clone();
+    let one = counters.at(["n"]);
+    for isolation in [Isolation::Locked, Isolation::Serializable] {
+        db.put(&counters, Object::new().set("name", "n").set("value", 0)).await.expect("put");
+        // Alone, it may go on to change what it holds.
+        let mut tx = db.begin(isolation).await.expect("begin");
+        assert!(tx.lock_shared(counters.at(["none"])).await.expect("lock").is_none());
+        assert!(tx.lock_shared(one.clone().when(is("value", 7))).await.expect("lock").is_none(), "its conditions");
+        assert!(tx.lock_shared(one.clone()).await.expect("lock").is_some());
+        assert!(tx.lock(one.clone()).await.expect("lock").is_some());
+        assert!(tx.lock_shared(one.clone()).await.expect("lock").is_some());
+        assert!(tx.change(one.clone(), Changes::new().add("value", 1)).await.expect("change").is_some());
+        tx.commit().await.expect("commit");
+
+        if db.capabilities().several_writers {
+            shared_by_two(db, &counters, isolation).await;
+        }
+
+        // Several at once that hold it together and then change it: they are in each other's way, and none is lost.
+        let before: i64 = db.get(one.clone()).await.expect("get").expect("the counter").get("value").expect("value");
+        let mut tasks = JoinSet::new();
+        for _ in 0..3 {
+            let (db, one) = (db.clone(), one.clone());
+            tasks.spawn(async move {
+                let added = crate::transaction!(db, isolation, |tx| {
+                    let next = tx.lock_shared(one.clone()).await?.expect("the counter").get::<i64>("value")? + 1;
+                    tokio::task::yield_now().await;
+                    tx.change(one.clone(), Changes::new().set("value", next)).await
+                });
+                added.expect("transaction");
+            });
+        }
+        tasks.join_all().await;
+        let row = db.get(one.clone()).await.expect("get").expect("the counter");
+        assert_eq!(row.get::<i64>("value").expect("value"), before + 3, "{isolation:?}");
+    }
+}
+
+/// Where several write at a time: who waits for whom.
+async fn shared_by_two(db: &Db, counters: &Arc<Collection>, isolation: Isolation) {
+    let one = counters.at(["n"]);
+    let add = |alone: bool| {
+        let (db, one) = (db.clone(), one.clone());
+        tokio::spawn(async move {
+            if !alone {
+                return db.change(one, Changes::new().add("value", 1)).await.map(|_| ());
+            }
+            crate::transaction!(db, isolation, |tx| {
+                tx.lock(one.clone()).await?;
+                tx.change(one.clone(), Changes::new().add("value", 1)).await.map(|_| ())
+            })
+        })
+    };
+    // By a lock of its own, and by a change that asks for none.
+    for alone in [true, false] {
+        let mut first = db.begin(isolation).await.expect("begin");
+        let mut second = db.begin(isolation).await.expect("begin");
+        first.lock_shared(one.clone()).await.expect("lock").expect("the counter");
+        let beside = tokio::time::timeout(ENDS, second.lock_shared(one.clone())).await;
+        let seen: i64 = beside.expect("no waiting").expect("lock").expect("the counter").get("value").expect("value");
+        let adding = add(alone);
+        tokio::time::sleep(WAITS).await;
+        assert!(!adding.is_finished(), "{isolation:?}: it waits for both");
+        first.commit().await.expect("commit");
+        tokio::time::sleep(WAITS).await;
+        assert!(!adding.is_finished(), "{isolation:?}: it waits for the other, too");
+        let row = db.get(one.clone()).await.expect("get").expect("the counter");
+        assert_eq!(row.get::<i64>("value").expect("value"), seen, "nothing changed while it was held");
+        second.commit().await.expect("commit");
+        tokio::time::timeout(ENDS, adding).await.expect("it goes on").expect("the task").expect("change");
+    }
+
+    // The other way round: who wants to hold it together with others waits for the one who has it alone, and sees
+    // what that one wrote.
+    let mut alone = db.begin(isolation).await.expect("begin");
+    let held = alone.lock(one.clone()).await.expect("lock").expect("the counter");
+    let next = held.get::<i64>("value").expect("value") + 1;
+    let looking = tokio::spawn({
+        let (db, one) = (db.clone(), one.clone());
+        async move {
+            crate::transaction!(db, isolation, |tx| {
+                tx.lock_shared(one.clone()).await?.expect("the counter").get::<i64>("value")
+            })
+        }
+    });
+    tokio::time::sleep(WAITS).await;
+    assert!(!looking.is_finished(), "{isolation:?}: it waits for who has it alone");
+    alone.change(one, Changes::new().set("value", next)).await.expect("change");
+    alone.commit().await.expect("commit");
+    let seen = tokio::time::timeout(ENDS, looking).await.expect("it goes on").expect("the task");
+    assert_eq!(seen.expect("lock"), next, "{isolation:?}");
 }
 
 /// Two that each read what the other changes: one after the other, or one again.

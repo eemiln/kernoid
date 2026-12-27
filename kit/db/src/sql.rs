@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use crate::model::{Collection, Field, Index, Literal, Only, Order, Owner};
-use crate::op::{Change, Changes, Cond, Find, One, Op, Operand, blocking};
+use crate::op::{Change, Changes, Cond, Find, Lock, One, Op, Operand, blocking};
 use crate::value::{Kind, Value};
 use crate::{Error, Result};
 
@@ -511,10 +511,14 @@ impl Statement {
             Op::Get { one, lock } => {
                 sql.push("SELECT ").read(&one.of, one.fields.as_deref(), true)?;
                 sql.push(" FROM ").name(one.of.name).one(one)?;
-                if *lock && postgres {
+                // SQLite needs neither: a transaction that writes is the only one from its beginning.
+                match lock {
                     // Not `FOR UPDATE`: who adds an object that belongs to this one need not wait. No key ever changes.
-                    sql.push(" FOR NO KEY UPDATE");
-                }
+                    Some(Lock::Exclusive) if postgres => sql.push(" FOR NO KEY UPDATE"),
+                    // Not `FOR KEY SHARE`: that lets others change the object.
+                    Some(Lock::Shared) if postgres => sql.push(" FOR SHARE"),
+                    _ => &mut sql,
+                };
             }
             Op::Find(find) => {
                 sql.push("SELECT ").read(&find.of, find.fields.as_deref(), true)?.found(find, None, true)?;

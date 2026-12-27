@@ -21,7 +21,7 @@ pub mod secret_service;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// There is no key store here, or it does not answer.
+    /// There is no key store here, it does not answer, or it has no collection to keep anything in.
     #[error("{0}")]
     Unreachable(String),
     /// It is locked and was not unlocked, or it, or the person, refused.

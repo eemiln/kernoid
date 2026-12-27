@@ -54,7 +54,7 @@ assert_eq!(next.get::<String>("text")?, "tea");
 
 - **Operations.** `get`, `find`, `first`, `count` (up to a limit), `size` (the bytes of a field), `sum` (of an integer
   field), `insert` (says whether it did), `put`, `put_when`, `change`, `change_all`, `remove`, `remove_all`, `take`,
-  `lock`, `wake`. A `find` names the index it reads by (`collection.by("due")`; `.all()` is the primary key), comes in
+  `lock`, `lock_shared`, `wake`. A `find` names the index it reads by (`collection.by("due")`; `.all()` is the primary key), comes in
   that index's order and goes on after a place (`.after([…])`) – there is no `OFFSET`, no join, no `GROUP BY`.
 - **Conditions.** `.when(…)` on any operation. A comparison with an empty field does not hold; `empty` and `present` ask for
   that.
@@ -63,7 +63,8 @@ assert_eq!(next.get::<String>("text")?, "tea");
 - **Transactions.** `transaction!(db, isolation, |tx| { … })` does the block again when another transaction was in the way
   (`Error::Again`), so it does nothing outside the transaction. `Isolation::Serializable` holds for what was read and written;
   `Isolation::Locked` holds for objects read with `lock` or written – enough, and cheaper, where one object stands for the
-  rest.
+  rest. `lock_shared` holds an object that many decide on and few change: they hold it together, and who changes it waits
+  for all of them – in PostgreSQL for as long as new ones keep coming.
 - **A program's own transaction.** `db.lend(&mut transaction)` runs a part's operations in a transaction of sqlx the program
   began – its change and the part's happen together. In PostgreSQL a unique conflict inside does not break the
   transaction. In SQLite begin with `BEGIN IMMEDIATE`: one that begins by reading may be refused when it writes.
