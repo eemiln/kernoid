@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui' hide Size;
 
+import 'src/one_at_a_time.dart';
 import 'src/rust/api/pdf.dart';
 
 /// A drawn page for the engine.
@@ -47,12 +48,21 @@ void returnLargeMemoryAtOnce() {
   );
 }
 
-/// Gives the system back what was freed after drawing pages, which macOS otherwise keeps for some minutes.
-Future<void> returnFreedMemory() async {
-  if (!Platform.isMacOS) return;
-  await Isolate.run(() {
-    DynamicLibrary.process().lookupFunction<Size Function(Pointer<Void>, Size), int Function(Pointer<Void>, int)>(
-      'malloc_zone_pressure_relief',
-    )(nullptr, 0);
-  });
-}
+/// Gives the system back what was freed after drawing pages, beside the isolate that asks: macOS otherwise keeps it for some
+/// minutes, and glibc keeps small pieces until it needs them, more than 1 GB after a page that took as much as it may.
+/// Neither musl nor Android has `malloc_trim`.
+Future<void> returnFreedMemory() => _returning();
+
+final _returning = OneAtATime(() async {
+  if (Platform.isMacOS) {
+    await Isolate.run(() {
+      DynamicLibrary.process().lookupFunction<Size Function(Pointer<Void>, Size), int Function(Pointer<Void>, int)>(
+        'malloc_zone_pressure_relief',
+      )(nullptr, 0);
+    });
+  } else if (Platform.isLinux && DynamicLibrary.process().providesSymbol('malloc_trim')) {
+    await Isolate.run(() {
+      DynamicLibrary.process().lookupFunction<Int Function(Size), int Function(int)>('malloc_trim')(0);
+    });
+  }
+});
