@@ -14,6 +14,7 @@
   import { MAIL } from "../jmap.js";
   import { identities } from "../mail/model.js";
   import { factorLogin } from "../privacy/archive.js";
+  import { inPlace, loginFor, notInPlace } from "../e2e/kept.js";
   import { waysLeft } from "../e2e/ways.js";
   import KeepCode from "../ui/KeepCode.svelte";
   import { guardLeaving } from "../ui/leaving.js";
@@ -31,13 +32,11 @@
     importRecovered,
     lock,
     makeKey,
-    oldCodeNeeded,
     passkeyLabels,
     passkeysOf,
     refresh,
     removePasskey,
     setMail,
-    UNKNOWN,
     useCode,
     useKey,
     without,
@@ -49,8 +48,8 @@
   let kind = $state<"pqc" | "compatible">("pqc");
   /** A new recovery code, until the person has kept it or does not want it. */
   let shown = $state.raw<{ code: string; details: string[]; action: string; answer: (kept: boolean) => void } | undefined>();
-  /** What came of a code that was kept, where it is certain: it came to nothing, or it is the only one needed. */
-  let outcome = $state<"worthless" | "done" | undefined>();
+  /** What to do with the recovery codes, after one was kept. */
+  let said = $state<string | undefined>();
   /** The change a code is for is being made. */
   let saving = $state(false);
   let busy = $state(false);
@@ -60,7 +59,7 @@
   async function run(action: () => Promise<unknown>): Promise<void> {
     busy = true;
     error = undefined;
-    outcome = undefined;
+    said = undefined;
     try {
       await action();
     } catch (failure) {
@@ -84,35 +83,32 @@
     });
   }
 
-  /** Makes the change a kept code is for, and says what the codes are worth then: that one opens nothing is said only where it is
-   * certain. */
-  async function withCode(change: () => Promise<void>, replaces: boolean): Promise<void> {
+  /** Makes the change a kept code is for, and says to keep the codes, whatever came of it. */
+  async function withCode(change: () => Promise<void>): Promise<void> {
     saving = true;
     try {
       await change();
-      if (replaces && !oldCodeNeeded()) outcome = "done";
+      said = inPlace();
     } catch (failure) {
-      // `UNKNOWN` says itself what to do.
-      if (failure instanceof Error && failure.message === UNKNOWN) throw failure;
-      if (failure instanceof JmapError && ["loginRequired", "mfaRequired"].includes(failure.type)) {
-        const question =
-          failure.type === "loginRequired"
-            ? t("Log in again? Your login has grown too old: nothing was changed, and the code just shown opens nothing. You get another one.")
-            : t("Log in with the second factor? Without it nothing was changed, and the code just shown opens nothing. You get another one.");
+      said = notInPlace();
+      const login = loginFor(failure);
+      if (login) {
         saving = false;
-        if (!(await sure(question, t("Log in again"), { danger: false }))) return;
-      } else outcome = "worthless";
+        if (!(await sure(...login, { danger: false }))) return;
+      }
       throw failure;
     } finally {
       saving = false;
     }
+    // What the page shows of the keys is right only if they could be read since.
+    await refresh(jmap);
   }
 
   // While it is being made: who leaves now does not learn what became of it.
   $effect(() => {
     if (!saving) return undefined;
     return guardLeaving((target) => {
-      void sure(t("Leave? The change is still being made. Keep the new recovery code and the old one until you have seen here which one opens your key."), t("Leave")).then((yes) => {
+      void sure(t("Leave? The change is still being made. Keep the new recovery code, and any older one."), t("Leave")).then((yes) => {
         if (yes) window.location.hash = target;
       });
       return true;
@@ -138,7 +134,7 @@
     if (addresses.length === 0) addresses.push(jmap.session.username);
     const made = await makeKey(kind, [...new Set(addresses)]);
     if (!(await keep(made.code, now ? t("Replace my key") : t("Make my key"), oldCodes(true)))) return dropKey(made);
-    await withCode(() => useKey(jmap, made), now !== undefined);
+    await withCode(() => useKey(jmap, made));
   }
 
   /** What the codes from before open once there is a new one: for a new key, or for the one in use. */
@@ -148,14 +144,13 @@
     return [
       ...(open > 0 ? [newKey ? t("It opens your new key and the earlier ones that are unlocked here.") : t("It opens your key and the earlier ones that are unlocked here.")] : []),
       ...(shut > 0 ? [t("It does not open your earlier key that is not unlocked here. That one keeps its old recovery code: keep the old code, too.")] : []),
-      ...(shut === 0 && (open > 0 || !newKey) ? [t("Your old recovery code is not needed any more then. Keep it until this page says so.")] : []),
     ];
   }
 
   async function setIn(file: File): Promise<void> {
     await refresh(jmap);
     const code = await importRecovered(new Uint8Array(await file.arrayBuffer()));
-    if (await keep(code, t("Use this code"), oldCodes(false))) await withCode(() => useCode(jmap, code), true);
+    if (await keep(code, t("Use this code"), oldCodes(false))) await withCode(() => useCode(jmap, code));
   }
 
   async function takePasskey(label: string): Promise<void> {
@@ -227,7 +222,7 @@
       <KeepCode
         title={t("Your recovery code")}
         action={shown.action}
-        leave={[t("Do without this code? Nothing was changed, and the code opens nothing."), t("Do not use this code")]}
+        leave={[t("Do without this code? Your keys then stay as they are."), t("Do not use this code")]}
         onkept={() => shown?.answer(true)}
         onleave={() => shown?.answer(false)}
       >
@@ -320,8 +315,7 @@
         </details>
       {/if}
     {/if}
-    {#if outcome === "done"}<p class="notice" role="status">{t("Done. Your new recovery code opens your keys; the old one opens nothing any more.")}</p>{/if}
-    {#if outcome === "worthless"}<p class="notice">{t("Nothing was changed. The code just shown opens nothing: throw it away, and keep the old one.")}</p>{/if}
+    {#if said}<p class="notice" role="status">{said}</p>{/if}
     <Failure error={error ?? settingsLoad.error} />
   </section>
 {/if}

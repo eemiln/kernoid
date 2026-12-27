@@ -212,32 +212,18 @@ async function copyFor(id: string, code: string): Promise<KeyCopy> {
   return { protected: base64((await keyring()).protect(id, module.normalizeRecoveryCode(code))), salt: null };
 }
 
-/** Said when it is not known what became of a change. */
-export const UNKNOWN =
-  "It is not known whether the change was made: the connection broke off, or the server did not finish. Keep the new recovery code and the old one, and load the page again.";
-
-/** Errors with which the server says that it did not do what it was asked. Any other – an answer that never came, a login that
- * ended, a failure on the way – says nothing about that. */
-const REFUSED = new Set([
-  "stateMismatch", "loginRequired", "mfaRequired", "forbidden", "invalidProperties", "invalidPatch", "invalidArguments", "alreadyExists", "notFound", "overQuota", "tooLarge",
-]);
-
 /** Does `work`. An error is not taken for "nothing was done": a browser sends a request again whose connection broke off, and
  * the answer is then that to the second, which the first has made impossible. So the keys are read again, and `done` says what they
- * show. Where it is not done, only a refusal is final; a request that got no answer may still arrive, and ends with
- * `lost` – or as it did, where nobody has to keep or to throw away anything because of it. */
-async function certain(jmap: Jmap, work: () => Promise<unknown>, done: () => boolean, lost: string | null = UNKNOWN): Promise<void> {
+ * show. Where it is not done, or cannot be seen, the error is thrown; the change may be made all the same, later. */
+async function certain(jmap: Jmap, work: () => Promise<unknown>, done: () => boolean): Promise<void> {
   try {
     await work();
   } catch (failure) {
-    const unsure = lost === null ? failure : new Error(lost);
-    try {
-      await refresh(jmap);
-    } catch {
-      throw unsure;
-    }
-    if (done()) return;
-    throw failure instanceof JmapError && REFUSED.has(failure.type) ? failure : unsure;
+    const read = await refresh(jmap).then(
+      () => true,
+      () => false,
+    );
+    if (!read || !done()) throw failure;
   }
 }
 
@@ -255,7 +241,8 @@ export async function useKey(jmap: Jmap, made: NewKey): Promise<void> {
       () => e2e.keys.some((key) => key.id === made.id),
     );
   } catch (failure) {
-    if (!(failure instanceof Error && failure.message === UNKNOWN)) await dropKey(made);
+    // Should it be in use after all, its code opens it.
+    await dropKey(made);
     throw failure;
   }
   e2e.opened = [...(e2e.unlocked ? [e2e.unlocked] : []), ...e2e.opened];
@@ -272,9 +259,6 @@ async function earlierToo(jmap: Jmap, code: string): Promise<void> {
   await catchUp(jmap).catch(() => undefined);
 }
 
-/** Whether an old recovery code still opens a key: one that is not open here, or that the new code does not open yet. */
-export const oldCodeNeeded = (): boolean => e2e.behind.length > 0 || closed().some((key) => key.copies.recovery);
-
 /** The recovery code made last on this page, for as long as earlier keys wait for it. */
 let newest: string | undefined;
 
@@ -287,7 +271,7 @@ export async function catchUp(jmap: Jmap): Promise<void> {
   const missing = (): string[] => [...copies].filter(([id, copy]) => !has(id, "recovery", copy)).map(([id]) => id);
   const update = Object.fromEntries([...copies].map(([id, copy]) => [id, { "copies/recovery": copy }]));
   try {
-    await certain(jmap, () => change(jmap, { update }), () => missing().length === 0, null);
+    await certain(jmap, () => change(jmap, { update }), () => missing().length === 0);
   } catch (failure) {
     // Some may have been changed, and not others.
     e2e.behind = missing();
@@ -315,7 +299,7 @@ async function completeCopies(jmap: Jmap): Promise<void> {
   if (!key || e2e.unlocked !== key.id || key.copies.tenant) return;
   const copy = await tenantCopy(key.id);
   if (!copy) return;
-  await certain(jmap, () => change(jmap, { update: { [key.id]: { "copies/tenant": copy } } }), () => has(key.id, "tenant", copy), null);
+  await certain(jmap, () => change(jmap, { update: { [key.id]: { "copies/tenant": copy } } }), () => has(key.id, "tenant", copy));
   await refresh(jmap);
 }
 
@@ -420,7 +404,7 @@ export async function addPasskey(jmap: Jmap): Promise<void> {
   const copy = (id: string): KeyCopy => ({ protected: base64(keys.protect(id, secret)), salt: base64(salt) });
   const copies = [key.id, ...e2e.opened].map((id): [string, KeyCopy] => [id, copy(id)]);
   const update = Object.fromEntries(copies.map(([id, made]) => [id, { [`copies/${label}`]: made }]));
-  await certain(jmap, () => change(jmap, { update }), () => copies.every(([id, made]) => has(id, label, made)), null);
+  await certain(jmap, () => change(jmap, { update }), () => copies.every(([id, made]) => has(id, label, made)));
   await refresh(jmap);
 }
 
@@ -440,7 +424,7 @@ export function without(label: string, passkeys?: string[]): { lost: Key[]; byCo
 /** Takes a passkey's copies from every key, earlier ones, too. */
 export async function removePasskey(jmap: Jmap, label: string): Promise<void> {
   const update = Object.fromEntries(e2e.keys.filter((key) => key.copies[label]).map((key) => [key.id, { [`copies/${label}`]: null }]));
-  await certain(jmap, () => change(jmap, { update }), () => e2e.keys.every((key) => !key.copies[label]), null);
+  await certain(jmap, () => change(jmap, { update }), () => e2e.keys.every((key) => !key.copies[label]));
   await refresh(jmap);
 }
 
@@ -448,7 +432,7 @@ export async function removePasskey(jmap: Jmap, label: string): Promise<void> {
  * a key they cannot open. */
 export async function setMail(jmap: Jmap, on: boolean): Promise<void> {
   if (on && (!e2e.unlocked || e2e.unlocked !== current()?.id)) throw new JmapError("locked");
-  await certain(jmap, () => jmap.set([OPENPGP], "E2eSettings", own(jmap), { update: { singleton: { mail: on } } }), () => e2e.settings?.mail === on, null);
+  await certain(jmap, () => jmap.set([OPENPGP], "E2eSettings", own(jmap), { update: { singleton: { mail: on } } }), () => e2e.settings?.mail === on);
   await refresh(jmap);
 }
 

@@ -25,14 +25,12 @@ import {
   library,
   lock,
   makeKey,
-  oldCodeNeeded,
   OPENPGP,
   OTHER_KEY,
   passkeyHelps,
   refresh,
   removePasskey,
   setMail,
-  UNKNOWN,
   unlockedRing,
   unlockWithCode,
   unlockWithPasskey,
@@ -40,6 +38,11 @@ import {
   useKey,
   without,
 } from "../src/e2e/e2e.svelte.js";
+import { inPlace, loginFor, notInPlace } from "../src/e2e/kept.js";
+import encryption from "../src/account/Encryption.svelte?raw";
+import e2eSource from "../src/e2e/e2e.svelte.ts?raw";
+import kept from "../src/e2e/kept.ts?raw";
+import texts from "../src/i18n.ts?raw";
 import { beforeRemoval } from "../src/e2e/ways.js";
 import { explain, JmapError } from "../src/errors.js";
 import type { Jmap } from "../src/jmap.js";
@@ -65,6 +68,8 @@ function server() {
     offline: false,
     /** The browser sends a change again whose connection broke off: it gets the answer to the second, which is this or what the
      * server says. */
+    /** What happens once a change is made. */
+    after: undefined as (() => void) | undefined,
     twice: undefined as true | Error | undefined,
   };
   const version = () => JSON.stringify(state.keys);
@@ -100,6 +105,7 @@ function server() {
         else delete key.copies[path.slice("copies/".length)];
       }
     }
+    state.after?.();
     if (state.lose) throw new TypeError("Failed to fetch");
     return {};
   }
@@ -254,20 +260,19 @@ describe("replacing the key", () => {
     await unlockWithCode(code);
   });
 
-  it("says that it does not know, if it cannot ask either", async () => {
+  it("throws the error, if it cannot ask either", async () => {
     const { state, jmap } = server();
     await refresh(jmap);
     const made = await makeKey("compatible", ALICE);
     state.lose = state.offline = true;
-    await expect(useKey(jmap, made)).rejects.toThrow(UNKNOWN);
+    await expect(useKey(jmap, made)).rejects.toThrow("Failed to fetch");
   });
 
   it("does not take a request that never arrived for a new key", async () => {
     const { state, jmap } = server();
     await refresh(jmap);
     state.refuse = () => new TypeError("Failed to fetch");
-    // Nor for one that never will: it may still be on its way.
-    await expect(setup(jmap)).rejects.toThrow(UNKNOWN);
+    await expect(setup(jmap)).rejects.toThrow("Failed to fetch");
     expect(e2e.unlocked).toBeUndefined();
   });
 
@@ -404,21 +409,64 @@ describe("replacing the key", () => {
     },
   );
 
-  it.each([new TypeError("Failed to fetch"), new JmapError("unauthenticated"), new JmapError("serverFail"), new Error("502")])(
-    "says only of a refusal that nothing was changed (%s)",
-    async (failure) => {
-      const { state, jmap } = server();
-      await refresh(jmap);
-      await setup(jmap);
-      state.refuse = () => failure;
-      await expect(setup(jmap)).rejects.toThrow(UNKNOWN);
-      await expect(useCode(jmap, (await library()).recoveryCode())).rejects.toThrow(UNKNOWN);
-      state.refuse = () => new JmapError("forbidden");
-      await expect(setup(jmap)).rejects.toThrow("forbidden");
-    },
-  );
+  describe("says of no code that it is worth nothing", () => {
+    // In both languages; what is said of codes for logging in is another matter: the server does replace those.
+    const WORTHLESS = /opens? nothing|no longer opens?|not needed|throw|worthless|nothing (was|is) changed|öffne[tn]? (danach |dann )?(nichts|nicht mehr)|nicht mehr gebraucht|wertlos|werfen|wegwerfen|nichts geändert/i;
+    const faults: [string, (state: ReturnType<typeof server>["state"]) => void][] = [
+      ["no fault", () => undefined],
+      // F1: the change is made, and nothing can be read after it.
+      ["reading fails afterwards", (state) => (state.after = () => (state.offline = true))],
+      ["the answer is lost", (state) => (state.lose = true)],
+      ["the answer is lost, and reading fails", (state) => ((state.lose = true), (state.after = () => (state.offline = true)))],
+      ["sent twice", (state) => (state.twice = true)],
+      ["only the earlier copies fail", (state) => (state.refuse = (change) => (change.create ? undefined : new JmapError("serverFail")))],
+      ...["stateMismatch", "loginRequired", "mfaRequired", "forbidden", "alreadyExists", "serverFail", "unauthenticated"].flatMap((type): (typeof faults)[number][] => [
+        [`refused: ${type}`, (state) => (state.refuse = () => new JmapError(type))],
+        [`sent twice: ${type}`, (state) => (state.twice = new JmapError(type))],
+      ]),
+      ["never sent", (state) => (state.refuse = () => new TypeError("Failed to fetch"))],
+    ];
 
-  it("puts the code of a key set in from a file on the earlier keys that are open, and says whether the old one is needed", async () => {
+    it.each(faults)("%s", async (_name, fault) => {
+      for (const [open, earlier] of [[true, 1], [false, 1], [false, 0]] as const) {
+        for (const flow of ["replace", "set in"]) {
+          const { state, jmap } = server();
+          await lock();
+          await refresh(jmap);
+          for (let i = 0; i <= earlier; i++) await setup(jmap);
+          const armored = new TextEncoder().encode((await unlockedRing())!.exportSecret(current()!.id));
+          if (!open) await lock();
+          const said: string[] = [];
+          const change =
+            flow === "replace"
+              ? await makeKey("compatible", ALICE).then((made) => () => useKey(jmap, made))
+              : await importRecovered(armored).then((code) => () => useCode(jmap, code));
+          fault(state);
+          try {
+            await change();
+            said.push(inPlace());
+          } catch (failure) {
+            said.push(notInPlace(), ...(loginFor(failure) ?? []), explain(failure).text);
+          }
+          expect(said[0]).toMatch(/keep .*older one/i);
+          for (const text of said) expect(text).not.toMatch(WORTHLESS);
+        }
+      }
+    }, 60_000);
+
+    it("nor in any text of the page", () => {
+      const page = encryption + kept + e2eSource;
+      const used = [...page.matchAll(/(?:\bt\(|Error\(\s*|const \w+ =\s*)"([^"]+)"/g)].map((match) => match[1]!);
+      expect(used.length).toBeGreaterThan(50);
+      const about = used.filter((text) => WORTHLESS.test(text));
+      expect(about).toEqual([]);
+      const german = used.flatMap((text) => [...texts.matchAll(/^ {2}"?(.+?)"?: "(.*)",$/gm)].filter((line) => line[1] === text).map((line) => line[2]!));
+      expect(german.length).toBeGreaterThan(40);
+      expect(german.filter((text) => WORTHLESS.test(text))).toEqual([]);
+    });
+  });
+
+  it("puts the code of a key set in from a file on the earlier keys that are open", async () => {
     const { jmap } = server();
     await refresh(jmap);
     await setup(jmap);
@@ -429,12 +477,10 @@ describe("replacing the key", () => {
     await lock();
     let code = await importRecovered(armored);
     await useCode(jmap, code);
-    expect(oldCodeNeeded()).toBe(true);
     await unlockWithCode(both).catch(() => undefined);
     expect(e2e.opened).toEqual([first]);
     code = await importRecovered(armored);
     await useCode(jmap, code);
-    expect(oldCodeNeeded()).toBe(false);
     await lock();
     await unlockWithCode(code);
     expect(e2e.opened).toEqual([first]);
@@ -447,20 +493,20 @@ describe("replacing the key", () => {
     passkey();
     await refresh(jmap);
     await setup(jmap);
-    expect((await beforeRemoval(jmap)).details).toEqual([]);
+    expect(await beforeRemoval(jmap)).toMatchObject({ note: "", details: [] });
     await addPasskey(jmap);
     const id = current()!.id.slice(0, 16);
     const byCode = `The key ${id}… is then opened by its recovery code alone. Be sure that you have it.`;
     // The page has not read the keys yet.
     e2e.keys = [];
     const one = await beforeRemoval(jmap);
-    expect(one.details).toEqual(["It then unlocks none of your keys for end-to-end encryption either.", byCode]);
+    expect(one).toMatchObject({ note: "It then unlocks none of your keys for end-to-end encryption either.", details: [byCode] });
 
     // One of several: which one it was is known afterwards.
     passkey(["AQID", "BAUG"]);
     const several = await beforeRemoval(jmap);
-    expect(several.details[0]).toContain("cannot be told here");
-    expect(several.details[1]).toBe(byCode);
+    expect(several.note).toMatch(/cannot be told here. In that case:$/);
+    expect(several.details).toEqual([byCode]);
     passkey(["AQID"]);
     await several.after();
     expect(Object.keys(state.keys[0]!.copies).length).toBe(2);
@@ -473,10 +519,10 @@ describe("replacing the key", () => {
     await addPasskey(jmap);
     state.keys[0]!.copies["passkey:gone"] = { protected: "", salt: "" };
     delete state.keys[0]!.copies.recovery;
-    expect((await beforeRemoval(jmap)).details[1]).toContain("Nothing else opens your key");
+    expect((await beforeRemoval(jmap)).details[0]).toContain("Nothing else opens your key");
 
     state.offline = true;
-    expect((await beforeRemoval(jmap)).details[0]).toContain("could not be looked up");
+    expect((await beforeRemoval(jmap)).note).toContain("could not be looked up");
   });
 
   it("has mail encrypted only to a key that is open here", async () => {

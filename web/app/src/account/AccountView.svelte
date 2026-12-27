@@ -121,7 +121,8 @@
   /** A passkey may unlock the keys for end-to-end encryption, too: said before, and its copies of them go with it. */
   async function dropPasskey(passkey: { id: string; name: string }): Promise<string | undefined> {
     const keys = jmap && (await beforeRemoval(jmap));
-    if (!(await sure(t("Remove the passkey “{name}”? You can then no longer log in with it.", { name: passkey.name }), t("Remove"), { details: keys?.details ?? [] }))) return undefined;
+    const question = [t("Remove the passkey “{name}”? You can then no longer log in with it.", { name: passkey.name }), keys?.note ?? ""].join(" ").trim();
+    if (!(await sure(question, t("Remove"), { details: keys?.details ?? [] }))) return undefined;
     await client.removePasskey(passkey.id);
     // Without the passkey they open nothing; where they stay it is no harm.
     await keys?.after().catch(() => undefined);

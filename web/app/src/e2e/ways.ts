@@ -22,25 +22,24 @@ export function waysLeft({ lost, byCode }: { lost: Key[]; byCode: Key[] }): stri
 /** Before a passkey for logging in is removed from the account, which then unlocks no key either: what to say of that, and what
  * takes its copies away once it is gone. The server does not tell which of several passkeys has which copies: then it is said of
  * each that has some, and the one that was taken is known by its absence afterwards. */
-export async function beforeRemoval(jmap: Jmap): Promise<{ details: string[]; after: () => Promise<void> }> {
-  const nothing = { details: [], after: async () => undefined };
+export async function beforeRemoval(jmap: Jmap): Promise<{ note: string; details: string[]; after: () => Promise<void> }> {
+  const nothing = { note: "", details: [], after: async () => undefined };
   let before: string[];
   try {
     await refresh(jmap);
     if (!e2e.available || e2e.keys.every((key) => passkeysOf(key).length === 0)) return nothing;
     before = await passkeyLabels();
   } catch {
-    return { ...nothing, details: [t("It could not be looked up whether this passkey unlocks your keys for end-to-end encryption. If it does, be sure that you have your recovery code.")] };
+    return { ...nothing, note: t("It could not be looked up whether this passkey unlocks your keys for end-to-end encryption. If it does, be sure that you have your recovery code.") };
   }
   const having = before.filter((label) => e2e.keys.some((key) => key.copies[label]));
   if (having.length === 0) return nothing;
   const lines = having.flatMap((label) => waysLeft(without(label, before)));
-  const first =
-    before.length === 1
-      ? t("It then unlocks none of your keys for end-to-end encryption either.")
-      : t("If it is one that unlocks your keys for end-to-end encryption, it no longer does. Which one that is cannot be told here; in that case:");
+  const details = [...new Set(lines)];
+  const which = t("If it is one that unlocks your keys for end-to-end encryption, it no longer does. Which one that is cannot be told here.");
   return {
-    details: [first, ...new Set(lines)],
+    note: before.length === 1 ? t("It then unlocks none of your keys for end-to-end encryption either.") : details.length > 0 ? `${which} ${t("In that case:")}` : which,
+    details,
     after: async () => {
       const left = before.length === 1 ? [] : await passkeyLabels();
       for (const label of having) if (!left.includes(label)) await removePasskey(jmap, label);
