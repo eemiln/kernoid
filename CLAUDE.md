@@ -74,7 +74,7 @@ PKCE, the built-in client of the apps, the scope `urn:kernoid:data`, refresh (`o
 against a recording HTTP server (`tests/`).
 
 **The kit** (`kit/`, KPR 0008, 1) is a **Cargo workspace of its own** with one `Cargo.lock` – the SDK,
-`kernoid-pim`, `kernoid-mime`, `kernoid-codec` (binary encodings), `kernoid-http` (HTTP), `kernoid-markup` (markup), `kernoid-runtime` (what programs need to run, below), `kernoid-embed` (web apps in programs, below), `kernoid-dbus` (the session bus of Linux, below), the foundation (`kernoid-db`: the database interface with its adapters, below; KPR 0012: `kernoid-core` (with the feature `log` the event log of a space, `kernoid_core::log`), `-blob`, `-crypt` (with the feature `spaces` – on by default, on `seal` – the keys and streams of spaces, with `openpgp` the apps' OpenPGP, with `jose` and `cose` kernoid's one JOSE and COSE, with `pki` checking and issuing X.509, with `seal` kernoid's one sealing, `kernoid_crypt::seal`, with `secret` and `pkce` tokens, lookup hashes, comparing in constant time, keyed hashes, codes and PKCE), `-spaces` (a device's spaces: their store in SQLite and their synchronisation – local first, an outbox sent when the relay is reached, KPR 0012, 10 and 11); with
+`kernoid-pim`, `kernoid-mime`, `kernoid-codec` (binary encodings), `kernoid-http` (HTTP), `kernoid-markup` (markup), `kernoid-runtime` (what programs need to run, below), `kernoid-embed` (web apps in programs, below), `kernoid-dbus` (the session bus of Linux, below), `kernoid-desktop` (notifications, below), the foundation (`kernoid-db`: the database interface with its adapters, below; KPR 0012: `kernoid-core` (with the feature `log` the event log of a space, `kernoid_core::log`), `-blob`, `-crypt` (with the feature `spaces` – on by default, on `seal` – the keys and streams of spaces, with `openpgp` the apps' OpenPGP, with `jose` and `cose` kernoid's one JOSE and COSE, with `pki` checking and issuing X.509, with `seal` kernoid's one sealing, `kernoid_crypt::seal`, with `secret` and `pkce` tokens, lookup hashes, comparing in constant time, keyed hashes, codes and PKCE), `-spaces` (a device's spaces: their store in SQLite and their synchronisation – local first, an outbox sent when the relay is reached, KPR 0012, 10 and 11); with
 `vault` vaults on spaces, with `wasm` their web build), the building blocks for programs (KPR 0008: `kernoid-proof`, `kernoid-access`, `kernoid-search`, `kernoid-jobs`, `kernoid-privacy`) and the Flutter packages of `kit/flutter/` (KPR 0008, `kit/flutter/README.md`; not Cargo
 members – the bridge's crate `kit/flutter/kernoid_bridge/rust` is a workspace of its own on the kit by path, with its own
 lock and `deny.toml`): everything apps use, all MIT. The server takes the
@@ -241,9 +241,15 @@ macro. A crate of its own and not a feature of `kernoid-runtime`: it is a build 
 
 `kit/dbus` (MIT) is `kernoid-dbus`, kernoid's one D-Bus client, written from the specification, blocking, on the standard
 library: values and messages (`wire`), the session bus with calls and signals (`Bus`; `Sender` for other threads), objects of
-one's own (`Object`, `Bus::serve`), answered whenever the bus waits. kernoid-crypt's key store is built on it. No system bus,
+one's own (`Object`, `Bus::serve`), answered whenever the bus waits. kernoid-crypt's key store and kernoid-desktop are built on it. No system bus,
 no file descriptors. Its tests on a real bus run with `KERNOID_TEST_SESSION_BUS=1` (`dbus-run-session -- cargo test`; CI's job
 `kit`), the key store's against a Secret Service with `KERNOID_TEST_SECRET_SERVICE=1`.
+
+`kit/desktop` (MIT) is `kernoid-desktop`, what programs without a window toolkit want of the desktop: `Notification`. Linux
+over kernoid-dbus; macOS (UserNotifications by message, on objc2) and Windows (windows-sys) are in `kit/desktop/ffi`,
+`kernoid-desktop-ffi`, the only unsafe code, every block with what it relies on.
+OPEN: neither crate is published yet – kernoid-desktop needs the other, and a crate at a foreign boundary does not go to
+crates.io.
 
 `kit/http` (MIT) is `kernoid-http`, kernoid's one HTTP client, written from RFC 9110 and RFC 9112 on tokio and rustls:
 HTTP/1.1 only, strict framing (`wire.rs`, sans I/O), bodies streamed both ways, a watched keep-alive pool, time limits,

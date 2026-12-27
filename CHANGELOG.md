@@ -24,6 +24,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - **`kernoid-dbus`** (kit, MIT): the D-Bus client of kernoid's key store as a crate of its own, in place of `zbus` and the
   like: the session bus, calls, signals, and objects that others call; blocking, without unsafe code. New in it: every type
   but file descriptors, and answers to `Properties`, `Introspectable` and `Peer`.
+- **`kernoid-desktop`** (kit, MIT), notifications: `Notification` through `org.freedesktop.Notifications` on Linux,
+  UserNotifications on macOS (programs in an app bundle) and the notification area of Windows, in place of `notify-rust`.
+  The interfaces of macOS and Windows are in `kernoid-desktop-ffi`. Neither crate is on crates.io yet.
 
 ### Changed
 

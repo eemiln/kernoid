@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# What a program without a window toolkit wants of the desktop. In the kit (MIT): for kernoid's programs and those built on
+# kernoid. Linux is spoken to over D-Bus (kernoid-dbus); the interfaces of macOS and Windows have no safe form and are in
+# kernoid-desktop-ffi, so that this crate forbids unsafe code.
+[package]
+name = "kernoid-desktop"
+description = "The desktop for programs of any kind: notifications on Linux, macOS and Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["desktop", "tray", "menu-bar", "notifications", "kernoid"]
+categories = ["gui", "os"]
+exclude = ["tests/"]
+# OPEN: it needs kernoid-desktop-ffi on macOS and Windows, and crates at a foreign boundary do not go to crates.io. Until the
+# maintainer has decided how the two are published, neither is.
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2.0.21"
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+kernoid-desktop-ffi = { version = "0.11.0", path = "ffi" }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+kernoid-dbus = { version = "0.11.0", path = "../dbus" }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dev-dependencies]
+kernoid-dbus = { version = "0.11.0", path = "../dbus" }

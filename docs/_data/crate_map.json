@@ -1113,6 +1113,59 @@
    "kprs": []
   },
   {
+   "name": "kernoid-desktop",
+   "layer": "kit",
+   "area": "apps",
+   "licence": "MIT",
+   "description": "The desktop for programs of any kind: notifications on Linux, macOS and Windows",
+   "path": "kit/desktop",
+   "default": [],
+   "features": [],
+   "depends": [
+    "kernoid-dbus",
+    "kernoid-desktop-ffi"
+   ],
+   "optional": [],
+   "external": [
+    {
+     "name": "thiserror",
+     "optional": false
+    }
+   ],
+   "kprs": []
+  },
+  {
+   "name": "kernoid-desktop-ffi",
+   "layer": "kit",
+   "area": "apps",
+   "licence": "MIT",
+   "description": "The interfaces of macOS and Windows that kernoid-desktop is built on",
+   "path": "kit/desktop/ffi",
+   "default": [],
+   "features": [],
+   "depends": [],
+   "optional": [],
+   "external": [
+    {
+     "name": "block2",
+     "optional": false
+    },
+    {
+     "name": "objc2",
+     "optional": false
+    },
+    {
+     "name": "objc2-foundation",
+     "optional": false
+    },
+    {
+     "name": "windows-sys",
+     "optional": false
+    }
+   ],
+   "kprs": []
+  },
+  {
    "name": "kernoid-embed",
    "layer": "kit",
    "area": "blocks",

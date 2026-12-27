@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# The desktop interfaces of macOS (UserNotifications) and Windows (the shell's notification area) behind safe
+# functions, for kernoid-desktop alone. Everything that is not a call of the system is there. Empty on other systems.
+[package]
+name = "kernoid-desktop-ffi"
+description = "The interfaces of macOS and Windows that kernoid-desktop is built on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# A crate at a foreign boundary; see kernoid-desktop's Cargo.toml.
+publish = false
+
+# The kit's lints, but `unsafe_code` allowed instead of forbidden: UserNotifications is Objective-C and the notification area a C
+# interface, neither with a safe form. Every unsafe block says what it relies on (`undocumented_unsafe_blocks`).
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+# Descriptions of the systems' interfaces: Objective-C's runtime and Foundation (MIT, Zlib OR Apache-2.0 OR MIT), Win32
+# (MIT OR Apache-2.0). UserNotifications is called by message, without a crate for it.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.4"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
