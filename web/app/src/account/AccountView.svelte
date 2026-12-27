@@ -4,6 +4,8 @@
 <script lang="ts">
   import type { KernoidError } from "@kernoid/sdk";
   import { Check, Copy, ImageUp, Trash2 } from "../ui/icons.js";
+  import KeepCode from "../ui/KeepCode.svelte";
+  import { sure } from "../ui/sure.svelte.js";
   import Icon from "../ui/Icon.svelte";
 
   import { emptyText, loaded, useJmap } from "../app.svelte.js";
@@ -100,6 +102,18 @@
     } finally {
       busy = false;
     }
+  }
+
+  /** The server puts new recovery codes in place of the earlier ones as it makes them. */
+  async function newCodes(): Promise<undefined> {
+    if ((factors.value?.recovery_codes_left ?? 0) > 0 && !(await sure(t("Make new recovery codes? The earlier ones stop working at once."), t("Make new recovery codes")))) return undefined;
+    codes = await client.generateRecoveryCodes();
+    return undefined;
+  }
+
+  function codesKept(): void {
+    codes = undefined;
+    void factors.refetch();
   }
 
   /** Whether there are app passwords, or it is not known. */
@@ -482,30 +496,26 @@
 
     <section>
       <h2>{t("Recovery codes")}</h2>
+      <p class="muted">{t("{count} left.", { count: factors.value?.recovery_codes_left ?? 0 })}</p>
+      <button type="button" disabled={busy} onclick={() => void run(newCodes)}>
+        {t("Make new recovery codes")}
+      </button>
       {#if codes}
-        <div class="stack">
+        <KeepCode
+          title={t("Recovery codes")}
+          action={t("Done")}
+          leave={[t("Close? These codes are not shown again, and the earlier ones no longer work."), t("Close")]}
+          cancel={t("Close")}
+          onkept={codesKept}
+          onleave={codesKept}
+        >
           <p>{t("If you lose your devices, each of these codes lets you log in once. Keep them somewhere safe – they are shown only now.")}</p>
           <ol class="codes">
             {#each codes as code (code)}
               <li>{code}</li>
             {/each}
           </ol>
-          <button
-            type="button"
-            class="primary"
-            onclick={() => {
-              codes = undefined;
-              void factors.refetch();
-            }}
-          >
-            {t("I have saved them")}
-          </button>
-        </div>
-      {:else}
-        <p class="muted">{t("{count} left.", { count: factors.value?.recovery_codes_left ?? 0 })}</p>
-        <button type="button" disabled={busy} onclick={() => run(async () => ((codes = await client.generateRecoveryCodes()), undefined))}>
-          {t("Make new recovery codes")}
-        </button>
+        </KeepCode>
       {/if}
     </section>
 
