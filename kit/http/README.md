@@ -41,6 +41,8 @@ println!("{}: {} bytes", answer.status(), answer.bytes(1 << 20).await?.len());
   and no URL that itself names a private address or `localhost`. No SOCKS.
 - **TLS** 1.2 and 1.3 by rustls on AWS-LC, the post-quantum key exchange X25519MLKEM768 preferred, certificates checked
   by the operating system (rustls-platform-verifier) – or a `rustls::ClientConfig` of one's own.
+- **Without an async runtime**: `blocking::Client` (feature `blocking`) sends the same requests, and each call waits. Its
+  answers are read piece by piece – a download shows its progress and stops when asked – or as a `std::io::Read`.
 
 What it does not do: HTTP/2 and HTTP/3 (no peer of kernoid needs them; Apple's APNs would), compressed answers (it asks
 for none and hands on what comes), cookies, `Referer`, upgrades (WebSocket).

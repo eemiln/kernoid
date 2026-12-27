@@ -236,7 +236,7 @@ events, never this.
 `kit/http` (MIT) is `kernoid-http`, kernoid's one HTTP client, written from RFC 9110 and RFC 9112 on tokio and rustls:
 HTTP/1.1 only, strict framing (`wire.rs`, sans I/O), bodies streamed both ways, a watched keep-alive pool, time limits,
 redirects only when asked for and never with credentials to another origin, the environment's proxies (`CONNECT`), JSON
-with the feature `json`. `Client::builder().public_only(true)` and `is_public` are the one rule for requests to where
+with the feature `json`, `blocking::Client` for programs without a runtime (feature `blocking`). `Client::builder().public_only(true)` and `is_public` are the one rule for requests to where
 someone else says (server-side request forgery) – kernoid-auth's `outbound` sets it for the server (`Reach`: private
 addresses too, or through a proxy trusted to filter what names resolve to, `trust_proxy`); do not write another. No other HTTP client in any workspace (hyper is axum's and the operator's kube's). OPEN: APNs speaks only
 HTTP/2 (KPR 0019); its client comes with it.
@@ -626,7 +626,7 @@ pinned by commit, CI on Linux and macOS. Where kernoid deviates, it has a reason
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets && cargo test   # tests need DATABASE_URL, see README
-(cd kit && ../scripts/kit-check.sh && cargo fmt --check && cargo clippy --locked --all-targets --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown && cargo clippy --locked -p kernoid-db --all-features --all-targets && KERNOID_TEST_DATABASE_URL=$DATABASE_URL cargo test --locked -p kernoid-db --all-features && cargo test --locked --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown && crypt/scripts/build-wasm-e2e.sh)
+(cd kit && ../scripts/kit-check.sh && cargo fmt --check && cargo clippy --locked --all-targets --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown && cargo clippy --locked -p kernoid-db --all-features --all-targets && KERNOID_TEST_DATABASE_URL=$DATABASE_URL cargo test --locked -p kernoid-db --all-features && cargo clippy --locked -p kernoid-runtime -p kernoid-http --all-features --all-targets && cargo test --locked -p kernoid-runtime -p kernoid-http --all-features && cargo test --locked --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown && crypt/scripts/build-wasm-e2e.sh)
 cargo clippy -p kernoid-platform --all-features --all-targets && cargo test -p kernoid-platform --all-features   # jobs in SQLite, too
 (cd kit/ts && pnpm install && pnpm run check && pnpm test && pnpm run check-package)  # the TypeScript SDK and its example
 (cd kit/flutter/kernoid_sdk && flutter pub get && flutter analyze && flutter test && tool/check_package.sh && cd example && flutter test)   # the Flutter SDK

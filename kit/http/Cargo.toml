@@ -20,6 +20,8 @@ workspace = true
 [features]
 # JSON bodies: `RequestBuilder::json`, `Response::json`.
 json = ["dep:serde", "dep:serde_json"]
+# For programs without an async runtime: a client whose calls wait (`blocking`).
+blocking = []
 
 [dependencies]
 bytes = "1.11.0"

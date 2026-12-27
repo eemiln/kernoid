@@ -1228,6 +1228,11 @@
    "default": [],
    "features": [
     {
+     "name": "blocking",
+     "enables": [],
+     "note": "For programs without an async runtime: a client whose calls wait (`blocking`)."
+    },
+    {
      "name": "json",
      "enables": [],
      "note": "JSON bodies: `RequestBuilder::json`, `Response::json`."

@@ -2,6 +2,8 @@
 #![doc = include_str!("../README.md")]
 
 mod address;
+#[cfg(feature = "blocking")]
+pub mod blocking;
 mod client;
 mod conn;
 mod error;

@@ -1064,3 +1064,127 @@ async fn real_servers() {
         assert_eq!(text(&client, refused).await.unwrap_err().kind(), Kind::Tls, "{refused}");
     }
 }
+
+// ---- Without an async runtime (feature `blocking`) ----
+
+#[cfg(feature = "blocking")]
+mod blocking {
+    use std::io::Read;
+
+    use super::*;
+    use crate::blocking;
+
+    /// A server with a runtime of its own, and the waiting client.
+    fn with<F: Future<Output = SocketAddr>>(server: F) -> (tokio::runtime::Runtime, String, blocking::Client) {
+        let servers = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let url = format!("http://{}/", servers.block_on(server));
+        (servers, url, blocking::Client::new(plain()).unwrap())
+    }
+
+    #[test]
+    fn requests_wait_and_keep_their_connection() {
+        let (_servers, url, client) = with(numbering());
+        for _ in 0..3 {
+            assert_eq!(client.get(&url).send().unwrap().text(LIMIT).unwrap(), "0");
+            // Between two calls nothing runs.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // A short answer that nobody reads gives its connection back, too.
+        drop(client.get(&url).send().unwrap());
+        assert_eq!(client.get(&url).send().unwrap().text(LIMIT).unwrap(), "0");
+    }
+
+    #[test]
+    fn every_method_and_what_goes_with_it() {
+        let (_servers, url, client) = with(server(|_, mut stream| async move {
+            while let Some((head, body)) = request(&mut stream).await {
+                say(&mut stream, &answer(&format!("{head}{body}"))).await;
+            }
+        }));
+        let text = |request: blocking::RequestBuilder| request.send().unwrap().text(LIMIT).unwrap();
+        let sent = text(client.post(&url).bearer_auth("t").header("x-a", "1").form(&[("a", "b c")]));
+        assert!(sent.starts_with("POST / ") && sent.contains("authorization: Bearer t\r\n"), "{sent}");
+        assert!(sent.contains("x-a: 1\r\n") && sent.ends_with("a=b+c"), "{sent}");
+        assert!(text(client.put(&url).basic_auth("u", "p").body("x")).starts_with("PUT / "));
+        assert!(text(client.patch(&url)).starts_with("PATCH / "));
+        assert!(text(client.delete(&url)).starts_with("DELETE / "));
+        assert_eq!(client.get("ftp://x/").send().unwrap_err().kind(), Kind::Request);
+    }
+
+    #[test]
+    fn a_body_as_it_comes() {
+        const LENGTH: usize = 300_000;
+        let body: String = (0..LENGTH).map(|at| char::from(b'a' + (at % 23) as u8)).collect();
+        let (_servers, url, client) = with(says(answer(&body)));
+        // As pieces, with what has come so far.
+        let mut answer = client.get(&url).send().unwrap();
+        assert_eq!(answer.content_length(), Some(LENGTH as u64));
+        let (mut read, mut pieces) = (Vec::new(), 0);
+        while let Some(piece) = answer.chunk().unwrap() {
+            read.extend_from_slice(&piece);
+            pieces += 1;
+        }
+        assert!(read == body.as_bytes() && pieces > 1);
+        // As a reader, and the pieces after what it handed on.
+        let mut answer = client.get(&url).send().unwrap();
+        let mut start = [0; 10];
+        answer.read_exact(&mut start).unwrap();
+        assert_eq!(start, body.as_bytes()[..10]);
+        let next = answer.chunk().unwrap().unwrap();
+        assert!(body.as_bytes()[10..].starts_with(&next));
+        let mut rest = Vec::new();
+        answer.read_to_end(&mut rest).unwrap();
+        assert!(rest == body.as_bytes()[10 + next.len()..]);
+        assert_eq!(client.get(&url).send().unwrap().bytes(10).unwrap_err().kind(), Kind::TooLarge);
+    }
+
+    #[test]
+    fn what_fails_while_reading() {
+        let (_servers, url, client) = with(says("HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nshort"));
+        let mut read = Vec::new();
+        client.get(&url).send().unwrap().read_to_end(&mut read).unwrap_err();
+        assert_eq!(read, b"short");
+
+        let (_servers, url, _) = with(server(|_, mut stream| async move {
+            request(&mut stream).await;
+            say(&mut stream, "HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nshort").await;
+            sleep(Duration::from_secs(20)).await;
+        }));
+        let patient = super::client(|builder| builder.read_timeout(Duration::from_millis(100)));
+        let error =
+            blocking::Client::new(patient).unwrap().get(&url).send().unwrap().read_to_end(&mut read).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+
+        let (_servers, url, client) = with(says("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n"));
+        let answer = client.get(&url).send().unwrap();
+        assert_eq!(answer.status().as_u16(), 404);
+        assert_eq!(answer.error_for_status().unwrap_err().kind(), Kind::Status);
+    }
+
+    #[test]
+    fn threads_share_a_client() {
+        let (_servers, url, client) = with(server(|number, mut stream| async move {
+            while request(&mut stream).await.is_some() {
+                sleep(Duration::from_millis(100)).await;
+                say(&mut stream, &answer(&number.to_string())).await;
+            }
+        }));
+        let begun = std::time::Instant::now();
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let (client, url) = (client.clone(), url.clone());
+                std::thread::spawn(move || client.get(&url).send().unwrap().text(LIMIT).unwrap())
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert!(begun.elapsed() < Duration::from_millis(700), "side by side");
+    }
+
+    /// A program that does have a runtime may hold and drop one.
+    #[tokio::test]
+    async fn dropped_on_a_runtime() {
+        drop(blocking::Client::new(plain()).unwrap());
+    }
+}

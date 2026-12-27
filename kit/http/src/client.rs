@@ -361,6 +361,14 @@ impl Client {
         self.request(Method::PUT, url)
     }
 
+    pub fn patch(&self, url: impl IntoUrl) -> RequestBuilder {
+        self.request(Method::PATCH, url)
+    }
+
+    pub fn delete(&self, url: impl IntoUrl) -> RequestBuilder {
+        self.request(Method::DELETE, url)
+    }
+
     #[cfg(test)]
     pub(crate) fn idle(&self) -> usize {
         self.inner.pool.len()

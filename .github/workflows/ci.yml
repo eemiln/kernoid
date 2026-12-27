@@ -324,6 +324,9 @@ jobs:
       - run: cargo fmt --check
       # The SDK's sync and search's sources are features; no crate of the kit turns them on.
       - run: cargo clippy --locked --all-targets --features kernoid-client/peer,kernoid-client/collections,kernoid-client/credentials,kernoid-credentials/mdoc,kernoid-search/vault,kernoid-search/mail,kernoid-markup/markdown
+      # What programs outside kernoid take, too: features no crate of the kit turns on.
+      - run: cargo clippy --locked -p kernoid-runtime -p kernoid-http --all-features --all-targets
+      - run: cargo test --locked -p kernoid-runtime -p kernoid-http --all-features
       - run: cargo clippy --locked -p kernoid-crypt --target wasm32-unknown-unknown --no-default-features --features openpgp-wasm
       # A program in WebAssembly without a browser brings its own random numbers: no feature but `openpgp-wasm` chooses.
       - run: cargo check --locked -p kernoid-crypt --target wasm32-unknown-unknown --no-default-features --features seal,secret,spaces

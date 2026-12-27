@@ -24,6 +24,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   names a subcommand.
 - **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context.
   `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
+- **kernoid-http:** the feature `blocking` with `blocking::Client` for programs without an async runtime; its answers are
+  read piece by piece or as a `std::io::Read`. New on both clients: `patch` and `delete`.
 
 ### Changed
 
