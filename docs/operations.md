@@ -299,6 +299,7 @@ end with the login:
 | public links to files | the event `account.file_link_added` in the audit log; in the web app, Link at the file or folder |
 | the vacation response, which can answer everyone who writes | the account page |
 | the address new mail comes from, and the names given to mailboxes | the mail settings on the account page |
+| encryption of mail on arrival, switched on or off | Encryption on the account page; the event `account.mail_e2e_set` |
 | an OpenPGP key that others encrypt to | Encryption on the account page; the events `account.openpgp_key_added` and `…_retired`; [below](#an-openpgp-key-that-is-not-the-persons) |
 | which notifications go where | the notification settings |
 | mail sent, drafts, invitations and events in the calendar | the mailboxes and calendars |
@@ -339,13 +340,18 @@ who gets a passkey or recovery code of the person as well; a way to make all of 
 
 Once an account had an OpenPGP key, only the person logged in with the browser replaces or retires it: with a login of the last 15
 minutes, and with the second factor if the account has one. What opens the key – its protected copies – is changed only in
-a session of the browser, too. Apps and app passwords get `forbidden`. They can still make the **first** key of an account that never had
-one; so a key on the account page of somebody who made none is a sign, too.
+a session of the browser, too. Apps and app passwords get `forbidden`. The same goes for switching encryption of mail on arrival on or off.
+
+**What an app can still do:** make the **first** key of an account that never had one. Others then encrypt to a key whose
+secret the person may not have. The app cannot switch encryption of incoming mail on with it, but the person can, on the account page, and
+would not be able to read what comes in from then on. So a key on the account page of somebody who made none is a sign: they
+replace it, as below, before they switch anything on. There is no earlier key to open then.
 
 A key that was replaced before the update stays replaced. The person notices when their recovery code or passkey does not
 unlock the key; the web app says so if the code opens an earlier key. The audit log has the event
 `account.openpgp_key_added` with the fingerprint and, for keys made since the update, under `login` what whoever made it was logged in
-with: `session`, `app` with its application, `app_password` with its id, or `password`.
+with: `session`, `app` with its application, `app_password` with its id, or `password`. `account.mail_e2e_set` says the same of
+encryption of mail switched on or off; before the update an app's login could do that, too.
 
 The way back, by the person:
 

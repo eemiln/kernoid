@@ -1085,6 +1085,20 @@ impl Keys {
         self.change(login, key, json!({ "retired": true })).await
     }
 
+    /// Switches encryption of mail on arrival; the type of the refusal, if it is one.
+    async fn encrypt_mail(&self, login: &str, on: bool) -> Result<(), String> {
+        let set = self.call(login, "E2eSettings/set", json!({ "update": { "singleton": { "mail": on } } })).await;
+        match set["notUpdated"]["singleton"]["type"].as_str() {
+            Some(refusal) => Err(refusal.to_owned()),
+            None => Ok(()),
+        }
+    }
+
+    async fn encrypts_mail(&self, login: &str) -> bool {
+        let get = self.call(login, "E2eSettings/get", json!({ "ids": null })).await;
+        get["list"][0]["mail"].as_bool().unwrap()
+    }
+
     /// The key others encrypt to.
     async fn in_use(&self, login: &str) -> Option<String> {
         let lookup = self.call(login, "OpenPgpKey/lookup", json!({ "emails": ["alice@firma.de"] })).await;
@@ -1201,4 +1215,44 @@ async fn a_key_is_replaced_in_a_recent_session(pool: PgPool) {
     assert_eq!(keys.in_use(&recent).await.as_ref(), Some(&second));
     keys.retire(&recent, &second).await.unwrap();
     assert_eq!(keys.in_use(&recent).await, None);
+}
+
+/// With a first key of its own, an app that could would make the mail that comes in unreadable to its person.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_apps_login_does_not_switch_encryption_of_mail_on(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    keys.make(&token).await.unwrap();
+    let mut answers = Vec::new();
+    for login in [&token, &app_password, &basic("alice@firma.de", PASSWORD)] {
+        answers.push((keys.encrypt_mail(login, true).await, keys.encrypts_mail(login).await));
+    }
+    assert_eq!(answers, vec![(Err("forbidden".into()), false); 3]);
+}
+
+/// Nor off: mail that comes in would be stored readable without its person noticing.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_apps_login_does_not_switch_encryption_of_mail_off(pool: PgPool) {
+    let (keys, app_password) = Keys::new(&pool).await;
+    let (token, _) = access_token(&pool, "data", &["urn:kernoid:data"]).await;
+    let session = keys.session().await;
+    keys.make(&session).await.unwrap();
+    let mut answers = Vec::new();
+    for login in [&token, &app_password, &basic("alice@firma.de", PASSWORD)] {
+        keys.encrypt_mail(&session, true).await.unwrap();
+        answers.push((keys.encrypt_mail(login, false).await, keys.encrypts_mail(login).await));
+    }
+    assert_eq!(answers, vec![(Err("forbidden".into()), true); 3]);
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_session_of_any_age_switches_encryption_of_mail(pool: PgPool) {
+    let (keys, _) = Keys::new(&pool).await;
+    let session = keys.session().await;
+    keys.make(&session).await.unwrap();
+    sessions_age(&pool).await;
+    for on in [true, false] {
+        keys.encrypt_mail(&session, on).await.unwrap();
+        assert_eq!(keys.encrypts_mail(&session).await, on);
+    }
 }

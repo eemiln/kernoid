@@ -120,7 +120,10 @@ with its tenant's policy are the singleton `E2eSettings` (`/get`, `/set` of `mai
 ### 5.1 The setting
 
 An account switches end-to-end encrypted mail on; the tenant's policy may forbid or require it (section 8). It needs
-a key (section 4).
+a key (section 4). Switching it on or off takes a session, of any age, as the copies of the key do (4.3): an application's
+token, an app password or the password given by a program gets `forbidden`. Switched off by an app, mail would be stored readable
+without the person noticing; switched on with a first key the app made, it would be lost to them. The event `account.mail_e2e_set`
+says what whoever switched it was logged in with (`login`).
 
 | | Off | On |
 |---|---|---|

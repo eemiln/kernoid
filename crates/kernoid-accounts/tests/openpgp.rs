@@ -90,7 +90,7 @@ async fn keys_are_added_retired_and_published(pool: PgPool) {
     ));
 
     // Mail encryption needs a key; a new key retires the old one, which is no longer published.
-    identity.set_mail_e2e(alice, true, WHO).await.unwrap();
+    identity.set_mail_e2e(alice, true, login, WHO).await.unwrap();
     assert!(identity.e2e_settings(alice).await.unwrap().mail);
     let second = identity
         .add_openpgp_key(alice, &public(Kind::Compatible, &["alice@firma.de"]), vec![copy("recovery")], login, WHO)
@@ -110,7 +110,7 @@ async fn keys_are_added_retired_and_published(pool: PgPool) {
     assert!(identity.published_key(instance, &address("alice@firma.de")).await.unwrap().is_none());
     assert!(identity.wkd_keys("firma.de", "alice").await.unwrap().is_empty());
     assert!(matches!(
-        identity.set_mail_e2e(alice, true, WHO).await.map_err(IdentityError::into_cause),
+        identity.set_mail_e2e(alice, true, login, WHO).await.map_err(IdentityError::into_cause),
         Err(IdentityError::Refused(_))
     ));
 }
@@ -128,15 +128,15 @@ async fn the_tenant_allows_requires_forbids_and_recovers(pool: PgPool) {
     let forbidden = E2ePolicy { mail: E2eRule::Forbidden, ..E2ePolicy::default() };
     identity.set_e2e_policy(tenant, forbidden, WHO).await.unwrap();
     assert!(matches!(
-        identity.set_mail_e2e(bob, true, WHO).await.map_err(IdentityError::into_cause),
+        identity.set_mail_e2e(bob, true, login, WHO).await.map_err(IdentityError::into_cause),
         Err(IdentityError::Refused(_))
     ));
 
     let required = E2ePolicy { mail: E2eRule::Required, ..E2ePolicy::default() };
     identity.set_e2e_policy(tenant, required, WHO).await.unwrap();
-    identity.set_mail_e2e(bob, true, WHO).await.unwrap();
+    identity.set_mail_e2e(bob, true, login, WHO).await.unwrap();
     assert!(matches!(
-        identity.set_mail_e2e(bob, false, WHO).await.map_err(IdentityError::into_cause),
+        identity.set_mail_e2e(bob, false, login, WHO).await.map_err(IdentityError::into_cause),
         Err(IdentityError::Refused(_))
     ));
 
@@ -170,7 +170,8 @@ async fn the_tenant_allows_requires_forbids_and_recovers(pool: PgPool) {
 async fn log(pool: &PgPool) -> Vec<(String, serde_json::Value)> {
     #[allow(clippy::disallowed_methods, reason = "only this test reads it so")]
     let events = sqlx::query_as::<_, (String, serde_json::Value)>(
-        "SELECT event_type, payload FROM events WHERE event_type IN ('account.openpgp_key_added', 'account.openpgp_key_retired')
+        "SELECT event_type, payload FROM events WHERE event_type IN ('account.openpgp_key_added', 'account.openpgp_key_retired',
+                              'account.mail_e2e_set')
          ORDER BY position",
     )
     .fetch_all(pool)
@@ -205,11 +206,20 @@ async fn a_key_that_follows_another_needs_a_recent_session_of_its_account(pool: 
     assert!(matches!(add(Some(&foreign)).await, Err(IdentityError::InvalidSession)));
 
     let second = add(Some(&own)).await.unwrap();
+    for login in &others {
+        let set = identity.set_mail_e2e(alice, true, login.as_ref(), WHO).await;
+        assert!(matches!(set, Err(IdentityError::SessionRequired)), "{login:?}");
+    }
+    for on in [true, false, true] {
+        identity.set_mail_e2e(alice, on, Some(&own), WHO).await.unwrap();
+    }
+    // Without a key in use mail is not encrypted either.
     identity.retire_openpgp_key(alice, &second, Some(&own), WHO).await.unwrap();
     // With none in use, too.
     assert!(matches!(add(Some(&others[1].clone().unwrap())).await, Err(IdentityError::SessionRequired)));
 
     let (added, retired) = ("account.openpgp_key_added".to_owned(), "account.openpgp_key_retired".to_owned());
+    let set = "account.mail_e2e_set".to_owned();
     let session = serde_json::json!({ "kind": "session" });
     assert_eq!(
         log(&pool).await,
@@ -217,7 +227,11 @@ async fn a_key_that_follows_another_needs_a_recent_session_of_its_account(pool: 
             (added.clone(), serde_json::json!({ "kind": "app_password", "id": app_password })),
             (retired.clone(), session.clone()),
             (added, session.clone()),
-            (retired, session),
+            (set.clone(), session.clone()),
+            (set.clone(), session.clone()),
+            (set.clone(), session.clone()),
+            (retired, session.clone()),
+            (set, session),
         ]
     );
 }

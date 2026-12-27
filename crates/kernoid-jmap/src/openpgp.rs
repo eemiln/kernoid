@@ -316,7 +316,9 @@ impl Context<'_> {
         self.get(&args)?.singleton(object).answer("E2eSettings/get", self.caller.account, state)
     }
 
-    /// Only `mail` can be set, as the tenant's policy allows.
+    /// Only `mail` can be set, as the tenant's policy allows, and only in a session, of any age; an app gets `forbidden`:
+    /// on, with a first key of its own, it would make mail that comes in unreadable to the person; off, have it stored
+    /// readable.
     pub async fn e2e_settings_set(&self, args: Object) -> MethodResult {
         let identity = self.keys_of_own(&args)?;
         let account = self.caller.account;
@@ -328,7 +330,9 @@ impl Context<'_> {
                 }
                 for (property, value) in &patch {
                     match (property.as_str(), value) {
-                        ("mail", Value::Bool(on)) => identity.set_mail_e2e(account, *on, &self.creator()).await?,
+                        ("mail", Value::Bool(on)) => {
+                            identity.set_mail_e2e(account, *on, self.caller.login.as_ref(), &self.creator()).await?;
+                        }
                         ("id", Value::String(id)) if id == SINGLETON => {}
                         (other, _) => return Err(SetError::invalid(format!("{other} cannot be set"))),
                     }

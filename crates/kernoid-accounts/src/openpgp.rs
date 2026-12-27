@@ -53,7 +53,7 @@ pub struct PublishedKey {
     pub public_key: Vec<u8>,
 }
 
-/// What somebody was logged in with who added or retired a key, as the audit log says it.
+/// What somebody was logged in with who added or retired a key or switched encryption of mail, as the audit log says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum KeyLogin {
@@ -139,7 +139,8 @@ fn policy_of(row_mail: &str, row_vaults: &str, row_collections: &str, recovery: 
     }
 }
 
-/// Whoever changes what opens a key has a session, of any age: an app that could would lock the person out.
+/// Whoever changes what opens a key, or whether mail is encrypted to it, has a session, of any age: an app that could
+/// would lock the person out, or have their mail stored readable.
 fn in_session(login: Option<&LoggedIn>) -> Result<()> {
     match login {
         Some(LoggedIn::Session(_)) => Ok(()),
@@ -308,7 +309,7 @@ impl Identity {
                         login: login.clone(),
                     }];
                     if state.mail_e2e {
-                        events.push(AccountEvent::MailE2eSet { on: false });
+                        events.push(AccountEvent::MailE2eSet { on: false, login: login.clone() });
                     }
                     Ok(events)
                 }
@@ -435,8 +436,10 @@ impl Identity {
             .collect())
     }
 
-    /// Switches encryption of the account's mail on arrival on or off (KPR 0006, 5.1), as its tenant allows.
-    pub async fn set_mail_e2e(&self, account: Uuid, on: bool, creator: &str) -> Result<()> {
+    /// Switches encryption of the account's mail on arrival on or off (KPR 0006, 5.1), as its tenant allows, in a session.
+    pub async fn set_mail_e2e(&self, account: Uuid, on: bool, login: Option<&LoggedIn>, creator: &str) -> Result<()> {
+        in_session(login)?;
+        let login = self.key_login(login).await?;
         let (instance, tenant) = self.account_owner(account).await?;
         let rule = self.e2e_settings(account).await?.policy.mail;
         self.account_command(instance, tenant, account, creator, None, |state| {
@@ -453,7 +456,7 @@ impl Identity {
             if on && !state.openpgp_keys.values().any(|retired| !retired) {
                 return Err(refused("encrypted mail needs a key"));
             }
-            Ok(vec![AccountEvent::MailE2eSet { on }])
+            Ok(vec![AccountEvent::MailE2eSet { on, login: login.clone() }])
         })
         .await
     }

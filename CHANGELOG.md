@@ -11,9 +11,9 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
 an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
 kernoid-accounts takes what is kept (`account::Keep`),
-`Identity::active_service` when the token was issued. `Identity::add_openpgp_key`, `retire_openpgp_key`, `set_openpgp_key_copy` and
-`remove_openpgp_key_copy` take the login (`LoggedIn`), `IdentityError` has `SessionRequired`, and the events
-`AccountEvent::OpenPgpKeyAdded` and `OpenPgpKeyRetired` have `login`.
+`Identity::active_service` when the token was issued. `Identity::add_openpgp_key`, `retire_openpgp_key`, `set_openpgp_key_copy`,
+`remove_openpgp_key_copy` and `set_mail_e2e` take the login (`LoggedIn`), `IdentityError` has `SessionRequired`, and the events
+`AccountEvent::OpenPgpKeyAdded`, `OpenPgpKeyRetired` and `MailE2eSet` have `login`.
 
 **Required after the update: end the logins of apps on people's devices.** The update ends no login except those of
 accounts that are deactivated: whoever took one before keeps it (see Security). Once **all** processes of the old version
@@ -55,8 +55,9 @@ affected.
 - **An app's login no longer replaces the OpenPGP key.** An app's token for the account's data or an app password could put a
   key of its own in place of the account's, or retire it; what others shared with the account after that was encrypted to the
   foreign key, also once the login was ended. Now that takes a login with the browser of the last 15 minutes, with the
-  second factor where the account has one (in JMAP `loginRequired`, `mfaRequired`), and changing the protected copies of a key a session. An app can still
-  make an account's first key. The audit log says what a key was added or retired with. How to find such a key and get back to one's own is in
+  second factor where the account has one (in JMAP `loginRequired`, `mfaRequired`), and changing the protected copies of a key a session. So does switching encryption of mail on arrival on or off, which an app could, too:
+  off, and mail was stored readable without the person noticing. An app can still
+  make an account's first key. The audit log says what a key was added or retired and the encryption of mail switched with. How to find such a key and get back to one's own is in
   [Operations](https://kernoid.dev/operations/#an-openpgp-key-that-is-not-the-persons).
 - **Submission and POP3 end with the login they were opened with.** A connection that was open went on after a new password, a
   removed app password or an ended app login, for as long as it was kept open: it could send mail as the account, read

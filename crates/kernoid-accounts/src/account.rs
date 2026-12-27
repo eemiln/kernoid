@@ -195,7 +195,11 @@ pub enum AccountEvent {
     OpenPgpKeyCopyRemoved { fingerprint: String, label: String },
     /// Mail encrypted to the account's key on arrival (KPR 0006, 5.1).
     #[serde(rename = "account.mail_e2e_set")]
-    MailE2eSet { on: bool },
+    MailE2eSet {
+        on: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<crate::openpgp::KeyLogin>,
+    },
     /// The account's personal data was erased (KPR 0020, 2.3): it cannot log in, its addresses, logins, links and
     /// credentials are gone and its name is empty; what earlier events said of it reads as erased once its subject
     /// key is destroyed. The account's id stays, so that what refers to it does not break.
@@ -365,7 +369,7 @@ impl Aggregate for Account {
             AccountEvent::OpenPgpKeyCopyRemoved { fingerprint, label } => {
                 self.openpgp_copies.remove(&(fingerprint, label));
             }
-            AccountEvent::MailE2eSet { on } => self.mail_e2e = on,
+            AccountEvent::MailE2eSet { on, .. } => self.mail_e2e = on,
             AccountEvent::Erased => {
                 self.active = false;
                 self.deactivated = true;
@@ -648,7 +652,7 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
                 .await?;
             }
             AccountEvent::Erased => erase_rows(connection, id).await?,
-            AccountEvent::MailE2eSet { on } => {
+            AccountEvent::MailE2eSet { on, .. } => {
                 sqlx::query!("UPDATE accounts SET mail_e2e = $2 WHERE id = $1", id, on)
                     .execute(&mut *connection)
                     .await?;
