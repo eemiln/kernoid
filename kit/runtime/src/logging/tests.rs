@@ -248,3 +248,18 @@ fn colours_are_for_a_terminal() {
     assert!(!coloured(true, set("1")));
     assert!(!coloured(false, None));
 }
+
+#[test]
+fn lines_without_the_time() {
+    let lines = |format| {
+        let out = Buffer::default();
+        let logger = Logger::new(Filter::parse("info").unwrap(), format, out.clone()).without_time();
+        tracing::subscriber::with_default(logger, || tracing::info!(target: "job", n = 1, "done"));
+        String::from_utf8(out.0.lock().unwrap().clone()).unwrap()
+    };
+    assert_eq!(lines(LogFormat::Text), " INFO job: done n=1\n");
+    assert_eq!(
+        lines(LogFormat::Json),
+        "{\"level\":\"INFO\",\"fields\":{\"message\":\"done\",\"n\":1},\"target\":\"job\"}\n"
+    );
+}

@@ -168,11 +168,13 @@ fn escape(out: &mut String, text: &str) {
 }
 
 /// `2026-12-20T10:00:00.123456Z  INFO span{a=1}:inner: target: message b=2`
-pub(super) fn text(line: &Line<'_>, spans: &[(&'static str, Fields)], ansi: bool) -> String {
+pub(super) fn text(line: &Line<'_>, spans: &[(&'static str, Fields)], ansi: bool, time: bool) -> String {
     let style = Style { ansi };
     let mut out = String::with_capacity(128);
-    style.paint(&mut out, DIMMED, &timestamp(SystemTime::now()));
-    out.push(' ');
+    if time {
+        style.paint(&mut out, DIMMED, &timestamp(SystemTime::now()));
+        out.push(' ');
+    }
     let (colour, level) = match line.level {
         Level::TRACE => ("35", "TRACE"),
         Level::DEBUG => ("34", "DEBUG"),
@@ -261,11 +263,15 @@ fn json_span(out: &mut String, name: &str, fields: &Fields) {
 }
 
 /// `{"timestamp":…,"level":…,"fields":{…},"target":…,"span":{…},"spans":[…]}`
-pub(super) fn json(line: &Line<'_>, spans: &[(&'static str, Fields)]) -> String {
+pub(super) fn json(line: &Line<'_>, spans: &[(&'static str, Fields)], time: bool) -> String {
     let mut out = String::with_capacity(160);
-    out.push_str("{\"timestamp\":");
-    json_string(&mut out, &timestamp(SystemTime::now()));
-    out.push_str(",\"level\":");
+    out.push('{');
+    if time {
+        out.push_str("\"timestamp\":");
+        json_string(&mut out, &timestamp(SystemTime::now()));
+        out.push(',');
+    }
+    out.push_str("\"level\":");
     json_string(&mut out, line.level.as_str());
     out.push_str(",\"fields\":{");
     for (n, (name, value)) in line.fields.0.iter().enumerate() {

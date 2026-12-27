@@ -22,6 +22,8 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   (`Option<Command>`), and in `#[arg(…)]` `overrides`, `required_unless`, `equals`, `negative` (numbers), `trailing`
   (the command line of another program), `value_name` and `hide`. `#[command(name = …, alias = …, hide)]` on a variant
   names a subcommand.
+- **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context.
+  `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
 
 ### Changed
 

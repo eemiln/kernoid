@@ -44,6 +44,11 @@ impl Error {
         let first: &(dyn std::error::Error + 'static) = &*self.0;
         std::iter::successors(Some(first), |error| error.source())
     }
+
+    /// The outermost error of the type `E` in the chain: what a program does something about, whatever context it got.
+    pub fn downcast_ref<E: std::error::Error + 'static>(&self) -> Option<&E> {
+        self.chain().find_map(|error| error.downcast_ref())
+    }
 }
 
 impl<E: std::error::Error + Send + Sync + 'static> From<E> for Error {
@@ -230,6 +235,8 @@ mod tests {
         assert_eq!(format!("{one:?}"), "writing the file\n\nCaused by:\n    the disk is full");
         assert_eq!(format!("{:?}", Error::msg("alone")), "alone");
         assert_eq!(error.chain().count(), 3);
+        assert!(error.downcast_ref::<Low>().is_some() && one.downcast_ref::<Low>().is_some());
+        assert!(error.downcast_ref::<std::io::Error>().is_none());
     }
 
     #[test]

@@ -75,21 +75,7 @@ impl Hook for () {
 pub fn init<H: Hook>(filter: Filter, format: LogFormat, hook: Option<H>) -> Result<(), InitError> {
     let out = std::io::stdout();
     let colours = coloured(out.is_terminal(), std::env::var_os("NO_COLOR").as_deref());
-    let logger = Arc::new(Logger::new(filter, format, out).with_ansi(colours).with_hook(hook));
-    let bridge = Box::new(LogBridge(logger.clone()));
-    tracing_core::dispatcher::set_global_default(tracing_core::Dispatch::from(logger.clone()))
-        .map_err(|_| InitError)?;
-    if log::set_logger(Box::leak(bridge)).is_ok() {
-        log::set_max_level(match logger.filter.max_level().into_level() {
-            None => log::LevelFilter::Off,
-            Some(tracing_core::Level::ERROR) => log::LevelFilter::Error,
-            Some(tracing_core::Level::WARN) => log::LevelFilter::Warn,
-            Some(tracing_core::Level::INFO) => log::LevelFilter::Info,
-            Some(tracing_core::Level::DEBUG) => log::LevelFilter::Debug,
-            Some(_) => log::LevelFilter::Trace,
-        });
-    }
-    Ok(())
+    Logger::new(filter, format, out).with_ansi(colours).with_hook(hook).install()
 }
 
 /// Whether text has colours: only for someone who looks at it, not in what a collector or a file keeps, and not for
@@ -117,6 +103,7 @@ pub struct Logger<H: Hook = ()> {
     filter: Filter,
     format: LogFormat,
     ansi: bool,
+    time: bool,
     out: Mutex<Box<dyn Write + Send>>,
     spans: Mutex<HashMap<u64, Arc<Span<H::Span>>>>,
     next: AtomicU64,
@@ -157,6 +144,7 @@ impl Logger<()> {
             filter,
             format,
             ansi: false,
+            time: true,
             out: Mutex::new(Box::new(out)),
             spans: Mutex::default(),
             next: AtomicU64::new(1),
@@ -173,6 +161,7 @@ impl<H: Hook> Logger<H> {
             filter: self.filter,
             format: self.format,
             ansi: self.ansi,
+            time: self.time,
             out: self.out,
             spans: Mutex::default(),
             next: self.next,
@@ -184,6 +173,40 @@ impl<H: Hook> Logger<H> {
     pub fn with_ansi(mut self, ansi: bool) -> Self {
         self.ansi = ansi;
         self
+    }
+
+    /// The same logger, whose lines do not say when – for a program someone watches.
+    pub fn without_time(mut self) -> Self {
+        self.time = false;
+        self
+    }
+
+    /// Makes it the process's subscriber, and takes in the records of the `log` crate; [`init`] does this with one that
+    /// writes to standard output. A command whose output is its result logs to standard error:
+    ///
+    /// ```
+    /// use kernoid_runtime::logging::{Filter, LogFormat, Logger};
+    ///
+    /// let filter = Filter::from_setting_or_env(None)?;
+    /// Logger::new(filter, LogFormat::Text, std::io::stderr()).without_time().install()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn install(self) -> Result<(), InitError> {
+        let logger = Arc::new(self);
+        let bridge = Box::new(LogBridge(logger.clone()));
+        tracing_core::dispatcher::set_global_default(tracing_core::Dispatch::from(logger.clone()))
+            .map_err(|_| InitError)?;
+        if log::set_logger(Box::leak(bridge)).is_ok() {
+            log::set_max_level(match logger.filter.max_level().into_level() {
+                None => log::LevelFilter::Off,
+                Some(tracing_core::Level::ERROR) => log::LevelFilter::Error,
+                Some(tracing_core::Level::WARN) => log::LevelFilter::Warn,
+                Some(tracing_core::Level::INFO) => log::LevelFilter::Info,
+                Some(tracing_core::Level::DEBUG) => log::LevelFilter::Debug,
+                Some(_) => log::LevelFilter::Trace,
+            });
+        }
+        Ok(())
     }
 
     fn span(&self, id: u64) -> Option<Arc<Span<H::Span>>> {
@@ -224,8 +247,8 @@ impl<H: Hook> Logger<H> {
             })
             .collect();
         let text = match self.format {
-            LogFormat::Text => format::text(&line, &spans, self.ansi),
-            LogFormat::Json => format::json(&line, &spans),
+            LogFormat::Text => format::text(&line, &spans, self.ansi, self.time),
+            LogFormat::Json => format::json(&line, &spans, self.time),
         };
         self.write(&text);
     }
