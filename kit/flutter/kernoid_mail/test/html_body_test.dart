@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,28 @@ Iterable<ImageProvider> _images(WidgetTester tester) =>
     tester.widgetList<Image>(find.byType(Image)).map((i) => i.image);
 
 void main() {
+  testWidgets('what the app says of a mail fits a narrow window', (tester) async {
+    for (final html in ['<img src="https://x.example/a.png">', '<p>x' * 20000]) {
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: SizedBox(
+              width: 200,
+              child: HtmlBody(html: html, onText: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final said = tester.widget<Text>(find.textContaining(RegExp('until you ask|too large')));
+      expect(
+        tester.renderObject<RenderParagraph>(find.text(said.data!, findRichText: true)).didExceedMaxLines,
+        isFalse,
+      );
+    }
+  });
+
   testWidgets('a mail stands in a frame: nothing in it looks like a part of the app', (tester) async {
     await tester.pumpWidget(_app(const HtmlBody(html: '<p>in the mail</p><img src="https://x.example/a.png">')));
     await tester.pump();

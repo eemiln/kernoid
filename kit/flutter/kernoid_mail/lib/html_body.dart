@@ -76,7 +76,7 @@ class _HtmlBodyState extends State<HtmlBody> {
         ],
       ),
     );
-    if (open ?? false) await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (open ?? false) await launchUrl(target.uri, mode: LaunchMode.externalApplication);
     return;
   }
 
@@ -85,10 +85,10 @@ class _HtmlBodyState extends State<HtmlBody> {
     final l = AppLocalizations.of(context);
     if (_tree.isCut) {
       return KCard(
-        child: KListRow(
-          leading: const Icon(KIcons.alignLeft),
-          title: Text(l.mailText.mailTooLarge),
-          trailing: widget.onText == null
+        child: _Notice(
+          icon: KIcons.alignLeft,
+          text: l.mailText.mailTooLarge,
+          action: widget.onText == null
               ? null
               : KButton(
                   key: const ValueKey('show-text'),
@@ -105,10 +105,10 @@ class _HtmlBodyState extends State<HtmlBody> {
         if (_hasRemote && !_remote)
           KCard(
             margin: const EdgeInsets.only(bottom: 12),
-            child: KListRow(
-              leading: const Icon(KIcons.imageOff),
-              title: Text(l.mailText.imagesBlocked),
-              trailing: KButton(
+            child: _Notice(
+              icon: KIcons.imageOff,
+              text: l.mailText.imagesBlocked,
+              action: KButton(
                 tone: KTone.quiet,
                 key: const ValueKey('load-images'),
                 onPressed: () => setState(() => _remote = true),
@@ -124,6 +124,35 @@ class _HtmlBodyState extends State<HtmlBody> {
       ],
     );
   }
+}
+
+/// What the app says of the mail, and what to do about it: beside it, or below where the window is narrow.
+class _Notice extends StatelessWidget {
+  const _Notice({required this.icon, required this.text, this.action});
+
+  final IconData icon;
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Text(text, style: KText.body(context.k).copyWith(fontWeight: FontWeight.w500)),
+            ?action,
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// Where a link leads: the site by itself, as the one thing to look at, what may deceive about it, and the address.

@@ -125,6 +125,9 @@ void main() {
     expect(decodePunycode('bcher-kva'), 'bücher');
     expect(decodePunycode('ihqwcrb4cv8a8dqg056pqjye'), '他们为什么不说中文');
     expect(decodePunycode('4dbcagdahymbxekheh6e0a7fei0b'), 'למההםפשוטלאמדבריםעברית');
+    for (final text in ['bcher-kva', 'ihqwcrb4cv8a8dqg056pqjye', '4dbcagdahymbxekheh6e0a7fei0b', 'i-7iq', 'ls8h']) {
+      expect(encodePunycode(decodePunycode(text)!), text);
+    }
     for (final none in ['!', '99999999999', 'a-é']) {
       expect(() => decodePunycode(none), returnsNormally, reason: none);
       expect(decodePunycode(none), isNull, reason: none);
@@ -188,6 +191,11 @@ void main() {
       ('a sign like an @', 'bank.example\uFF20evil.example'),
       ('a colon', 'bank.example%3A443.evil.example'),
       ('a percent sign', 'bank.example%252Fevil.example'),
+      ('a dot of Catalan between other letters', 'bank\u00B7example.evil.example'),
+      ('a dot of Japanese in no Japanese', 'bank\u30FBexample.evil.example'),
+      ('a joiner between letters that do not join', 'ba\u200Dnk.example'),
+      ('a sign that stands for letters', 'bank\u2122.evil.example'),
+      ('a sign of a picture before nothing', 'bank\uFE0F.evil.example'),
       ('nothing that can be read', 'bank%FF.example'),
     ]) {
       testWidgets('does not come up for a site with $name in its name', (tester) async {
@@ -209,10 +217,20 @@ void main() {
       ('\u0939\u093F\u0928\u094D\u0926\u0940.example', '\u0939\u093F\u0928\u094D\u0926\u0940.example'),
       // A heart: not shown as one, but it leads where it says.
       ('xn--qei.example', 'xn--qei.example'),
+      ('\u2764.example', 'xn--qei.example'),
+      ('\u2764\uFE0F.example', 'xn--qei.example'),
+      ('I\u2764.example', 'xn--i-7iq.example'),
+      ('col\u00B7legi.example', 'col\u00B7legi.example'),
+      ('\u30A2\u30FB\u30A4.example', '\u30A2\u30FB\u30A4.example'),
+      ('\u0915\u094D\u200D\u0937.example', '\u0915\u094D\u200D\u0937.example'),
+      // Whether the letters around it join, so that it is seen, is not known here.
+      ('\u0646\u0627\u0645\u0647\u200C\u0627\u06CC.example', 'xn--mgba3gch31f060k.example'),
     ]) {
       testWidgets('comes up for $host_', (tester) async {
         await open(tester, 'https://$host_/x');
         expect(host(tester), shown);
+        // What opens is what is shown.
+        if (shown.startsWith('xn--')) expect(find.textContaining('https://$shown/x'), findsOneWidget);
       });
     }
 

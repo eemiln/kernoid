@@ -81,6 +81,49 @@ void main() {
     expect(silent.clients, hasLength(begun));
   });
 
+  testWidgets('a picture within the mail does not wait for servers that never answer', (tester) async {
+    const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    var shown = false;
+    await tester.runAsync(() async {
+      final room = PictureRoom(fetch: (uri, {required read, required stop}) => Completer<Uint8List>().future);
+      void show(MailPicture picture, void Function() then) => picture
+          .resolve(ImageConfiguration.empty)
+          .addListener(
+            ImageStreamListener((image, _) {
+              image.dispose();
+              then();
+            }),
+          );
+      for (var i = 0; i < 20; i++) {
+        show(RemotePicture(Uri.parse('https://a$i.example/x'), room), () {});
+      }
+      show(DataPicture.of(pixel, room)!, () => shown = true);
+      for (var i = 0; i < 40 && !shown; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    expect(shown, isTrue);
+  });
+
+  testWidgets('a server that is not there gives its place away after a few seconds', (tester) async {
+    final silent = _Silent();
+    final before = HttpOverrides.current;
+    HttpOverrides.global = silent;
+    addTearDown(() => HttpOverrides.global = before);
+    final html = [for (var i = 0; i < 20; i++) '<img width=9 height=9 src="https://a$i.example/x">'].join();
+    await tester.pumpWidget(_app(HtmlBody(html: html)));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('load-images')));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(silent.clients, hasLength(maxPicturesAtOnce));
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(silent.clients, hasLength(2 * maxPicturesAtOnce));
+    expect(silent.open, hasLength(maxPicturesAtOnce));
+    await tester.pumpWidget(_app(const SizedBox()));
+    await tester.pump(const Duration(seconds: 40));
+  });
+
   test('all the pictures of a mail together load no more than they may', () async {
     const each = 9 * 1024 * 1024;
     final room = PictureRoom(
