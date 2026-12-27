@@ -46,6 +46,7 @@ class _PdfViewState extends State<PdfView> {
 
   Future<void> _open() async {
     try {
+      returnLargeMemoryAtOnce();
       final file = await PdfFile.open(path: widget.path);
       if (!mounted) {
         file.close();

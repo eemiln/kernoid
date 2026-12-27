@@ -34,19 +34,25 @@ extension PdfPictureImage on PdfPicture {
   }
 }
 
-/// Gives the system back what was freed after drawing pages: pictures of many megabytes, which the C library otherwise keeps
-/// for the next ones – on Linux for good, on macOS for some minutes. The other systems' libraries do it on their own.
+/// To be called before the first page is drawn: has glibc, on Linux, give large pieces of memory back as soon as they are
+/// free. By itself it raises the size from which it does so to that of the largest piece freed so far, up to 32 MB, and
+/// then keeps more than 1 GB after paging through many files, which `malloc_trim` does not get back from its threads'
+/// arenas either.
+void returnLargeMemoryAtOnce() {
+  if (!Platform.isLinux || !DynamicLibrary.process().providesSymbol('mallopt')) return;
+  const mmapThreshold = -3;
+  DynamicLibrary.process().lookupFunction<Int Function(Int, Int), int Function(int, int)>('mallopt')(
+    mmapThreshold,
+    1 << 20,
+  );
+}
+
+/// Gives the system back what was freed after drawing pages, which macOS otherwise keeps for some minutes.
 Future<void> returnFreedMemory() async {
-  if (Platform.isMacOS) {
-    await Isolate.run(() {
-      DynamicLibrary.process().lookupFunction<Size Function(Pointer<Void>, Size), int Function(Pointer<Void>, int)>(
-        'malloc_zone_pressure_relief',
-      )(nullptr, 0);
-    });
-  } else if (Platform.isLinux && DynamicLibrary.process().providesSymbol('malloc_trim')) {
-    // Only glibc has it.
-    await Isolate.run(() {
-      DynamicLibrary.process().lookupFunction<Int Function(Size), int Function(int)>('malloc_trim')(0);
-    });
-  }
+  if (!Platform.isMacOS) return;
+  await Isolate.run(() {
+    DynamicLibrary.process().lookupFunction<Size Function(Pointer<Void>, Size), int Function(Pointer<Void>, int)>(
+      'malloc_zone_pressure_relief',
+    )(nullptr, 0);
+  });
 }
