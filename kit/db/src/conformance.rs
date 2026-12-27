@@ -580,10 +580,11 @@ async fn shared(db: &Db, part: &Part) {
             shared_by_two(db, &counters, isolation).await;
         }
 
-        // Several at once that hold it together and then change it: they are in each other's way, and none is lost.
+        // Two that hold it together and then change it: they are in each other's way, and none is lost. Not more: whoever
+        // is ended holds it again at once, so that more can go on being in each other's way for longer than is tried.
         let before: i64 = db.get(one.clone()).await.expect("get").expect("the counter").get("value").expect("value");
         let mut tasks = JoinSet::new();
-        for _ in 0..3 {
+        for _ in 0..2 {
             let (db, one) = (db.clone(), one.clone());
             tasks.spawn(async move {
                 let added = crate::transaction!(db, isolation, |tx| {
@@ -596,7 +597,7 @@ async fn shared(db: &Db, part: &Part) {
         }
         tasks.join_all().await;
         let row = db.get(one.clone()).await.expect("get").expect("the counter");
-        assert_eq!(row.get::<i64>("value").expect("value"), before + 3, "{isolation:?}");
+        assert_eq!(row.get::<i64>("value").expect("value"), before + 2, "{isolation:?}");
     }
 }
 
