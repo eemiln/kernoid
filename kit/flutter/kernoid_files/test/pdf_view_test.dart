@@ -124,6 +124,28 @@ void main() {
     expect(find.textContaining('Another PDF'), findsOneWidget);
   });
 
+  testWidgets('what may go better another time can be tried again', (tester) async {
+    for (final error in [PdfError.busy, PdfError.tooSlow]) {
+      var opened = 0;
+      var drawn = 0;
+      final file = _File(() => drawn++ == 0 ? throw error : _Picture(false, false, false));
+      api.files['$error again'] = () async => opened++ == 0 ? throw error : file;
+      await show(tester, '$error again');
+      // The file, then its page.
+      for (var i = 0; i < 2; i++) {
+        expect(find.byType(RawImage), findsNothing);
+        await tester.tap(find.text('Try again'));
+        await show(tester, '$error again');
+      }
+      expect(find.byType(RawImage), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+    }
+    api.files['large'] = () async => _File(() => throw PdfError.tooLarge);
+    await show(tester, 'large');
+    expect(find.textContaining('memory'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
   test('only the pages that reach into the view are drawn', () {
     // Three pages of 100, 16 apart, and where the last one ends.
     const tops = [16.0, 132.0, 248.0, 364.0];

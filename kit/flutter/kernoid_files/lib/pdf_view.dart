@@ -56,6 +56,11 @@ class _PdfViewState extends State<PdfView> {
     _open();
   }
 
+  void _again() {
+    setState(() => _error = null);
+    _open();
+  }
+
   Future<void> _open() async {
     final path = widget.path;
     try {
@@ -120,14 +125,19 @@ class _PdfViewState extends State<PdfView> {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context).filesText;
+    final all = AppLocalizations.of(context);
+    final l = all.filesText;
     switch (_error) {
       case null:
         break;
       case PdfError.password:
         return EmptyView(l.pdfPassword, icon: KIcons.lock);
-      case PdfError.busy:
-        return EmptyView(l.pdfBusy, icon: KIcons.fileX);
+      case final error when _mayPass(error):
+        return EmptyView(
+          error == PdfError.busy ? l.pdfBusy : l.pdfTooSlow,
+          icon: KIcons.fileX,
+          action: KButton(onPressed: _again, label: all.retry),
+        );
       case _:
         return widget.error;
     }
@@ -226,6 +236,9 @@ class _PdfViewState extends State<PdfView> {
   return (math.max(0, after(from) - 1), after(to));
 }
 
+/// Whether it may go better another time: when another file is done, or the device has less to do.
+bool _mayPass(PdfError error) => error == PdfError.busy || error == PdfError.tooSlow;
+
 /// What the pages drawn so far lack.
 typedef _Missing = ({bool fonts, bool images, bool parts});
 
@@ -303,6 +316,12 @@ class _PageViewState extends State<_PageView> {
     });
   }
 
+  void _again() {
+    setState(() => _error = null);
+    _pixels = 0;
+    _render();
+  }
+
   @override
   void dispose() {
     _image?.dispose();
@@ -311,7 +330,8 @@ class _PageViewState extends State<_PageView> {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context).filesText;
+    final all = AppLocalizations.of(context);
+    final l = all.filesText;
     final image = _image;
     return Container(
       decoration: const BoxDecoration(
@@ -325,15 +345,21 @@ class _PageViewState extends State<_PageView> {
         final error => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(
-              switch (error) {
-                PdfError.tooLarge => l.pdfTooLarge,
-                PdfError.tooSlow => l.pdfTooSlow,
-                PdfError.busy => l.pdfBusy,
-                _ => l.pdfFailed,
-              },
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: KColor.black),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  switch (error) {
+                    PdfError.tooLarge => l.pdfTooLarge,
+                    PdfError.tooSlow => l.pdfTooSlow,
+                    PdfError.busy => l.pdfBusy,
+                    _ => l.pdfFailed,
+                  },
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: KColor.black),
+                ),
+                if (_mayPass(error)) ...[const SizedBox(height: 12), KButton(onPressed: _again, label: all.retry)],
+              ],
             ),
           ),
         ),
