@@ -6,6 +6,7 @@
 
 import { digitalCredentialsAvailable, type KernoidError, type StartedPresentation } from "@kernoid/sdk";
 
+import { excerpt } from "../../foreign.js";
 import { showLogin, showSecondFactor } from "./factors.js";
 import { t } from "./i18n.js";
 import { show } from "./screen.svelte.js";
@@ -127,7 +128,7 @@ export async function walletAuthorization(): Promise<void> {
         text: authorization.attested
           ? t("A wallet asks for your credential “{title}” from {tenant}.", { title: authorization.title, tenant: authorization.tenant_name })
           : t("A wallet calling itself “{wallet}” asks for your credential “{title}” from {tenant}. Only agree if you started this in your own wallet.", {
-              wallet: authorization.client_id,
+              wallet: excerpt(authorization.client_id, 60),
               title: authorization.title,
               tenant: authorization.tenant_name,
             }),

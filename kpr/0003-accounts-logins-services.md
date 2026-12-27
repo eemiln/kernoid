@@ -170,7 +170,9 @@ tasks, contacts, files and spaces (KPR 0020, 3.1) – and keeps the id.
   end another one that is under way for the same address.
 - **Ended with what they rest on:** a new password (except the session that set it), resetting the second factors,
   deactivating or removing the account end its sessions in the same transaction. A login under way with the old
-  password gets no session.
+  password gets no session. The logins of applications (KPR 0023, 1) end with them, and – but for deactivating – the app
+  passwords (KPR 0002, 10.1); who changes their own password can keep either. An app password is made only while the
+  session it is asked for in is open, checked in the transaction that stores it.
 - Every failure that could tell whether an account exists is `401` with the same text; `403` only after the right
   password (deactivated); an invalid or expired token is `401` with `WWW-Authenticate: Bearer`.
 - **Known devices:** a successful password login answers with a device token (`kdt1.…`, stored as SHA-256 in

@@ -2,6 +2,9 @@
 //! The commands of the program, one file per area: an enum that describes the arguments (`kernoid_runtime::cli`) and the
 //! function that does what they ask. A new command is a variant with its documentation, and its arm.
 
+#[macro_use]
+pub(crate) mod out;
+
 mod account;
 mod app;
 mod bootstrap;
@@ -161,7 +164,7 @@ pub(crate) async fn run(config: &Arc<Config>, command: Command) -> error::Result
         Command::Migrate => migrate::run(config).await,
         Command::Bootstrap { args } => bootstrap::run(config, args).await,
         Command::CheckConfig => {
-            println!("{config:#?}");
+            std::println!("{}", out::lines(&format!("{config:#?}")));
             Ok(())
         }
         Command::Keys(command) => keys::run(config, command).await,

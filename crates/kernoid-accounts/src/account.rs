@@ -17,7 +17,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
-    Address, AtMember, Identity, IdentityError, Result, contact,
+    Address, AtMember, Identity, IdentityError, Result,
+    app_login::AppLogins,
+    contact,
     page::{Page, Paged},
     password, password_link,
     role::Principal,
@@ -43,9 +45,10 @@ pub enum AccountEvent {
     /// An alias becomes the primary address (the login name); the former primary address becomes an alias.
     #[serde(rename = "account.primary_address_changed")]
     PrimaryAddressChanged { address: Address },
-    /// The hash itself is a credential, kept in `account_passwords`, never in an event.
+    /// The hash itself is a credential, kept in `account_passwords`, never in an event; with what stayed logged in, if
+    /// whoever changed their own wanted that.
     #[serde(rename = "account.password_changed")]
-    PasswordChanged,
+    PasswordChanged(Option<Keep>),
     /// A one-time link to set the password was made (`password_link`); its token is a credential and not in the event.
     #[serde(rename = "account.password_link_made")]
     PasswordLinkMade { expires_at: Timestamp },
@@ -89,6 +92,9 @@ pub enum AccountEvent {
     ConsentGranted { application: Uuid, scopes: Vec<String> },
     #[serde(rename = "account.consent_revoked")]
     ConsentRevoked { application: Uuid },
+    /// Logins of an application that kept their tokens ended (`app_login`): one, or all with a new password.
+    #[serde(rename = "account.app_logins_ended")]
+    AppLoginsEnded { application: Uuid, count: u32 },
     /// How many bytes the account's emails may take; none for no limit (KPR 0002, 8).
     #[serde(rename = "account.mail_quota_set")]
     MailQuotaSet { bytes: Option<u64> },
@@ -281,6 +287,11 @@ pub struct Account {
 }
 
 impl Account {
+    /// What removes every app password of the account.
+    pub(crate) fn no_app_passwords(&self) -> impl Iterator<Item = AccountEvent> {
+        self.app_passwords.iter().map(|id| AccountEvent::AppPasswordRemoved { id: *id })
+    }
+
     pub(crate) fn has_address(&self, address: &Address) -> bool {
         self.primary.as_ref() == Some(address) || self.aliases.contains(address)
     }
@@ -392,7 +403,7 @@ impl Aggregate for Account {
                     self.aliases.insert(former);
                 }
             }
-            AccountEvent::PasswordChanged => self.has_password = true,
+            AccountEvent::PasswordChanged(_) => self.has_password = true,
             AccountEvent::PasswordLinkMade { .. } => {}
             AccountEvent::Deactivated => {
                 self.deactivated = true;
@@ -435,6 +446,7 @@ impl Aggregate for Account {
             AccountEvent::ConsentRevoked { application } => {
                 self.consents.remove(&application);
             }
+            AccountEvent::AppLoginsEnded { .. } => {}
             AccountEvent::MailQuotaSet { bytes } => self.mail_quota = bytes,
             AccountEvent::FilesQuotaSet { bytes } => self.files_quota = bytes,
             AccountEvent::AppPasswordAdded { id, .. } => {
@@ -515,7 +527,7 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
         // A login may end with it: what is open with one – streams, push subscriptions – looks again.
         if matches!(
             happened,
-            AccountEvent::PasswordChanged
+            AccountEvent::PasswordChanged(_)
                 | AccountEvent::AppPasswordRemoved { .. }
                 | AccountEvent::TotpEnabled
                 | AccountEvent::PasskeyAdded { .. }
@@ -664,11 +676,34 @@ pub(crate) async fn project(connection: &mut PgConnection, events: &[Event]) -> 
                     .await?;
             }
             // Links to set a password end with whatever they rest on.
-            AccountEvent::PasswordChanged => password_link::remove(connection, id).await?,
+            AccountEvent::PasswordChanged(_) => password_link::remove(connection, id).await?,
             AccountEvent::PasswordLinkMade { .. } => {}
+            // Beside the event, which only says what `app_login` did.
+            AccountEvent::AppLoginsEnded { .. } => {}
             AccountEvent::Deactivated | AccountEvent::Restricted => {
                 password_link::remove(connection, id).await?;
-                sqlx::query!("UPDATE accounts SET active = false WHERE id = $1", id).execute(&mut *connection).await?;
+                // A service account's tokens; its secrets log in again once it is active.
+                sqlx::query!(
+                    "DELETE FROM service_admin_tokens
+                     WHERE secret_id IN (SELECT id FROM service_secrets WHERE account_id = $1)",
+                    id,
+                )
+                .execute(&mut *connection)
+                .await?;
+                // And those of its wallets, with the codes that would become some.
+                sqlx::query!("DELETE FROM credential_access_tokens WHERE account_id = $1", id)
+                    .execute(&mut *connection)
+                    .await?;
+                sqlx::query!("DELETE FROM credential_authorizations WHERE account_id = $1", id)
+                    .execute(&mut *connection)
+                    .await?;
+                // Not when the transaction began: a token may have been issued while it waited (`hold_active`).
+                sqlx::query!(
+                    "UPDATE accounts SET active = false, deactivated_at = clock_timestamp() WHERE id = $1",
+                    id,
+                )
+                .execute(&mut *connection)
+                .await?;
             }
             AccountEvent::Reactivated | AccountEvent::RestrictionLifted { active: true } => {
                 sqlx::query!("UPDATE accounts SET active = true WHERE id = $1", id).execute(&mut *connection).await?;
@@ -1153,6 +1188,15 @@ async fn erase_rows(connection: &mut PgConnection, id: Uuid) -> std::result::Res
     )
     .execute(&mut *connection)
     .await?;
+    // The logins of its apps; what they were made with is forgotten at once, the rest of them with their tokens.
+    sqlx::query!(
+        "UPDATE auth_requests SET user_agent = NULL
+         WHERE session_id IN (SELECT id FROM sessions WHERE account_id = $1)
+            OR id IN (SELECT family FROM refresh_tokens WHERE account_id = $1)",
+        id,
+    )
+    .execute(&mut *connection)
+    .await?;
     sqlx::query!("DELETE FROM refresh_tokens WHERE account_id = $1", id).execute(&mut *connection).await?;
     sqlx::query!("DELETE FROM access_tokens WHERE account_id = $1", id).execute(&mut *connection).await?;
     sqlx::query!("DELETE FROM authorization_codes WHERE account_id = $1", id).execute(&mut *connection).await?;
@@ -1271,12 +1315,25 @@ impl std::fmt::Debug for NewAccount<'_> {
     }
 }
 
-/// The sessions a change of an account ends, in its transaction.
+/// What somebody who changes their own password keeps logged in; by default nothing but the session it is changed in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keep {
+    /// The logins of applications (`app_login`).
+    #[serde(default)]
+    pub app_logins: bool,
+    /// The app passwords, with which mail programs and other devices log in.
+    #[serde(default)]
+    pub app_passwords: bool,
+}
+
+/// What a change of an account ends in its transaction: its sessions but for `except`, and with `app_logins` those of
+/// applications.
 struct Ends {
     store: EventStore,
     instance: Uuid,
     tenant: Uuid,
     except: Option<Uuid>,
+    app_logins: bool,
     creator: String,
 }
 
@@ -1308,8 +1365,14 @@ fn storing_password(
                 .execute(&mut *connection)
                 .await?;
             }
-            if let Some(Ends { store, instance, tenant, except, creator }) = ends {
-                crate::session::end_sessions(&store, connection, (instance, tenant), account, except, &creator).await?;
+            if let Some(Ends { store, instance, tenant, except, app_logins, creator }) = ends {
+                let owner = (instance, tenant);
+                // First, while the logins bound to a session still count as good.
+                if app_logins {
+                    let which = AppLogins::of(account);
+                    crate::app_login::end(&store, connection, owner, which, account, &creator).await?;
+                }
+                crate::session::end_sessions(&store, connection, owner, account, except, &creator).await?;
             }
             Ok(())
         }) as InlineFuture<'_>
@@ -1318,7 +1381,8 @@ fn storing_password(
 
 impl Identity {
     /// Changes several things of an account in one command: they take effect together or not at all. A new password and
-    /// deactivating the account end its sessions with it.
+    /// deactivating the account end its sessions and the logins of its apps with it, a new password its app passwords,
+    /// too.
     pub async fn update_account(&self, account: Uuid, change: &AccountUpdate, creator: &str) -> Result<()> {
         self.change_account(account, change, false, creator).await
     }
@@ -1403,7 +1467,8 @@ impl Identity {
             }
             if sets_password {
                 with_login(state).at("password")?;
-                events.push(AccountEvent::PasswordChanged);
+                events.push(AccountEvent::PasswordChanged(None));
+                events.extend(state.no_app_passwords());
             }
             events.extend(change.active.map(|active| state.activation(active)).unwrap_or_default());
             Ok(events)
@@ -1417,7 +1482,7 @@ impl Identity {
     }
 
     fn ends(&self, instance: Uuid, tenant: Uuid, except: Option<Uuid>, creator: &str) -> Ends {
-        Ends { store: self.events.clone(), instance, tenant, except, creator: creator.to_owned() }
+        Ends { store: self.events.clone(), instance, tenant, except, app_logins: true, creator: creator.to_owned() }
     }
 
     pub(crate) async fn account_command(
@@ -1545,7 +1610,7 @@ impl Identity {
                 events.push(AccountEvent::ExternalIdSet { external_id: external_id.clone() });
             }
             if sets_password {
-                events.push(AccountEvent::PasswordChanged);
+                events.push(AccountEvent::PasswordChanged(None));
             }
             if new.inactive {
                 events.push(AccountEvent::Deactivated);
@@ -1643,7 +1708,8 @@ impl Identity {
     }
 
     /// Deactivates or reactivates an account; nothing happens if it is already in that state. A restricted account
-    /// ([`Self::set_account_restricted`]) stays inactive until the restriction ends. Deactivating it ends its sessions.
+    /// ([`Self::set_account_restricted`]) stays inactive until the restriction ends. Deactivating it ends its sessions
+    /// and the logins of its apps for good.
     pub async fn set_account_active(&self, account: Uuid, active: bool, creator: &str) -> Result<()> {
         let (instance, tenant) = self.account_owner(account).await?;
         let identity = self.under(|c| {
@@ -1700,38 +1766,40 @@ impl Identity {
         Ok(loaded.state.deactivated)
     }
 
-    /// Sets the account's password and ends its sessions. The event records that it changed; the hash goes to
-    /// `account_passwords` in the same transaction.
+    /// Sets the account's password and ends its sessions, the logins of its apps and its app passwords. The event
+    /// records that it changed; the hash goes to `account_passwords` in the same transaction.
     pub async fn set_password(&self, account: Uuid, password: &str, creator: &str) -> Result<()> {
-        self.set_password_keeping(account, password, None, creator).await
+        self.set_password_keeping(account, password, None, Keep::default(), creator).await
     }
 
-    /// The same, but for the session `except`, in which it was changed.
+    /// The same, but for the session `except`, in which it was changed, and what the person wants to `keep`.
     pub(crate) async fn set_password_keeping(
         &self,
         account: Uuid,
         password: &str,
         except: Option<Uuid>,
+        keep: Keep,
         creator: &str,
     ) -> Result<()> {
         let password = password.to_owned();
         let hash = blocking(move || password::hash(&password)).await.at("password")?;
-        self.store_password(account, hash, None, except, creator).await
+        self.store_password(account, hash, None, except, keep, creator).await
     }
 
     /// Stores a password's hash, using up the one-time link whose token's hash is given as `link`, and ends the
-    /// account's sessions but for `except`.
+    /// account's sessions but for `except`, and the logins of its apps and its app passwords unless they are kept.
     pub(crate) async fn store_password(
         &self,
         account: Uuid,
         hash: String,
         link: Option<Vec<u8>>,
         except: Option<Uuid>,
+        keep: Keep,
         creator: &str,
     ) -> Result<()> {
         let (instance, tenant) = self.account_owner(account).await?;
-        let store_hash =
-            storing_password(account, Some(hash), link, Some(self.ends(instance, tenant, except, creator)));
+        let ends = Ends { app_logins: !keep.app_logins, ..self.ends(instance, tenant, except, creator) };
+        let store_hash = storing_password(account, Some(hash), link, Some(ends));
         self.events
             .execute_with(
                 instance,
@@ -1741,7 +1809,9 @@ impl Identity {
                 |state: &Account| {
                     existing(state)?;
                     with_login(state)?;
-                    Ok(vec![AccountEvent::PasswordChanged])
+                    let changed = AccountEvent::PasswordChanged((keep != Keep::default()).then_some(keep));
+                    let ended = (!keep.app_passwords).then(|| state.no_app_passwords());
+                    Ok(std::iter::once(changed).chain(ended.into_iter().flatten()).collect())
                 },
                 store_hash,
             )

@@ -233,6 +233,11 @@ account check-login
   <address> required
 account reset-second-factors
   <account> required
+account app-logins
+  <account> required
+account end-app-login
+  <account> required
+  <login> required
 account app-password
 account app-password add
   <account> required
@@ -284,6 +289,13 @@ app set-redirect-uris
 app new-secret
   <application> required
   --secret-stdin switch
+app end-logins
+  <instance> required
+  --tenant
+  --application
+  --on-device switch
+  --dry-run switch
+  --yes switch
 app deactivate
   <application> required
 app reactivate

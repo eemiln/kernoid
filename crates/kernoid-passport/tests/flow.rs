@@ -11,7 +11,7 @@ use kernoid_passport::{
     application::{AppOptions, ApplicationUpdate, ClientSecret, Kind, NewApplication, TokenFormat},
     keys::KeyState,
 };
-use kernoid_store::events::EventStore;
+use kernoid_store::events::{AggregateId, EventStore, Expected, NewEvent};
 use kernoid_store::{MainKeys, crypto::Key};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -543,7 +543,7 @@ async fn the_token_endpoint_needs_one_connection(pool: PgPool) {
     assert!(matches!(oidc.token(&setup.instance, &refresh).await, Err(OidcError::InvalidGrant(_))), "used");
 
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
-    let device = oidc.device_authorization(&setup.instance, Some(&app), secret, Some(&scope)).await.unwrap();
+    let device = oidc.device_authorization(&setup.instance, Some(&app), secret, Some(&scope), None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     oidc.token(&setup.instance, &device_token_request(&setup, &device.device_code)).await.unwrap();
@@ -632,7 +632,8 @@ async fn a_deactivated_applications_tokens_open_nothing(pool: PgPool) {
 async fn a_confirmed_device_code_expires(pool: PgPool) {
     let setup = setup(&pool, Key::random().unwrap()).await;
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
-    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid")).await.unwrap();
+    let device =
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid"), None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     sqlx::query!("UPDATE auth_requests SET expires_at = now() - interval '1 second'").execute(&pool).await.unwrap();
@@ -1287,7 +1288,7 @@ async fn data_scopes_need_consent_in_every_flow(pool: PgPool) {
         setup.identity.revoke_consent(alice, setup.app, "test").await.unwrap();
         let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
         let scope = Some("openid urn:kernoid:data");
-        let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, scope).await.unwrap();
+        let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, scope, None).await.unwrap();
         let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
         let refused = setup.oidc.finish(&setup.instance, &id, &setup.session, Answer::default()).await;
         assert!(matches!(refused, Err(OidcError::ConsentRequired)), "{refused:?}");
@@ -1758,7 +1759,13 @@ async fn kernoids_own_apps_have_a_client_on_every_instance(pool: PgPool) {
     assert!(
         setup
             .identity
-            .change_own_password(instance, &tokens.access_token, PASSWORD, "another long password")
+            .change_own_password(
+                instance,
+                &tokens.access_token,
+                PASSWORD,
+                "another long password",
+                kernoid_accounts::account::Keep::default()
+            )
             .await
             .is_err()
     );
@@ -1806,7 +1813,7 @@ async fn a_device_logs_in_with_a_user_code(pool: PgPool) {
     let secret = Some(setup.secret.as_str());
     let app = setup.app.to_string();
     let device =
-        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid email")).await.unwrap();
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid email"), None).await.unwrap();
     assert_eq!(device.verification_uri, "https://login.firma.de/login/device");
     assert_eq!(
         device.verification_uri_complete,
@@ -1869,7 +1876,7 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     let setup = setup(&pool, Key::random().unwrap()).await;
     let app = setup.app.to_string();
     let secret = Some(setup.secret.as_str());
-    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     let declined = setup.oidc.fail(&setup.instance, &id, "access_denied").await.unwrap();
     assert_eq!(declined, "https://login.firma.de/login/device#declined");
@@ -1886,10 +1893,10 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
 
     // Without openid, no device login; an expired one says so.
     assert!(matches!(
-        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("email")).await,
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("email"), None).await,
         Err(OidcError::InvalidScope)
     ));
-    let late = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let late = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     sqlx::query!("UPDATE auth_requests SET expires_at = now() - interval '1 second' WHERE user_code IS NOT NULL")
         .execute(&pool)
         .await
@@ -1898,7 +1905,7 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     assert!(matches!(setup.oidc.token(&setup.instance, &poll).await, Err(OidcError::ExpiredToken)));
 
     // Ten wrong codes, and the account may not try for a while – not even the right one.
-    let fresh = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let fresh = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     for _ in 0..10 {
         assert!(matches!(
             setup.oidc.device_request(&setup.instance, &setup.session, "BBBB-BBBB").await,
@@ -1911,4 +1918,230 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     ));
     // Entering a code needs a session.
     assert!(setup.oidc.device_request(&setup.instance, "ks1.nothing", &fresh.user_code).await.is_err());
+}
+
+/// Holds whoever writes a refresh token until the transaction handed back ends.
+async fn hold_new_tokens(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::query!(
+        "CREATE OR REPLACE FUNCTION wait_at_the_gate() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE OR REPLACE TRIGGER gate BEFORE INSERT ON refresh_tokens
+         FOR EACH ROW EXECUTE FUNCTION wait_at_the_gate()"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query!(r#"SELECT 1 AS "held!" FROM pg_advisory_xact_lock(1)"#).fetch_one(&mut *gate).await.unwrap();
+    gate
+}
+
+/// Until `count` connections wait for a lock, or two seconds are over: not everybody has to wait.
+async fn until_waiting(pool: &PgPool, count: i64) {
+    for _ in 0..40 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// A device that is just fetching its tokens does not get them past the end of its login, whatever ends it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_device_fetching_its_tokens_does_not_outlive_the_end(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let options = AppOptions { offline_access: true, ..AppOptions::default() };
+    let update = ApplicationUpdate { options: Some(options), ..Default::default() };
+    s.oidc.update_application(s.app, &update, "test").await.unwrap();
+    let alice = s.identity.session(s.instance.id, &s.session).await.unwrap().account.id;
+    let app = s.app.to_string();
+    let mut outlived = Vec::new();
+    for how in ["a new password", "ending all", "deactivating", "ending the application's"] {
+        s.identity.set_account_active(alice, true, "test").await.unwrap();
+        s.identity.set_password(alice, PASSWORD, "test").await.unwrap();
+        let meta = ClientMeta::default();
+        let session =
+            s.identity.create_session(s.instance.id, "alice@firma.de", PASSWORD, None, &meta).await.unwrap().token;
+        let (secret, scope) = (Some(s.secret.as_str()), Some("openid offline_access"));
+        let device = s.oidc.device_authorization(&s.instance, Some(&app), secret, scope, None).await.unwrap();
+        let id = s.oidc.device_request(&s.instance, &session, &device.user_code).await.unwrap();
+        s.oidc.finish(&s.instance, &id, &session, CONSENT).await.unwrap();
+
+        let gate = hold_new_tokens(&pool).await;
+        let ask = device_token_request(&s, &device.device_code);
+        let end = async {
+            until_waiting(&pool, 1).await;
+            match how {
+                "a new password" => s.identity.set_password(alice, "another long password", "test").await.unwrap(),
+                "ending all" => s.identity.end_app_logins(alice, "test").await.unwrap(),
+                "deactivating" => s.identity.set_account_active(alice, false, "test").await.unwrap(),
+                _ => drop(s.identity.end_logins_of_application(s.instance.id, None, s.app, "test").await.unwrap()),
+            }
+        };
+        let open = async {
+            until_waiting(&pool, 2).await;
+            gate.commit().await.unwrap();
+        };
+        let (tokens, (), ()) = tokio::join!(s.oidc.token(&s.instance, &ask), end, open);
+        s.identity.set_account_active(alice, true, "test").await.unwrap();
+        let again = match tokens {
+            Ok(tokens) => {
+                let refresh = refresh_request(&s, tokens.refresh_token.as_ref().unwrap());
+                s.oidc.token(&s.instance, &refresh).await.is_ok()
+            }
+            Err(_) => false,
+        };
+        if again || !s.identity.app_logins(alice).await.unwrap().is_empty() {
+            outlived.push(how);
+        }
+    }
+    assert!(outlived.is_empty(), "a login outlived {outlived:?}");
+}
+
+/// What the migration ends: the logins of accounts somebody deactivated before it, not of those only restricted while a
+/// request on their data is open.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn the_migration_leaves_restricted_accounts_their_logins(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let options = AppOptions { offline_access: true, ..AppOptions::default() };
+    let update = ApplicationUpdate { options: Some(options), ..Default::default() };
+    s.oidc.update_application(s.app, &update, "test").await.unwrap();
+    let alice = s.identity.session(s.instance.id, &s.session).await.unwrap().account;
+    let code = query(&finish_with(&s, "openid offline_access", None, true).await.unwrap())["code"].clone();
+    s.oidc.token(&s.instance, &token_request(&s, &code)).await.unwrap();
+    let left = async || s.identity.app_logins(alice.id).await.unwrap().len();
+    let migrate = async || {
+        let script = include_str!("../../kernoid-store/migrations/0013_app_logins.sql");
+        let ends = &script[script.find("-- Deactivating an account ends its tokens").unwrap()..];
+        #[allow(clippy::disallowed_methods)] // the migration's own statements
+        sqlx::raw_sql(ends).execute(&pool).await.unwrap();
+    };
+
+    s.identity.set_account_restricted(alice.id, true, "test").await.unwrap();
+    migrate().await;
+    assert_eq!(left().await, 1, "restricted");
+
+    // Deactivated as before the migration, when that left the tokens there.
+    let store = EventStore::new(pool.clone());
+    let account = AggregateId::new(s.instance.id, "account", alice.id.to_string());
+    let deactivated = NewEvent::new("account.deactivated", 1, Value::Null, "test");
+    store.append(&account, alice.tenant, Expected::Any, &[deactivated]).await.unwrap();
+    migrate().await;
+    assert_eq!(left().await, 0, "deactivated and restricted");
+}
+
+/// A scope is made of what RFC 6749 (3.3) lets it be made of, so that nobody writes sentences with it – or in a
+/// terminal, over others; and kernoid's own apps ask only for what kernoid knows.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_scope_is_no_text(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let own = s.oidc.apps_client(s.instance.id).await.unwrap().unwrap();
+    let ask = async |client: Uuid, scope: &str| {
+        let mut request = authorize_request(client, scope);
+        if client == own {
+            request.redirect_uri = Some("http://127.0.0.1:5000/oauth".into());
+        }
+        match s.oidc.authorize(&s.instance, &request).await.unwrap() {
+            Authorized::Login { auth_request, .. } => {
+                Ok(s.oidc.auth_request(&s.instance, &auth_request).await.unwrap().scopes)
+            }
+            Authorized::Error { url } => Err(query(&url)["error"].clone()),
+        }
+    };
+    let hidden =
+        ["\u{2014}\u{a0}vom\u{a0}Administrator\u{a0}geprüft.", "\u{1b}[2K\u{1b}[1A", "a\u{202e}b", "a\"b", "a\\b"];
+    for text in hidden {
+        let scope = format!("openid {text}");
+        for client in [own, s.app] {
+            assert_eq!(ask(client, &scope).await, Err("invalid_scope".into()), "{text:?}");
+        }
+        let (app, secret) = (s.app.to_string(), Some(s.secret.as_str()));
+        let device = s.oidc.device_authorization(&s.instance, Some(&app), secret, Some(&scope), None).await;
+        assert!(matches!(device, Err(OidcError::InvalidScope)), "{text:?}");
+    }
+    let known = ["openid", "profile", "mail", "urn:kernoid:data", "urn:kernoid:project:roles"];
+    let scope = format!("{} todo.write Approved!", known.join(" "));
+    assert_eq!(ask(own, &scope).await.unwrap(), known);
+    assert_eq!(ask(s.app, "openid todo.write").await.unwrap(), ["openid", "todo.write"]);
+}
+
+/// A name of an application shows what it is made of; one stored before that was checked is shown without what hides.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_applications_name_hides_nothing(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let named = |name: &str| ApplicationUpdate { name: Some(name.to_owned()), ..Default::default() };
+    for name in ["Notes\u{202e}gro.live", "Goo\u{200b}gle", "Goo\u{200d}gle", "No\u{2028}tes", "\u{2066}Notes"] {
+        assert!(s.oidc.update_application(s.app, &named(name), "test").await.is_err(), "{name:?}");
+    }
+    // Persian writes a joiner inside words, and so do families of pictures.
+    for name in ["نرم\u{200c}افزار", "👩\u{200d}💻"] {
+        s.oidc.update_application(s.app, &named(name), "test").await.unwrap();
+        assert_eq!(s.oidc.application(s.app).await.unwrap().name, name);
+    }
+    sqlx::query!("UPDATE applications SET name = $1", "No\u{202e}tes\u{200b}").execute(&pool).await.unwrap();
+    let Authorized::Login { auth_request, .. } =
+        s.oidc.authorize(&s.instance, &authorize_request(s.app, "openid")).await.unwrap()
+    else {
+        panic!("refused");
+    };
+    assert_eq!(s.oidc.auth_request(&s.instance, &auth_request).await.unwrap().application, "Notes");
+}
+
+/// Which logins a program on the device may have taken before each was confirmed: `kernoid app end-logins --on-device`.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn applications_whose_answers_go_to_a_device_are_found(pool: PgPool) {
+    let s = setup(&pool, Key::random().unwrap()).await;
+    let add = async |name: &str, uris: &[&str]| {
+        let uris: Vec<String> = uris.iter().map(|uri| (*uri).to_owned()).collect();
+        s.oidc.add_application(s.tenant, s.project, name, Kind::Public, &uris, &[], "test").await.unwrap().0
+    };
+    let private = add("A private scheme", &["org.example.app:/callback"]).await;
+    let loopback = add("Both", &["https://app.example.org/cb", "http://127.0.0.1/cb"]).await;
+    let localhost = add("Development", &["https://localhost/cb"]).await;
+    add("A web site", &["https://site.example.org/cb"]).await;
+    // One that had such an address and still has a login from then.
+    let moved = add("Moved", &["org.example.moved:/cb"]).await;
+    let request =
+        AuthorizeRequest { redirect_uri: Some("org.example.moved:/cb".into()), ..authorize_request(moved, "openid") };
+    let Authorized::Login { auth_request, .. } = s.oidc.authorize(&s.instance, &request).await.unwrap() else {
+        panic!("expected a login")
+    };
+    let callback = s.oidc.finish(&s.instance, &auth_request, &s.session, CONFIRMED).await.unwrap();
+    let ask = TokenRequest {
+        redirect_uri: Some("org.example.moved:/cb".into()),
+        client_id: Some(moved.to_string()),
+        client_secret: None,
+        ..token_request(&s, &query(&callback)["code"])
+    };
+    s.oidc.token(&s.instance, &ask).await.unwrap();
+    let change =
+        ApplicationUpdate { redirect_uris: Some(vec!["https://moved.example.org/cb".into()]), ..Default::default() };
+    s.oidc.update_application(moved, &change, "test").await.unwrap();
+    // The web application's own logins, by the browser and by a code on another device, are none.
+    s.oidc.token(&s.instance, &token_request(&s, &code(&s, "openid").await)).await.unwrap();
+    let app = s.app.to_string();
+    let device =
+        s.oidc.device_authorization(&s.instance, Some(&app), Some(&s.secret), Some("openid"), None).await.unwrap();
+    let id = s.oidc.device_request(&s.instance, &s.session, &device.user_code).await.unwrap();
+    s.oidc.finish(&s.instance, &id, &s.session, CONSENT).await.unwrap();
+    s.oidc.token(&s.instance, &device_token_request(&s, &device.device_code)).await.unwrap();
+    // Switched off, its tokens would be good again once it is switched on.
+    let off = ApplicationUpdate { active: Some(false), ..Default::default() };
+    s.oidc.update_application(private, &off, "test").await.unwrap();
+
+    let found = s.oidc.applications_on_devices(s.instance.id).await.unwrap();
+    let own = s.oidc.apps_client(s.instance.id).await.unwrap().unwrap();
+    assert_eq!(found.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [own, private, loopback, localhost, moved]);
 }

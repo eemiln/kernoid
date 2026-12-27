@@ -492,6 +492,9 @@ account set-primary none a-address	exit 2
 account set-primary '' a-address	exit 2
 account set-primary false a-address	exit 2
 account set-primary 0 a-address	exit 2
+account app-logins 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command: Account(AppLogins { account: 0192f1e4-0000-7000-8000-000000000001 }) }
+account end-app-login 0192f1e4-0000-7000-8000-000000000001 all	Cli { config: None, command: Account(EndAppLogin { account: 0192f1e4-0000-7000-8000-000000000001, login: "all" }) }
+account end-app-login 0192f1e4-0000-7000-8000-000000000001	exit 2
 account deactivate 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command: Account(Deactivate { account: 0192f1e4-0000-7000-8000-000000000001 }) }
 account deactivate	exit 2
 account deactivate bad	exit 2
@@ -627,6 +630,11 @@ app new-secret 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command:
 app new-secret	exit 2
 app new-secret bad	exit 2
 app new-secret ''	exit 2
+app end-logins 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command: App(EndLogins { instance: 0192f1e4-0000-7000-8000-000000000001, tenant: None, application: None, on_device: false, dry_run: false, yes: false }) }
+app end-logins 0192f1e4-0000-7000-8000-000000000001 --tenant 0192f1e4-0000-7000-8000-000000000001 --application 0192f1e4-0000-7000-8000-000000000001 --dry-run --yes	Cli { config: None, command: App(EndLogins { instance: 0192f1e4-0000-7000-8000-000000000001, tenant: Some(0192f1e4-0000-7000-8000-000000000001), application: Some(0192f1e4-0000-7000-8000-000000000001), on_device: false, dry_run: true, yes: true }) }
+app end-logins 0192f1e4-0000-7000-8000-000000000001 --on-device --dry-run	Cli { config: None, command: App(EndLogins { instance: 0192f1e4-0000-7000-8000-000000000001, tenant: None, application: None, on_device: true, dry_run: true, yes: false }) }
+app end-logins 0192f1e4-0000-7000-8000-000000000001 --on-device --application 0192f1e4-0000-7000-8000-000000000001	exit 2
+app end-logins	exit 2
 app deactivate 0192f1e4-0000-7000-8000-000000000001	Cli { config: None, command: App(Deactivate { application: 0192f1e4-0000-7000-8000-000000000001 }) }
 app deactivate	exit 2
 app deactivate bad	exit 2

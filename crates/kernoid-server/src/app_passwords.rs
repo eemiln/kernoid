@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! App passwords of one's own account (`/v1/account/app-passwords`): for mail programs, which log in with an address
-//! and a password and cannot ask for a second factor (KPR 0002, 10.1).
+//! App passwords: for mail programs, which log in with an address and a password and cannot ask for a second factor
+//! (KPR 0002, 10.1) – of one's own account (`/v1/account/app-passwords`), and for administrators those of an account of
+//! their tenant, to see and remove; only the account itself makes them here.
 
 use axum::{
     Json,
@@ -8,19 +9,34 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use kernoid_accounts::{AtMember, app_password::AppPasswordInfo};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     AppState, CurrentInstance, Problem,
+    admin::{AdminSession, List, PageParams, PageQuery, id, no_content, part, respond, tenant::TenantHeader},
+    graphql::DateTime,
     sessions::{SessionToken, problem},
 };
 
-#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, utoipa::ToSchema, async_graphql::SimpleObject)]
+#[graphql(name = "AppPassword")]
 pub(crate) struct AppPasswordView {
-    id: String,
+    pub(crate) id: String,
     name: String,
-    created_at: jiff::Timestamp,
-    last_used_at: Option<jiff::Timestamp>,
+    created_at: DateTime,
+    last_used_at: Option<DateTime>,
+}
+
+impl From<AppPasswordInfo> for AppPasswordView {
+    fn from(info: AppPasswordInfo) -> Self {
+        Self {
+            id: info.id.to_string(),
+            name: info.name,
+            created_at: info.created_at.into(),
+            last_used_at: info.last_used_at.map(Into::into),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -45,17 +61,7 @@ pub(crate) async fn list(
     SessionToken(token): SessionToken,
 ) -> Response {
     match state.identity.own_app_passwords(instance.id, &token).await {
-        Ok(list) => Json(
-            list.into_iter()
-                .map(|info| AppPasswordView {
-                    id: info.id.to_string(),
-                    name: info.name,
-                    created_at: info.created_at,
-                    last_used_at: info.last_used_at,
-                })
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
+        Ok(list) => Json(list.into_iter().map(AppPasswordView::from).collect::<Vec<_>>()).into_response(),
         Err(error) => problem(error),
     }
 }
@@ -95,4 +101,46 @@ pub(crate) async fn remove(
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => problem(error),
     }
+}
+
+/// An account's app passwords, never the passwords themselves (needs `accounts.manage`).
+#[utoipa::path(get, path = "/v1/accounts/{id}/app-passwords", tag = "accounts", params(TenantHeader, PageParams),
+    responses((status = 200, body = List<AppPasswordView>), (status = 404, body = Problem)))]
+pub(crate) async fn of_account(
+    State(state): State<AppState>,
+    AdminSession(admin): AdminSession,
+    PageQuery(page): PageQuery,
+    Path(account): Path<String>,
+) -> Response {
+    let result = async { state.identity.admin_app_passwords(&admin, id(&account, "the account")?).await }.await;
+    part::<AppPasswordView, _>(&page, result, |view| view.id.clone())
+}
+
+/// Removes all app passwords of an account: the programs using them can no longer log in (needs `accounts.manage` and
+/// every permission the account holds).
+#[utoipa::path(delete, path = "/v1/accounts/{id}/app-passwords", tag = "accounts", params(TenantHeader),
+    responses((status = 204), (status = 404, body = Problem)))]
+pub(crate) async fn remove_all_of_account(
+    State(state): State<AppState>,
+    AdminSession(admin): AdminSession,
+    Path(account): Path<String>,
+) -> Response {
+    let result = async { state.identity.admin_remove_app_passwords(&admin, id(&account, "the account")?).await }.await;
+    respond(result, no_content)
+}
+
+/// Removes one app password of an account (needs `accounts.manage` and every permission the account holds).
+#[utoipa::path(delete, path = "/v1/accounts/{id}/app-passwords/{app_password}", tag = "accounts", params(TenantHeader),
+    responses((status = 204), (status = 404, body = Problem)))]
+pub(crate) async fn remove_of_account(
+    State(state): State<AppState>,
+    AdminSession(admin): AdminSession,
+    Path((account, app_password)): Path<(String, String)>,
+) -> Response {
+    let result = async {
+        let app_password = id(&app_password, "the app password").at("app_password")?;
+        state.identity.admin_remove_app_password(&admin, id(&account, "the account")?, app_password).await
+    }
+    .await;
+    respond(result, no_content)
 }

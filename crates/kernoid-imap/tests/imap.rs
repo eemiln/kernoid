@@ -862,3 +862,52 @@ async fn idle_ends_with_its_login(pool: PgPool) {
     stays.send("DONE\r\n").await;
     assert!(stays.until("b").await.starts_with("b OK"));
 }
+
+/// … or that ends with a new password of the account.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn idle_ends_with_a_new_password(pool: PgPool) {
+    let setup = setup(pool).await;
+    let mut client = setup.logged_in(Protocol::Imap).await;
+    client.run("a SELECT INBOX").await;
+    client.send("b IDLE\r\n").await;
+    assert_eq!(client.line().await, "+ idling\r\n");
+    setup.identity.set_password(setup.alice, "another long password", WHO).await.unwrap();
+    setup.events.announce(setup.alice);
+    assert_eq!(client.line().await, "* BYE Access has been withdrawn\r\n");
+}
+
+/// A POP3 session ends with the login it was opened with, and what it was to delete stays.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn pop3_ends_with_a_new_password(pool: PgPool) {
+    let setup = setup(pool).await;
+    setup.deliver("one", "text").await;
+    let mut reads = setup.logged_in(Protocol::Pop3).await;
+    let mut quits = setup.logged_in(Protocol::Pop3).await;
+    let mut own = setup.logged_in_as(Protocol::Pop3, "alice@firma.example", PASSWORD).await;
+    for client in [&mut reads, &mut quits, &mut own] {
+        assert!(client.command("DELE 1").await.starts_with("+OK"));
+        assert!(client.command("RSET").await.starts_with("+OK"));
+    }
+    assert!(quits.command("DELE 1").await.starts_with("+OK"));
+    assert!(own.command("DELE 1").await.starts_with("+OK"));
+    setup.identity.set_password(setup.alice, "another long password", WHO).await.unwrap();
+    let answers = [reads.command("RETR 1").await, quits.command("QUIT").await, own.command("QUIT").await];
+    assert_eq!(answers, ["-ERR [AUTH] Access has been withdrawn\r\n"; 3]);
+    let mut again = setup.logged_in_as(Protocol::Pop3, "alice@firma.example", "another long password").await;
+    assert!(again.command("STAT").await.starts_with("+OK 1 "), "nothing was deleted");
+}
+
+/// … also when only its app password is removed; one that is still there comes back with its account.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn pop3_ends_with_its_app_password(pool: PgPool) {
+    let setup = setup(pool).await;
+    setup.deliver("one", "text").await;
+    let (id, other) = setup.identity.add_app_password(setup.alice, "Phone", WHO).await.unwrap();
+    let mut stays = setup.logged_in(Protocol::Pop3).await;
+    let mut ends = setup.logged_in_as(Protocol::Pop3, "alice@firma.example", &other).await;
+    setup.identity.remove_app_password(setup.alice, id, WHO).await.unwrap();
+    setup.identity.set_account_active(setup.alice, false, WHO).await.unwrap();
+    setup.identity.set_account_active(setup.alice, true, WHO).await.unwrap();
+    assert_eq!(ends.command("STAT").await, "-ERR [AUTH] Access has been withdrawn\r\n");
+    assert!(stays.command("STAT").await.starts_with("+OK 1 "));
+}

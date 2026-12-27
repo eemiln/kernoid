@@ -19,6 +19,7 @@ use crate::{
         RequestReceiver,
     },
 };
+use kernoid_accounts::{account::AccountInfo, logged_in::LoggedIn};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use uuid::Uuid;
 
@@ -96,8 +97,8 @@ pub(crate) struct Session {
     pub mail_from: Option<MailFrom>,
     pub rcpts: Vec<Rcpt>,
     pub message: Vec<u8>,
-    /// Who logged in (submission).
-    pub account: Option<kernoid_accounts::account::AccountInfo>,
+    /// Who logged in, and with what (submission).
+    pub login: Option<(AccountInfo, LoggedIn)>,
     /// Replies not written yet.
     replies: Vec<u8>,
     /// `BDAT` has begun the message: `DATA` may not follow.
@@ -118,7 +119,7 @@ impl Session {
             mail_from: None,
             rcpts: Vec::new(),
             message: Vec::new(),
-            account: None,
+            login: None,
             replies: Vec::new(),
             chunking: false,
             errors: 0,
@@ -132,7 +133,7 @@ impl Session {
     }
 
     /// Ends the transaction: sender, recipients and data are forgotten (RFC 5321, 4.1.1.5).
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.mail_from = None;
         self.rcpts.clear();
         self.message = Vec::new();
@@ -186,7 +187,7 @@ impl Session {
         self.stream = Some(Box::new(tls));
         self.helo = None;
         self.spf_ehlo = None;
-        self.account = None;
+        self.login = None;
         self.reset();
         true
     }
@@ -408,7 +409,7 @@ impl Session {
             lines.push("STARTTLS".into());
         }
         // Logging in only where it is allowed: submission, over TLS (KPR 0002, 10.1).
-        if self.inner.submission.is_some() && self.tls.is_some() && self.account.is_none() {
+        if self.inner.submission.is_some() && self.tls.is_some() && self.login.is_none() {
             lines.push("AUTH PLAIN LOGIN OAUTHBEARER XOAUTH2".into());
         }
         let last = lines.len() - 1;

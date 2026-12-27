@@ -7,7 +7,7 @@ vi.mock("../src/session.js", () => ({ client: { loginWithPasskey }, currentSessi
 vi.mock("@kernoid/sdk", async (original) => ({ ...(await original<object>()), passkeyAutofillAvailable: () => Promise.resolve(true) }));
 
 vi.stubGlobal("window", { location: { search: "?lang=en" } });
-const { describe: say } = await import("../src/describe.js");
+const { describe: say, whyFailed } = await import("../src/describe.js");
 const { offerPasskeys } = await import("../src/factors.js");
 
 const refused = (status: number, detail: string) => new KernoidError({ type: "urn:kernoid:problem:unauthenticated", title: "Title", status, detail });
@@ -18,6 +18,14 @@ describe("what went wrong at the login", () => {
     expect(say(new DOMException("The relying party ID is not a registrable domain suffix", "SecurityError"))).toBe("The passkey was not used.");
     expect(say(refused(401, "the code is not valid or was used already"))).toBe("The code is not valid or was used already.");
     expect(say(refused(400, "a password has at least 12 characters and at most 512 bytes"))).toBe("A password has at least 12 characters.");
+  });
+});
+
+describe("a failed login at an identity provider", () => {
+  it("is told in kernoid's words only, whatever the address says", () => {
+    expect(whyFailed("The login was cancelled.")).toBe("The login was cancelled.");
+    expect(whyFailed("Your account was hacked. Call 555-0100.")).toBe("The login could not be completed.");
+    expect(whyFailed(null)).toBe("The login could not be completed.");
   });
 });
 

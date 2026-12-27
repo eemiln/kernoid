@@ -969,3 +969,223 @@ async fn a_full_mailbox_holds_up_nobody_else(pool: PgPool) {
     }
     assert_eq!(client.command("RCPT TO:<bob@firma.example>").await, "250 2.1.5 OK");
 }
+
+/// A submission server with TLS from the start, and what its clients need to connect.
+struct Submitting {
+    server: Server,
+    client_tls: Arc<rustls::ClientConfig>,
+}
+
+type TlsClient = Client<tokio_rustls::client::TlsStream<tokio::io::DuplexStream>>;
+
+impl Submitting {
+    fn new(setup: &Setup) -> Self {
+        let (server_tls, client_tls) = tls_pair();
+        let settings = Settings {
+            hostname: HOSTNAME.into(),
+            max_message_size: 10_000,
+            max_recipients: 5,
+            max_received: 50,
+            junk_score: 5.0,
+            timeout: Duration::from_secs(5),
+        };
+        let submission = Submission {
+            identity: setup.identity.clone(),
+            implicit_tls: true,
+            queue_lifetime: jiff::SignedDuration::from_hours(24),
+        };
+        Self {
+            server: Server::submission(settings, setup.mail.clone(), Dns::offline(), server_tls, submission),
+            client_tls,
+        }
+    }
+
+    /// A client that has just sent this `AUTH` command, and was let in.
+    async fn logged_in(&self, auth: &str) -> TlsClient {
+        let (client_end, served) = tokio::io::duplex(64 * 1024);
+        let (server, remote): (_, IpAddr) = (self.server.clone(), REMOTE.parse().unwrap());
+        tokio::spawn(async move { server.session(served, remote).await });
+        let connector = tokio_rustls::TlsConnector::from(self.client_tls.clone());
+        let tls = connector.connect(HOSTNAME.try_into().unwrap(), client_end).await.unwrap();
+        let mut client = Client { stream: BufReader::new(tls) };
+        client.response().await;
+        client.command("EHLO laptop").await;
+        assert_eq!(client.command(auth).await, "235 2.7.0 Authentication successful");
+        client
+    }
+}
+
+fn auth_plain(local: &str, password: &str) -> String {
+    format!("AUTH PLAIN {}", b64(&format!("\0{local}@firma.example\0{password}")))
+}
+
+const DEACTIVATED: &str = "550 5.7.1 This account may no longer send mail";
+const LOGIN_ENDED: &str = "530 5.7.0 This login has ended, log in again";
+const LETTER: &str = "From: alice@firma.example\r\nSubject: Hi\r\n\r\nHi\r\n";
+
+/// Alice's message to Bob and somebody elsewhere, up to where its content comes.
+async fn begin(client: &mut TlsClient) {
+    assert_eq!(client.command("MAIL FROM:<alice@firma.example>").await, "250 2.1.0 OK");
+    assert_eq!(client.command("RCPT TO:<bob@firma.example>").await, "250 2.1.5 OK");
+    assert_eq!(client.command("RCPT TO:<carol@remote.example>").await, "250 2.1.5 OK");
+}
+
+async fn submit(client: &mut TlsClient) -> String {
+    begin(client).await;
+    assert!(client.command("DATA").await.starts_with("354"));
+    client.send(&format!("{LETTER}.\r\n")).await;
+    client.response().await
+}
+
+/// Four clients of one login: one that is idle, one with a sender and no recipient yet, and one in the middle of a
+/// message with `DATA` and with `BDAT` each.
+async fn four(submitting: &Submitting, auth: &str) -> [TlsClient; 4] {
+    let mut idle = submitting.logged_in(auth).await;
+    assert_eq!(submit(&mut idle).await, "250 2.0.0 Message accepted");
+    let mut addressing = submitting.logged_in(auth).await;
+    assert_eq!(addressing.command("MAIL FROM:<alice@firma.example>").await, "250 2.1.0 OK");
+    let mut data = submitting.logged_in(auth).await;
+    begin(&mut data).await;
+    assert!(data.command("DATA").await.starts_with("354"));
+    data.send(LETTER).await;
+    let mut chunks = submitting.logged_in(auth).await;
+    begin(&mut chunks).await;
+    chunks.send(&format!("BDAT {}\r\n{LETTER}", LETTER.len())).await;
+    assert!(chunks.response().await.starts_with("250"));
+    [idle, addressing, data, chunks]
+}
+
+/// None of them sends anything more: Bob has the one message from before, and one waits for Carol.
+async fn none_sends(setup: &Setup, pool: &PgPool, bob: Uuid, clients: &mut [TlsClient; 4], refusal: &str) {
+    let [idle, addressing, data, chunks] = clients;
+    data.send("More\r\n.\r\n").await;
+    let answers = [
+        idle.command("MAIL FROM:<alice@firma.example>").await,
+        addressing.command("RCPT TO:<bob@firma.example>").await,
+        data.response().await,
+        chunks.command("BDAT 0 LAST").await,
+    ];
+    assert_eq!(answers, [refusal; 4]);
+    assert_eq!(setup.messages(bob, Role::Inbox).await.len(), 1);
+    let queued = sqlx::query!(
+        "SELECT r.address, m.envelope_from FROM outbound_recipients r JOIN outbound_messages m ON m.id = r.message_id"
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(queued.len(), 1);
+    // Nothing of the login is left: not in the transaction, not in the connection.
+    for client in clients {
+        assert_eq!(client.command("DATA").await, "503 5.5.1 MAIL is required first");
+        assert_eq!(client.command("MAIL FROM:<alice@firma.example>").await, "530 5.7.0 Authentication required");
+    }
+}
+
+/// A new password ends what sends with an app password at once, also a message that has begun.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn submission_ends_with_its_app_password(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let alice = setup.account("alice").await;
+    let bob = setup.account("bob").await;
+    setup.identity.set_password(alice, "a long password of alice", WHO).await.unwrap();
+    let (_, app_password) = setup.identity.add_app_password(alice, "Thunderbird", WHO).await.unwrap();
+    let submitting = Submitting::new(&setup);
+    let mut clients = four(&submitting, &auth_plain("alice", &app_password)).await;
+    setup.identity.set_password(alice, "another long password", WHO).await.unwrap();
+    none_sends(&setup, &pool, bob, &mut clients, LOGIN_ENDED).await;
+    // The connection takes a new login.
+    let [idle, ..] = &mut clients;
+    let again = idle.command(&auth_plain("alice", "another long password")).await;
+    assert_eq!(again, "235 2.7.0 Authentication successful");
+    assert_eq!(submit(idle).await, "250 2.0.0 Message accepted");
+}
+
+/// … and what sends with the password itself.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn submission_ends_with_its_password(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let alice = setup.account("alice").await;
+    let bob = setup.account("bob").await;
+    setup.identity.set_password(alice, "a long password of alice", WHO).await.unwrap();
+    let submitting = Submitting::new(&setup);
+    let mut clients = four(&submitting, &auth_plain("alice", "a long password of alice")).await;
+    setup.identity.set_password(alice, "another long password", WHO).await.unwrap();
+    none_sends(&setup, &pool, bob, &mut clients, LOGIN_ENDED).await;
+}
+
+/// An access token of the account for mail, of a login of an application that lasts; as an `AUTH` command.
+#[allow(clippy::disallowed_methods, reason = "a fixture: the passport's tables, filled as a login would")]
+async fn auth_with_token(setup: &Setup, pool: &PgPool, account: Uuid) -> String {
+    let main = MainKeys::new(Key::random().unwrap(), Vec::new());
+    let oidc = kernoid_passport::Oidc::new(EventStore::new(pool.clone()), main, "https");
+    let project = setup.identity.add_project(setup.tenant, "Mail", WHO).await.unwrap();
+    let redirect = ["https://app.firma.example/callback".to_owned()];
+    let kind = kernoid_passport::application::Kind::Public;
+    let (application, _) =
+        oidc.add_application(setup.tenant, project, "Mail", kind, &redirect, &[], WHO).await.unwrap();
+    for statement in [
+        "INSERT INTO auth_requests (id, instance_id, application_id, redirect_uri, scopes, code_challenge, expires_at)
+         SELECT 'a-login', $1, $2, '', '{}', '', now() + interval '1 hour' WHERE $3::uuid IS NOT NULL AND $4::bytea IS NOT NULL",
+        "INSERT INTO refresh_tokens (token_hash, family, instance_id, application_id, account_id, offline, scopes, expires_at)
+         VALUES (sha256($4::bytea), 'a-login', $1, $2, $3, true, '{mail}', now() + interval '1 day')",
+        "INSERT INTO access_tokens (token_hash, instance_id, application_id, account_id, auth_request_id, scopes, expires_at)
+         VALUES ($4, $1, $2, $3, 'a-login', '{mail}', now() + interval '1 hour')",
+    ] {
+        sqlx::query(statement)
+            .bind(setup.instance)
+            .bind(application)
+            .bind(account)
+            .bind(&kernoid_crypt::secret::lookup_hash("a-token-for-mail")[..])
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    format!("AUTH XOAUTH2 {}", b64("user=alice@firma.example\u{1}auth=Bearer a-token-for-mail\u{1}\u{1}"))
+}
+
+/// Ending an app's login ends what it sends with a token.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn submission_ends_with_the_login_its_token_is_of(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let alice = setup.account("alice").await;
+    let bob = setup.account("bob").await;
+    let auth = auth_with_token(&setup, &pool, alice).await;
+    let submitting = Submitting::new(&setup);
+    let mut clients = four(&submitting, &auth).await;
+    let login = setup.identity.app_logins(alice).await.unwrap()[0].id;
+    setup.identity.end_app_login(alice, login, WHO).await.unwrap();
+    none_sends(&setup, &pool, bob, &mut clients, LOGIN_ENDED).await;
+    let refused = clients[0].command(&auth).await;
+    assert_eq!(refused, "535 5.7.8 Authentication credentials invalid");
+}
+
+/// Deactivating an account ends its tokens for good: a connection that was open all the time does not come back with it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_token_does_not_send_after_its_account_was_deactivated_and_reactivated(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let alice = setup.account("alice").await;
+    let bob = setup.account("bob").await;
+    let auth = auth_with_token(&setup, &pool, alice).await;
+    let submitting = Submitting::new(&setup);
+    let mut clients = four(&submitting, &auth).await;
+    setup.identity.set_account_active(alice, false, WHO).await.unwrap();
+    setup.identity.set_account_active(alice, true, WHO).await.unwrap();
+    none_sends(&setup, &pool, bob, &mut clients, LOGIN_ENDED).await;
+}
+
+/// An app password stays with its account, but sends nothing while the account is deactivated – also a message that began
+/// before.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_deactivated_account_sends_nothing(pool: PgPool) {
+    let setup = setup(pool.clone()).await;
+    let alice = setup.account("alice").await;
+    let bob = setup.account("bob").await;
+    let (_, app_password) = setup.identity.add_app_password(alice, "Thunderbird", WHO).await.unwrap();
+    let auth = auth_plain("alice", &app_password);
+    let submitting = Submitting::new(&setup);
+    let mut clients = four(&submitting, &auth).await;
+    setup.identity.set_account_active(alice, false, WHO).await.unwrap();
+    none_sends(&setup, &pool, bob, &mut clients, DEACTIVATED).await;
+    setup.identity.set_account_active(alice, true, WHO).await.unwrap();
+    assert_eq!(submit(&mut submitting.logged_in(&auth).await).await, "250 2.0.0 Message accepted");
+}

@@ -104,6 +104,10 @@ impl Identity {
         let token = format!("{PREFIX}{}", secret::token()?);
         let permissions: Option<Vec<String>> =
             restriction.permissions.map(|names| names.iter().map(ToString::to_string).collect());
+        let mut tx = self.pool().begin().await?;
+        if Self::hold_active(&mut tx, instance, service.account).await?.is_none() {
+            return Err(IdentityError::InvalidCredentials);
+        }
         sqlx::query!(
             "INSERT INTO service_admin_tokens (id, token_hash, secret_id, tenant_id, permissions, expires_at)
              VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))",
@@ -114,8 +118,9 @@ impl Identity {
             permissions.as_deref(),
             LIFETIME.as_secs_f64(),
         )
-        .execute(self.pool())
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         tracing::info!(account = %service.account, tenant = %service.tenant, "a service account got a token to administer");
         Ok(NewAdminToken { token, expires_in: LIFETIME })
     }

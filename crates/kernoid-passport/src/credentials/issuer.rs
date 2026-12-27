@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
 use jiff_sqlx::ToSqlx as _;
-use kernoid_accounts::{InstanceInfo, role::Principal};
+use kernoid_accounts::{Identity, InstanceInfo, role::Principal};
 use kernoid_codec::{base64::URL_SAFE_NO_PAD, cbor};
 use kernoid_credentials::{
     attestation, mdoc,
@@ -611,6 +611,10 @@ impl Oidc {
         };
         let token = crate::random_secret("kat1.")?;
         let expires = Timestamp::from_second(now() + TOKEN_LIFETIME.as_secs() as i64).map_err(internal)?;
+        let mut tx = self.pool().begin().await.map_err(internal)?;
+        if Identity::hold_active(&mut tx, instance.id, account).await.map_err(internal)?.is_none() {
+            return Err(WalletError::new(400, "invalid_grant", "the account is not active"));
+        }
         sqlx::query!(
             "INSERT INTO credential_access_tokens (token_hash, offer_id, account_id, type_id, dpop_thumbprint, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6)",
@@ -621,9 +625,10 @@ impl Oidc {
             thumbprint,
             expires.to_sqlx(),
         )
-        .execute(self.pool())
+        .execute(&mut *tx)
         .await
         .map_err(internal)?;
+        tx.commit().await.map_err(internal)?;
         Ok(json!({"access_token": token, "token_type": "DPoP", "expires_in": TOKEN_LIFETIME.as_secs()}))
     }
 

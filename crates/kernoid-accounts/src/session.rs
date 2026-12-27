@@ -27,7 +27,11 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 pub use crate::throttle::{FAILURE_WINDOW, FAILURES_PER_ADDRESS, FAILURES_PER_NAME};
-use crate::{Identity, IdentityError, Result, account::AccountInfo, throttle::name_key};
+use crate::{
+    Identity, IdentityError, Result,
+    account::{AccountInfo, Keep},
+    throttle::name_key,
+};
 
 pub const DEFAULT_LIFETIME: Duration = Duration::from_secs(8 * 60 * 60);
 pub const MAX_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
@@ -36,8 +40,8 @@ const TOKEN_PREFIX: &str = "ks1";
 const DEVICE_PREFIX: &str = "kdt1.";
 /// A known device stays known this long after its last login.
 pub const DEVICE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60 * 60);
-/// Longest user agent kept with a session.
-const USER_AGENT_CHARS: usize = 256;
+/// Longest user agent kept with a session, and with an app's login.
+pub const USER_AGENT_CHARS: usize = 256;
 
 pub const CHECK_PASSWORD: &str = "password";
 pub const CHECK_TOTP: &str = "totp";
@@ -651,8 +655,16 @@ impl Identity {
     }
 
     /// Changes the password of the token's own account: needs a [`factor_session`](Self::factor_session) and the
-    /// current password, which is checked – and limited – like a login. Every other session of the account ends.
-    pub async fn change_own_password(&self, instance: Uuid, token: &str, current: &str, new: &str) -> Result<()> {
+    /// current password, which is checked – and limited – like a login. Every other session of the account ends, and so do
+    /// the logins of its apps and its app passwords, but for what it wants to `keep`.
+    pub async fn change_own_password(
+        &self,
+        instance: Uuid,
+        token: &str,
+        current: &str,
+        new: &str,
+        keep: Keep,
+    ) -> Result<()> {
         let session = self.factor_session(instance, token).await?;
         let account = session.account.id;
         // By the account, whatever names its tenant lets it log in with; and counted for it, not for a name others
@@ -660,7 +672,7 @@ impl Identity {
         let keys = [(format!("own-password:{account}"), FAILURES_PER_NAME)];
         let wrong = |error: &IdentityError| matches!(error, IdentityError::InvalidCredentials);
         self.attempt(instance, &keys, wrong, self.check_password(Some(account), current)).await?;
-        self.set_password_keeping(account, new, Some(session.id), &format!("account:{account}")).await
+        self.set_password_keeping(account, new, Some(session.id), keep, &format!("account:{account}")).await
     }
 
     /// Records that `session` passed a further check; checking the same twice changes nothing.

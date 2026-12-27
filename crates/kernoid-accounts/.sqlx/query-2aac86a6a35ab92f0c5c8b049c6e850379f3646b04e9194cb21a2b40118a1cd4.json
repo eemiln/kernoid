@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.tenant_id FROM accounts a JOIN tenants t ON t.id = a.tenant_id\n             WHERE a.id = $1 AND a.kind = 'service' AND a.active AND t.active",
+  "query": "SELECT a.tenant_id FROM accounts a JOIN tenants t ON t.id = a.tenant_id\n             WHERE a.id = $1 AND a.kind = 'service' AND a.active AND t.active\n               AND (a.deactivated_at IS NULL OR floor(extract(epoch FROM a.deactivated_at))::bigint < $2)",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "5d486f1c7d1131a61f2cafa264b7a869c3795c9715d23279d73b68ac9a329de1"
+  "hash": "2aac86a6a35ab92f0c5c8b049c6e850379f3646b04e9194cb21a2b40118a1cd4"
 }

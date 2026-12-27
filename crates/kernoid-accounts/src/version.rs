@@ -81,6 +81,7 @@ const NOT_THE_INSTANCE: &[&str] = &[
 const NOT_THE_ACCOUNT: &[&str] = &[
     "account.alias_added",
     "account.alias_removed",
+    "account.app_logins_ended",
     "account.app_password_added",
     "account.app_password_removed",
     "account.collection_access_removed",

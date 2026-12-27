@@ -14,6 +14,8 @@ use crate::{
         identity_providers::LinkView,
         service_accounts::{NewServiceSecret, ServiceAccountView, ServiceSecretCreated, ServiceSecretView, new_secret},
     },
+    app_logins::AppLoginView,
+    app_passwords::AppPasswordView,
     consents::ConsentView,
 };
 
@@ -76,6 +78,34 @@ impl AccountsQuery {
         let page = paged(limit, cursor.as_deref())?;
         let list = identity.admin_account_sessions(&admin, uuid(&account, "the account")?).await.map_err(error)?;
         Ok(List::part(&page, list, |view: &SessionSummaryView| view.id.clone()))
+    }
+
+    /// The logins of an account's apps that are still good (needs `accounts.manage`).
+    async fn account_app_logins(
+        &self,
+        context: &Context<'_>,
+        account: String,
+        limit: Option<u32>,
+        cursor: Option<String>,
+    ) -> async_graphql::Result<List<AppLoginView>> {
+        let (identity, admin) = admin(context).await?;
+        let page = paged(limit, cursor.as_deref())?;
+        let list = identity.admin_app_logins(&admin, uuid(&account, "the account")?).await.map_err(error)?;
+        Ok(List::part(&page, list, |view: &AppLoginView| view.id.clone()))
+    }
+
+    /// An account's app passwords, never the passwords themselves (needs `accounts.manage`).
+    async fn account_app_passwords(
+        &self,
+        context: &Context<'_>,
+        account: String,
+        limit: Option<u32>,
+        cursor: Option<String>,
+    ) -> async_graphql::Result<List<AppPasswordView>> {
+        let (identity, admin) = admin(context).await?;
+        let page = paged(limit, cursor.as_deref())?;
+        let list = identity.admin_app_passwords(&admin, uuid(&account, "the account")?).await.map_err(error)?;
+        Ok(List::part(&page, list, |view: &AppPasswordView| view.id.clone()))
     }
 
     /// The applications an account agreed to (needs `accounts.manage`).
@@ -311,6 +341,50 @@ impl AccountsMutation {
         let (identity, admin) = admin(context).await?;
         let (account, session) = (uuid(&account, "the account")?, uuid_at(&session, "the session", "session")?);
         identity.admin_terminate_session(&admin, account, session).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Ends a login of an account's app (needs `accounts.manage` and every permission the account holds).
+    async fn end_account_app_login(
+        &self,
+        context: &Context<'_>,
+        account: String,
+        login: String,
+    ) -> async_graphql::Result<bool> {
+        let (identity, admin) = admin(context).await?;
+        let (account, login) = (uuid(&account, "the account")?, uuid_at(&login, "the app's login", "login")?);
+        identity.admin_end_app_login(&admin, account, login).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Ends all logins of an account's apps; its sessions stay (needs `accounts.manage` and every permission it holds).
+    async fn end_account_app_logins(&self, context: &Context<'_>, account: String) -> async_graphql::Result<bool> {
+        let (identity, admin) = admin(context).await?;
+        identity.admin_end_app_logins(&admin, uuid(&account, "the account")?).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Removes an app password of an account (needs `accounts.manage` and every permission the account holds).
+    async fn remove_account_app_password(
+        &self,
+        context: &Context<'_>,
+        account: String,
+        id: String,
+    ) -> async_graphql::Result<bool> {
+        let (identity, admin) = admin(context).await?;
+        let (account, id) = (uuid(&account, "the account")?, uuid_at(&id, "the app password", "id")?);
+        identity.admin_remove_app_password(&admin, account, id).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Removes all app passwords of an account (needs `accounts.manage` and every permission the account holds).
+    async fn remove_account_app_passwords(
+        &self,
+        context: &Context<'_>,
+        account: String,
+    ) -> async_graphql::Result<bool> {
+        let (identity, admin) = admin(context).await?;
+        identity.admin_remove_app_passwords(&admin, uuid(&account, "the account")?).await.map_err(error)?;
         Ok(true)
     }
 

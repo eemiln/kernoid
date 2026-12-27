@@ -9,7 +9,25 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:
 `get`, `iter`) instead of tables of paths and contents; `kernoid_web::Files` is gone. `Oidc::finish` of kernoid-passport takes
-an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`.
+an `Answer` in place of `consent`, `Oidc::idp_callback` a `Callback`, `Oidc::device_authorization` the device's user agent. `Identity::change_own_password` of
+kernoid-accounts takes what is kept (`account::Keep`),
+`Identity::active_service` when the token was issued.
+
+**Required after the update: end the logins of apps on people's devices.** The update ends no login except those of
+accounts that are deactivated: whoever took one before keeps it (see Security). Once **all** processes of the old version
+have stopped – as long as one runs, such logins can still be made –, run for every instance
+
+```sh
+kernoid app end-logins <INSTANCE> --on-device
+```
+
+It ends the logins of kernoid's own apps and of every registered application that is answered on the device (a private
+scheme, `localhost`, a loopback address); people log in again there. `--dry-run` only counts. App
+passwords are not affected. Access tokens in the JWT
+format stay good for up to an hour with programs that check them by their signature alone. Accounts that were deactivated and
+activated again before the update got their logins back: `kernoid account end-app-login <ACCOUNT> all` where that was
+meant to lock somebody out. What somebody with such a login can have left behind, and where to look for it, is in
+[Operations](https://kernoid.dev/operations/#after-updating-from-011-end-the-logins-of-apps).
 
 **Upgrading an instance with a login UI of its own:** for logins whose answer goes to a program on the person's device it
 has to ask for the confirmation described under Security and send `confirmed`; until it does, these logins – kernoid's own
@@ -26,6 +44,37 @@ affected.
   request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
   ask, too. Logins with `https` redirect URIs of web sites, renewals and device logins stay as they were. All earlier versions are
   affected – kernoid's own apps since 0.2.0 –: update.
+- **A new password ends the logins of apps**, too – kernoid's own and registered applications' –, where only the account's
+  sessions ended before; so does resetting its second factors. Who changes their own password can keep them
+  (`keep_app_logins`), which `account.password_changed` in the audit log then says; after a forgotten password, or with one set by an administrator, all end.
+- **A new password removes app passwords**, too, with which mail programs and other devices log in; before, they stayed.
+  Who changes their own password sees them by name and can keep them (`keep_app_passwords`, in the audit log like the other); after a forgotten password, or
+  with one set by an administrator, all go, and what is connected with them ends.
+- **Submission and POP3 end with the login they were opened with.** A connection that was open went on after a new password, a
+  removed app password or an ended app login, for as long as it was kept open: it could send mail as the account, read
+  the inbox and delete from it. So did one with an app's token after its account was deactivated and activated again.
+  Now submission looks at each sender and recipient and before it takes a message, also one that began before
+  (`530 5.7.0`; the client may log in again), and POP3 at every command, `QUIT` with its deletions included.
+- `kernoid collections export` wrote control characters in names and texts to the terminal as they are. On a terminal they
+  are now shown as numbers; a file or a pipe gets the data unchanged.
+- An app password asked for in a session that ended at the same moment was made all the same. No longer.
+- **A device fetching its tokens** at the very moment its login ended – with a new password, by an administrator or by
+  deactivating the account – kept them. So did a service account and a wallet whose token was being issued while the
+  account was deactivated, once it was active again.
+- **Deactivating an account ends its logins of apps for good.** Their tokens were refused only while the account was
+  inactive, and good again once it was reactivated. An account that is only restricted while a request on its data is open
+  keeps them. The same goes for a service account's tokens and a wallet's for
+  credentials to be issued.
+- **What others write no longer passes for kernoid's own words.** A scope could be any text, and one kernoid does not know
+  stood in the sentence that asks the person to confirm a login, on the account page and in the terminal. Scopes have the
+  characters of RFC 6749, 3.3, or the request is refused (`invalid_scope`); kernoid's own apps get only scopes kernoid
+  knows; unknown ones are shown apart, shortened, three at most. A new name of an application has no invisible characters
+  and none that turn the direction of writing; names stored earlier are shown without them. The login page showed any text in
+  the address `/login/idp#error=…` as the reason a login failed; now only kernoid's own reasons. The name a wallet gives itself is
+  shortened and shown in plain characters.
+- **The commands print control, invisible and direction-turning characters as numbers** (`\u{1b}`; in JSON as `\u001b`): a device's
+  name for itself, a calendar's or another server's answer could write over other lines of the terminal.
+- A token renewed at the moment its login or consent was withdrawn could outlive that. No longer.
 - **Logins at an identity provider: the answer has to come from the provider asked** (RFC 9207, 2.4). `/idp/callback` did
   not look at the issuer an OpenID provider names in its answer. Now it has to be the provider's, and has to be there if
   the provider announces it, before the answer – an error, too – is taken for the provider's; an answer with a parameter
@@ -36,6 +85,16 @@ affected.
 
 ### Added
 
+- `kernoid app end-logins --on-device` ends the logins of all applications that are answered on the person's device.
+- **Logins of apps**: the account page lists the logins of applications that keep their tokens – with the device, when they
+  were made and last used, and what they reach –, to end one or all; administrators have the same for an account. In the
+  API `/v1/account/app-logins` and `/v1/accounts/{id}/app-logins`, in GraphQL `myAppLogins` and `accountAppLogins`, in
+  `@kernoid/sdk` `appLogins`, `endAppLogin` and `endAppLogins`, on the command line `kernoid account app-logins` and
+  `end-app-login`; `kernoid app end-logins` ends those of an application in an instance or a tenant. The audit log has
+  `account.app_logins_ended`.
+- **Administrators see an account's app passwords** – name, when made and last used, never the password – and remove one or
+  all: `/v1/accounts/{id}/app-passwords`, in GraphQL `accountAppPasswords`, `removeAccountAppPassword` and
+  `removeAccountAppPasswords`. The account page says what a new password does not end.
 - **`kernoid-embed`** (kit, MIT): a folder – a built web app – in the program, in place of `rust-embed`: the build script
   names it (`kernoid_embed::build::folder`), `kernoid_embed::folder!` has its files, and with the feature `axum` `Web`
   answers requests: media types, `ETag` and `304`, assets kept for a year, `index.html` for the app's own paths, 404 for an

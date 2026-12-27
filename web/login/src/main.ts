@@ -17,7 +17,7 @@ import { applyTheme } from "./theme.js";
 import { account, rememberNext } from "./account.js";
 import App from "./App.svelte";
 import { returnedFromWallet, walletAuthorization } from "./credentials.js";
-import { describe } from "./describe.js";
+import { describe, whyFailed } from "./describe.js";
 import { showLogin, showSecondFactor } from "./factors.js";
 import { device } from "./device.js";
 import { answer } from "./flow.js";
@@ -52,7 +52,7 @@ async function returned(): Promise<void> {
     const again = request ? `/login?authRequest=${encodeURIComponent(request)}` : "/login/account";
     return show(Choice, {
       title: t("Login failed"),
-      notice: { text: fragment.get("error") ?? t("The login could not be completed.") },
+      notice: { text: whyFailed(fragment.get("error")) },
       link: { href: again, text: t("Try again") },
     });
   }

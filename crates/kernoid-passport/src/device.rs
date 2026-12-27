@@ -10,12 +10,12 @@
 //! user code that is not theirs). Entering user codes needs a session and is throttled per account, so that they
 //! cannot be guessed (5.1); device codes are stored only as hashes.
 
-use kernoid_accounts::{InstanceInfo, throttle::Outcome};
+use kernoid_accounts::{InstanceInfo, session::USER_AGENT_CHARS, throttle::Outcome};
 use serde::Serialize;
 
 use crate::{
     Oidc, OidcError, Result, TokenRequest, TokenResponse,
-    flow::{Grant, OFFLINE_SCOPE, issue, require_consent, revoke_family, scopes, session_lives, store},
+    flow::{Grant, OFFLINE_SCOPE, asked_scopes, issue, require_consent, revoke_family, session_lives, store},
     internal, lifetime, lookup_hash, random_secret,
 };
 
@@ -69,23 +69,26 @@ fn shown(code: &str) -> String {
 }
 
 impl Oidc {
-    /// Starts a device's login (RFC 8628, 3.1): checks the client and parks an auth request for the user code.
+    /// Starts a device's login (RFC 8628, 3.1): checks the client and parks an auth request for the user code, with what
+    /// the device calls itself (`user_agent`).
     pub async fn device_authorization(
         &self,
         instance: &InstanceInfo,
         client_id: Option<&str>,
         client_secret: Option<&str>,
         scope: Option<&str>,
+        user_agent: Option<&str>,
     ) -> Result<DeviceAuthorization> {
         let client_id = client_id.ok_or(OidcError::InvalidClient)?;
         let client = self.authenticate_client(instance.id, client_id, client_secret).await?;
-        let mut scopes = scopes(scope.unwrap_or("openid"));
+        let mut scopes = asked_scopes(scope.unwrap_or("openid"), client.builtin)?;
         if !client.options.offline_access && !client.builtin {
             scopes.retain(|scope| scope != OFFLINE_SCOPE);
         }
         if !scopes.iter().any(|scope| scope == "openid") {
             return Err(OidcError::InvalidScope);
         }
+        let user_agent = user_agent.map(|agent| agent.chars().take(USER_AGENT_CHARS).collect::<String>());
         let device_code = random_secret("kdc1.")?;
         // A user code already pending is drawn again; with 2.6 × 10¹⁰ codes a second clash does not happen.
         for attempt in 0..3 {
@@ -94,8 +97,8 @@ impl Oidc {
             let inserted = sqlx::query!(
                 "INSERT INTO auth_requests
                      (id, instance_id, application_id, redirect_uri, scopes, code_challenge, expires_at,
-                      device_code_hash, user_code, poll_interval)
-                 VALUES ($1, $2, $3, '', $4, '', now() + make_interval(secs => $5), $6, $7, $8)
+                      device_code_hash, user_code, poll_interval, user_agent)
+                 VALUES ($1, $2, $3, '', $4, '', now() + make_interval(secs => $5), $6, $7, $8, $9)
                  ON CONFLICT (user_code) DO NOTHING",
                 id,
                 instance.id,
@@ -105,6 +108,7 @@ impl Oidc {
                 &lookup_hash(&device_code)[..],
                 user_code,
                 lifetime::DEVICE_INTERVAL,
+                user_agent,
             )
             .execute(self.pool())
             .await

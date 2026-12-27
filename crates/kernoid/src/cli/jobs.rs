@@ -70,7 +70,8 @@ pub(crate) async fn run(config: &Config, command: JobsCommand) -> error::Result<
         }
         JobsCommand::Show { job } => {
             let job = queue.job(job).await?.context("no such job")?;
-            println!("{job:#?}");
+            // Over several lines; `Debug` writes what is hidden as numbers itself.
+            std::println!("{}", super::out::lines(&format!("{job:#?}")));
         }
         JobsCommand::Retry { job } => {
             ensure!(queue.retry(job).await?, "the job is neither failed nor cancelled (or one of its key waits)");

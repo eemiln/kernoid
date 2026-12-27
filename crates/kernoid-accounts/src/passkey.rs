@@ -425,8 +425,8 @@ impl Identity {
         Ok((row.id, passkey, changed, account))
     }
 
-    /// Removes every TOTP secret, passkey, recovery code and app password of an account and ends its sessions, in one
-    /// command – when someone has lost their devices.
+    /// Removes every TOTP secret, passkey, recovery code and app password of an account and ends its sessions and
+    /// the logins of its apps, in one command – when someone has lost their devices.
     pub async fn reset_second_factors(&self, account: Uuid, creator: &str) -> Result<()> {
         let (instance, tenant) = self.account_owner(account).await?;
         // A proposed, unconfirmed secret is no factor yet, and no event says it is there.
@@ -438,6 +438,9 @@ impl Identity {
             let (store, by) = (store.clone(), by.clone());
             Box::pin(async move {
                 project(connection, events).await?;
+                // What is logged in on the lost devices, apps included.
+                let which = crate::app_login::AppLogins::of(account);
+                crate::app_login::end(&store, connection, (instance, tenant), which, account, &by).await?;
                 crate::session::end_sessions(&store, connection, (instance, tenant), account, None, &by).await
             }) as InlineFuture<'_>
         });
@@ -453,7 +456,7 @@ impl Identity {
                     events.extend(state.recovery_codes.then_some(AccountEvent::RecoveryCodesRemoved));
                     events.extend(state.passkeys.iter().map(|id| AccountEvent::PasskeyRemoved { id: *id }));
                     // The devices are lost: their app passwords go with the passkeys.
-                    events.extend(state.app_passwords.iter().map(|id| AccountEvent::AppPasswordRemoved { id: *id }));
+                    events.extend(state.no_app_passwords());
                     Ok::<_, IdentityError>(events)
                 },
                 reset,

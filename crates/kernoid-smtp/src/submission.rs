@@ -2,10 +2,11 @@
 //! Submission (KPR 0002, 10.1): accounts log in over TLS (`AUTH PLAIN`, `AUTH LOGIN`) with an app password – or
 //! their password, if they need no second factor – and send as one of their own addresses, or of an account they may
 //! send as (12.2). Local recipients get the message at once; everyone else through the queue, which signs it with
-//! DKIM on the way out.
+//! DKIM on the way out. A login that ends – with a new password, an app password that is removed, an app's login that is
+//! ended – sends nothing more on a connection that is open, not even a message that has begun.
 
 use bytes::Bytes;
-use kernoid_accounts::{Identity, IdentityError};
+use kernoid_accounts::{Identity, IdentityError, account::AccountInfo, logged_in::LoggedIn};
 use kernoid_mail::{MailError, Outgoing, Recipient};
 use kernoid_mail::sending::LimitError;
 use crate::proto::{AUTH_LOGIN, AUTH_OAUTHBEARER, AUTH_PLAIN, AUTH_XOAUTH2, MailFrom as ProtoMailFrom, RcptTo, RequestReceiver};
@@ -74,7 +75,7 @@ impl Session {
             self.reply("538 5.7.11 Encryption required for requested authentication mechanism");
             return None;
         }
-        if self.account.is_some() {
+        if self.login.is_some() {
             self.reply("503 5.5.1 Already authenticated");
             return None;
         }
@@ -125,7 +126,7 @@ impl Session {
         let Some(submission) = self.inner.submission.clone() else { return };
         match response.and_then(kernoid_accounts::app_password::sasl_bearer) {
             Some((user, token)) => {
-                let result = submission.identity.token_login(&token, user.as_deref()).await;
+                let result = submission.identity.log_token_in(&token, user.as_deref()).await;
                 self.logged_in(result);
             }
             None => self.reply("501 5.5.2 Invalid AUTH response"),
@@ -161,14 +162,14 @@ impl Session {
 
     async fn login(&mut self, user: &str, password: &str) {
         let Some(submission) = self.inner.submission.clone() else { return };
-        let result = submission.identity.mail_login(user, password, Some(self.remote)).await;
+        let result = submission.identity.log_mail_in(user, password, Some(self.remote)).await;
         self.logged_in(result);
     }
 
-    fn logged_in(&mut self, result: Result<kernoid_accounts::account::AccountInfo, IdentityError>) {
+    fn logged_in(&mut self, result: Result<(AccountInfo, LoggedIn), IdentityError>) {
         match result {
-            Ok(account) => {
-                self.account = Some(account);
+            Ok(login) => {
+                self.login = Some(login);
                 self.reply("235 2.7.0 Authentication successful");
             }
             Err(IdentityError::TooManyAttempts { .. }) => self.reply("454 4.7.0 Too many attempts, try again later"),
@@ -181,15 +182,41 @@ impl Session {
         }
     }
 
+    /// The account logged in, if it still is and may still send: the login may be long ago. If not, the connection forgets
+    /// the login and what was begun with it, and the client may log in again.
+    async fn still_logged_in(&mut self) -> Result<AccountInfo, &'static str> {
+        let Some((account, login)) = &self.login else { return Err("530 5.7.0 Authentication required") };
+        let mail = &self.inner.mail;
+        let refusal = async {
+            if !mail.may_use_mail(account.id).await? {
+                return Ok(Some("550 5.7.1 This account may no longer send mail"));
+            }
+            let stands = login.stands(mail.pool(), account.id).await?;
+            Ok::<_, MailError>((!stands).then_some("530 5.7.0 This login has ended, log in again"))
+        };
+        match refusal.await {
+            Ok(None) => Ok(account.clone()),
+            Ok(Some(refusal)) => {
+                self.login = None;
+                self.reset();
+                Err(refusal)
+            }
+            Err(error) => {
+                tracing::warn!(%error, "checking a login that sends");
+                Err("451 4.3.0 Temporary failure, try again later")
+            }
+        }
+    }
+
     pub(crate) async fn submission_mail_from(&mut self, from: ProtoMailFrom) {
         if self.helo.is_none() {
             self.reply("503 5.5.1 Polite people say EHLO first");
             return;
         }
-        let Some(account) = self.account.as_ref().map(|account| account.id) else {
+        if self.login.is_none() {
             self.reply("530 5.7.0 Authentication required");
             return;
-        };
+        }
         if self.mail_from.is_some() {
             self.reply("503 5.5.1 Multiple MAIL commands are not allowed");
             return;
@@ -198,19 +225,10 @@ impl Session {
             self.reply("552 5.3.4 Message too big for system");
             return;
         }
-        // The login may be long ago.
-        match self.inner.mail.may_use_mail(account).await {
-            Ok(true) => {}
-            Ok(false) => {
-                self.reply("550 5.7.1 This account may no longer send mail");
-                return;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "checking an account that sends");
-                self.reply("451 4.3.0 Temporary failure, try again later");
-                return;
-            }
-        }
+        let account = match self.still_logged_in().await {
+            Ok(account) => account.id,
+            Err(refusal) => return self.reply(refusal),
+        };
         let Some(address) = normalize(&from.address) else {
             self.reply("553 5.7.1 Send as one of your own addresses");
             return;
@@ -233,6 +251,11 @@ impl Session {
             self.reply("452 4.5.3 Too many recipients");
             return;
         }
+        // Whoever is no longer logged in does not learn either who has a mailbox here.
+        let account = match self.still_logged_in().await {
+            Ok(account) => account.id,
+            Err(refusal) => return self.reply(refusal),
+        };
         let Some(address) = normalize(&to.address) else {
             self.reply("501 5.1.3 Bad recipient address syntax");
             return;
@@ -251,9 +274,7 @@ impl Session {
             }
             // An SRS address takes bounces from other servers only.
             Ok(Recipient::Unknown | Recipient::Forwarded { .. }) => {
-                if let Some(account) = &self.account {
-                    self.inner.mail.count_refused(account.id, 1).await;
-                }
+                self.inner.mail.count_refused(account, 1).await;
                 self.reply("550 5.1.1 Mailbox does not exist");
                 return;
             }
@@ -270,8 +291,8 @@ impl Session {
     /// The message of a logged-in account: its `From` checked, completed, delivered locally and queued for the rest.
     pub(crate) async fn finish_submission(&mut self) -> String {
         let raw = std::mem::take(&mut self.message);
-        let (Some(account), Some(from), Some(submission)) = (
-            self.account.clone(),
+        let (Some(sender), Some(from), Some(submission)) = (
+            self.login.as_ref().map(|(account, _)| account.id),
             self.mail_from.as_ref().map(|from| from.address.clone()),
             self.inner.submission.clone(),
         ) else {
@@ -290,6 +311,14 @@ impl Session {
         if senders.is_empty() {
             return "550 5.6.0 The message has no From".into();
         }
+        if let Err(reply) = crate::message::scan(&self.inner.mail, &[sender], &[], &raw).await {
+            return reply;
+        }
+        // As late as can be: receiving and scanning it may have taken long.
+        let account = match self.still_logged_in().await {
+            Ok(account) => account,
+            Err(refusal) => return refusal.into(),
+        };
         for sender in &senders {
             if !is_own(&self.inner.mail, account.id, sender).await {
                 return format!("550 5.7.1 You may not send as {sender}");
@@ -298,9 +327,6 @@ impl Session {
         let has_date = message.date().is_some();
         let has_message_id = message.message_id().is_some();
         drop(message);
-        if let Err(reply) = crate::message::scan(&self.inner.mail, &[account.id], &[], &raw).await {
-            return reply;
-        }
 
         match self.inner.mail.count_sent(account.id, self.rcpts.len()).await {
             Ok(()) => {}

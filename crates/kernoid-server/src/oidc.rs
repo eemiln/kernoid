@@ -528,11 +528,9 @@ pub(crate) async fn device_authorization(
         Ok(credentials) => credentials,
         Err(response) => return *response,
     };
-    match state
-        .oidc
-        .device_authorization(&instance, client_id.as_deref(), client_secret.as_deref(), form.scope.as_deref())
-        .await
-    {
+    let user_agent = headers.get(header::USER_AGENT).and_then(|value| value.to_str().ok());
+    let (client_id, client_secret, scope) = (client_id.as_deref(), client_secret.as_deref(), form.scope.as_deref());
+    match state.oidc.device_authorization(&instance, client_id, client_secret, scope, user_agent).await {
         Ok(answer) => (no_store(), Json(answer)).into_response(),
         Err(error) => oauth_error(error),
     }

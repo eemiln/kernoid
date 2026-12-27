@@ -90,7 +90,8 @@ pub(crate) async fn run(config: &Config, command: KeysCommand) -> error::Result<
             let tallies = rewrap::seal_again(&owner, &main_keys, &privacy).await?;
             print(&tallies);
             let again: u64 = tallies.iter().map(|(_, tally)| tally.again).sum();
-            println!("\nsealed {again} again with the current main key");
+            println!();
+            println!("sealed {again} again with the current main key");
             let left: u64 = tallies.iter().map(|(_, tally)| tally.unknown).sum();
             if left > 0 {
                 kernoid_runtime::bail!(
@@ -159,15 +160,11 @@ pub(crate) async fn acme_status(config: &Config) -> error::Result<()> {
     let db = kernoid_store::connect(&config.database).await.context("connecting to PostgreSQL")?;
     for state in kernoid_server::acme::status(&db).await? {
         let certificate = state.not_after.map_or_else(|| "no certificate".to_owned(), |end| format!("until {end}"));
-        print!("{:<40} {certificate}", state.domain);
-        if let Some(error) = state.last_error {
-            print!(
-                "  – {} failed attempt(s), next {}: {error}",
-                state.attempts,
-                state.next_attempt_at.map(|t| t.to_string()).unwrap_or_default()
-            );
-        }
-        println!();
+        let failed = state.last_error.map(|error| {
+            let next = state.next_attempt_at.map(|t| t.to_string()).unwrap_or_default();
+            format!("  – {} failed attempt(s), next {next}: {error}", state.attempts)
+        });
+        println!("{:<40} {certificate}{}", state.domain, failed.unwrap_or_default());
     }
     Ok(())
 }

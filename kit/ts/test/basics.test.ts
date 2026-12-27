@@ -37,6 +37,32 @@ describe("LoginClient", () => {
     expect(seen).toEqual(["POST https://login.example.org/v1/sessions -", "GET https://login.example.org/v1/sessions/current Bearer ks1.a.b"]);
   });
 
+  it("lists and ends the logins of apps, and keeps them past a new password only when asked", async () => {
+    const seen: string[] = [];
+    const client = new LoginClient({
+      baseUrl: "https://login.example.org",
+      token: "ks1.a.b",
+      fetch: async (input, init) => {
+        seen.push(`${init?.method} ${new URL(String(input)).pathname} ${init?.body ?? "-"}`);
+        return init?.method === "GET" ? new Response("[]", { status: 200 }) : new Response(null, { status: 204 });
+      },
+    });
+    expect(await client.appLogins()).toEqual([]);
+    await client.endAppLogin("a/b");
+    await client.endAppLogins();
+    await client.changePassword("old", "new");
+    await client.changePassword("old", "new", { keepAppLogins: true });
+    await client.changePassword("old", "new", { keepAppPasswords: true });
+    expect(seen).toEqual([
+      "GET /v1/account/app-logins -",
+      "DELETE /v1/account/app-logins/a%2Fb -",
+      "DELETE /v1/account/app-logins -",
+      'PUT /v1/account/password {"current_password":"old","new_password":"new"}',
+      'PUT /v1/account/password {"current_password":"old","new_password":"new","keep_app_logins":true}',
+      'PUT /v1/account/password {"current_password":"old","new_password":"new","keep_app_passwords":true}',
+    ]);
+  });
+
   it("throws problems with what to do about them", async () => {
     const mfa = new LoginClient({ fetch: fakeFetch(401, { type: "urn:kernoid:problem:mfa-required", title: "Unauthorized", status: 401 }) });
     await expect(mfa.finishAuthRequest("ar1.x")).rejects.toMatchObject({ kind: "mfa-required", status: 401 });

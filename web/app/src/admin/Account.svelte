@@ -26,6 +26,8 @@
     admin,
     every, need,
   } from "./api.svelte.js";
+  import AppLogins from "../AppLogins.svelte";
+  import AppPasswords from "../AppPasswords.svelte";
   import Grants, { FILE_LEVELS, MAIL_LEVELS } from "./Grants.svelte";
   import KeyRecovery from "./KeyRecovery.svelte";
   import MailTransfer from "./MailTransfer.svelte";
@@ -61,6 +63,8 @@
   );
   const fileAccess = loaded(() => every((page) => admin.GET("/v1/accounts/{id}/files/access", { params: { ...path, query: page } })).catch((): Schema<"FileGrantView">[] => []));
   const sessions = loaded(() => every((page) => admin.GET("/v1/accounts/{id}/sessions", { params: { ...path, query: page } })).catch((): SessionSummaryView[] => []));
+  const appLogins = loaded(() => every((page) => admin.GET("/v1/accounts/{id}/app-logins", { params: { ...path, query: page } })).catch((): Schema<"AppLoginView">[] => []));
+  const appPasswords = loaded(() => every((page) => admin.GET("/v1/accounts/{id}/app-passwords", { params: { ...path, query: page } })).catch((): Schema<"AppPasswordView">[] => []));
   const consents = loaded(() => every((page) => admin.GET("/v1/accounts/{id}/consents", { params: { ...path, query: page } })).catch((): ConsentView[] => []));
   const links = loaded(() =>
     every((page) => admin.GET("/v1/accounts/{id}/links", { params: { ...path, query: page } })).catch((): IdpLink[] => []),
@@ -255,7 +259,7 @@
             void change(
               () => need(admin.DELETE("/v1/accounts/{id}/second-factors", { params: path })),
               t("The second factors are removed."),
-              () => undefined,
+              () => void Promise.all([sessions.refetch(), appLogins.refetch(), appPasswords.refetch()]),
             )}
         >
           {t("Reset second factors")}
@@ -442,6 +446,46 @@
     </section>
 
     <section>
+      <h2>{t("Logins of apps")}</h2>
+      <AppLogins
+        logins={ok(appLogins) ?? []}
+        empty={emptyText(appLogins, t("No app is logged in."))}
+        busy={action.busy}
+        {when}
+        end={(login) =>
+          void change(
+            () => need(admin.DELETE("/v1/accounts/{id}/app-logins/{login}", { params: { path: { id, login: login.id } } })),
+            t("The login has ended."),
+            () => appLogins.refetch(),
+          )}
+        endAll={() =>
+          void change(() => need(admin.DELETE("/v1/accounts/{id}/app-logins", { params: path })), t("The logins of all apps have ended."), () =>
+            appLogins.refetch(),
+          )}
+      />
+    </section>
+
+    <section>
+      <h2>{t("App passwords of mail programs and devices")}</h2>
+      <AppPasswords
+        entries={ok(appPasswords) ?? []}
+        empty={emptyText(appPasswords, t("No app passwords yet."))}
+        busy={action.busy}
+        {when}
+        remove={(entry) =>
+          void change(
+            () => need(admin.DELETE("/v1/accounts/{id}/app-passwords/{app_password}", { params: { path: { id, app_password: entry.id } } })),
+            t("The app password was removed."),
+            () => appPasswords.refetch(),
+          )}
+        removeAll={() =>
+          void change(() => need(admin.DELETE("/v1/accounts/{id}/app-passwords", { params: path })), t("The app passwords were removed."), () =>
+            appPasswords.refetch(),
+          )}
+      />
+    </section>
+
+    <section>
       <h2>{t("Applications")}</h2>
       <ul class="rows">
         {#each ok(consents) ?? [] as consent (consent.application)}
@@ -540,7 +584,12 @@
           void change(
             () => need(admin.PUT("/v1/accounts/{id}/password", { params: path, body: { password: field("password") } })),
             t("The password is set."),
-            () => (dialog = undefined),
+            () => {
+              dialog = undefined;
+              void sessions.refetch();
+              void appLogins.refetch();
+              void appPasswords.refetch();
+            },
           )}
       >
         <Field label={t("New password")} name="password" type="password" autocomplete="new-password" required minlength={12} />

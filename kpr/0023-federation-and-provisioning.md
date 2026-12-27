@@ -36,6 +36,10 @@ RFC 8174) when, and only when, they appear in all capitals.
   passwords reach none of the settings. The scope `mail` is the one for IMAP and SMTP, **`urn:kernoid:data:tasks`** the
   one for an account's tasks over JMAP and nothing else (KPR 0004, 13.6); elsewhere such a token gets `403` with
   `insufficient_scope`. Every application but kernoid's own gets these three scopes only with the person's consent.
+- **Scopes** have the characters of RFC 6749, 3.3; other text MUST be refused (`invalid_scope`). For kernoid's own apps
+  those kernoid does not know are left out. The scope is the client's own text: a login UI MUST NOT put one it has no words
+  for among what it says itself, but may show it apart, shortened and in a limited number. The same goes for names: an application's MUST NOT
+  contain characters that are invisible or turn the direction of writing.
 - **PKCE with S256 is required for every client**; there is no implicit flow and no `plain`.
 - **Authorize:** `/oauth/v2/authorize` checks client and redirect URI first – errors about them are shown, never
   redirected to – then parks an auth request (10 minutes) and sends the browser to the login UI
@@ -102,6 +106,13 @@ RFC 8174) when, and only when, they appear in all capitals.
   the session and last 30 days from their last use; their access tokens are not bound to the session. Refreshing still
   checks the account, the tenant, a second factor required or set up since, the project roles, the consent and the
   application's option.
+- **Logins of applications** are what the tokens of one auth request make: a family. A person and their administrators see
+  each by an id of its own (`auth_requests.login_id`) – the auth request's would finish a login – and end it with all its
+  tokens, a code not redeemed yet included. A new password, resetting the second factors and deactivating the account end
+  them in the same transaction. Who issues, renews or ends tokens of a login takes the auth request's row lock first, so
+  none outlives the end; a device's request that is confirmed but not redeemed is denied before the logins are looked
+  for. A service account's token and a wallet's are issued under the lock of the account's events, for the same reason.
+  Ending is an event of the account, `account.app_logins_ended`, with the application and the number.
 - **Introspection** (RFC 7662, `/oauth/v2/introspect`): a confidential client asks about access and refresh tokens of
   its own project; any other token is reported inactive. A confidential application may have no redirect URIs at all.
 - **Logout notifications:** finishing records which applications a session logged in to (`session_applications`).

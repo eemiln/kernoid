@@ -405,8 +405,9 @@ fn checked_options(options: &AppOptions, allow_private: bool) -> Result<AppOptio
 
 fn valid_application_name(name: &str) -> Result<String> {
     let name = name.trim().to_owned();
-    if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) {
-        return Err(OidcError::InvalidRequest("a name has 1 to 200 characters".into()).at("name"));
+    if name.is_empty() || name.chars().count() > 200 || kernoid_accounts::text::shown(&name) != name {
+        let refused = "a name has 1 to 200 characters, none of them invisible or turning the direction of writing";
+        return Err(OidcError::InvalidRequest(refused.into()).at("name"));
     }
     Ok(name)
 }

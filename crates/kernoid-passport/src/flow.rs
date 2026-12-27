@@ -6,7 +6,7 @@
 
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
-use kernoid_accounts::{DomainName, InstanceInfo};
+use kernoid_accounts::{DomainName, InstanceInfo, app_login};
 use kernoid_crypt::pkce;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -231,7 +231,31 @@ pub struct Cleaned {
     pub logout_notifications: u64,
 }
 
-pub(crate) fn scopes(scope: &str) -> Vec<String> {
+/// What kernoid's own apps may ask for: what kernoid knows.
+const KNOWN_SCOPES: &[&str] = &[
+    "openid",
+    "profile",
+    "email",
+    OFFLINE_SCOPE,
+    kernoid_accounts::app_password::MAIL_SCOPE,
+    kernoid_accounts::app_password::DATA_SCOPE,
+    kernoid_accounts::app_password::TASKS_SCOPE,
+    ROLES_SCOPE,
+];
+
+/// The scopes a client asks for. For kernoid's own apps (`builtin`) those kernoid does not know are left out: whoever
+/// starts such a login would otherwise write into what the person is shown.
+pub(crate) fn asked_scopes(scope: &str, builtin: bool) -> Result<Vec<String>> {
+    let mut list = scopes(scope).ok_or(OidcError::InvalidScope)?;
+    list.retain(|scope| !builtin || KNOWN_SCOPES.contains(&scope.as_str()) || scope.starts_with(TENANT_SCOPES));
+    Ok(list)
+}
+
+/// A list of scopes, of the characters they are made of (RFC 6749, 3.3); `None` for other text.
+fn scopes(scope: &str) -> Option<Vec<String>> {
+    if !scope.bytes().all(|b| matches!(b, 0x20..=0x7e) && b != b'"' && b != b'\\') {
+        return None;
+    }
     let mut list: Vec<String> = Vec::new();
     for (n, scope) in scope.split_ascii_whitespace().enumerate() {
         // A login never gives what only a service account's own credentials do (KPR 0024, 6).
@@ -244,7 +268,7 @@ pub(crate) fn scopes(scope: &str) -> Vec<String> {
             list.push(scope.to_owned());
         }
     }
-    list
+    Some(list)
 }
 
 /// `uri` with `pairs` added to its query.
@@ -469,6 +493,30 @@ impl Oidc {
             .map_err(internal)
     }
 
+    /// The applications of an instance whose answers go, or went, to programs on a person's device: kernoid's own apps,
+    /// those with a redirect URI there now, and those with a login still kept that was answered there. Ids and names,
+    /// kernoid's own first.
+    pub async fn applications_on_devices(&self, instance: Uuid) -> Result<Vec<(Uuid, String)>> {
+        let rows = sqlx::query!(
+            r#"SELECT a.id, a.name, a.builtin, a.redirect_uris,
+                      ARRAY(SELECT DISTINCT r.redirect_uri FROM auth_requests r
+                            WHERE r.application_id = a.id AND r.device_code_hash IS NULL
+                              AND (EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.family = r.id)
+                                   OR EXISTS (SELECT 1 FROM access_tokens t WHERE t.auth_request_id = r.id))) AS "used!"
+               FROM applications a WHERE a.instance_id = $1 ORDER BY a.builtin DESC, a.id"#,
+            instance,
+        )
+        .fetch_all(self.pool())
+        .await
+        .map_err(internal)?;
+        let device = |uris: &[String]| uris.iter().any(|uri| answers_on_the_device(uri));
+        Ok(rows
+            .into_iter()
+            .filter(|row| row.builtin || device(&row.redirect_uris) || device(&row.used))
+            .map(|row| (row.id, row.name))
+            .collect())
+    }
+
     /// Checks an authorization request and parks it for the login UI. Errors about the client or its redirect URI
     /// are returned (to be shown); everything else goes back to the redirect URI.
     pub async fn authorize(&self, instance: &InstanceInfo, request: &AuthorizeRequest) -> Result<Authorized> {
@@ -495,7 +543,9 @@ impl Oidc {
         if request.response_type.as_deref() != Some("code") {
             return error("unsupported_response_type", "only the authorization code flow is supported");
         }
-        let mut scopes = scopes(request.scope.as_deref().unwrap_or(""));
+        let Ok(mut scopes) = asked_scopes(request.scope.as_deref().unwrap_or(""), application.builtin) else {
+            return error("invalid_scope", "a scope has only the characters of RFC 6749, 3.3");
+        };
         if !application.options.offline_access {
             // Ignored, as OpenID Connect Core (11) has it for an application that may not ask for it.
             scopes.retain(|scope| scope != OFFLINE_SCOPE);
@@ -512,7 +562,9 @@ impl Oidc {
         {
             return error("invalid_request", "state and nonce have at most 512 characters");
         }
-        let prompt = self::scopes(request.prompt.as_deref().unwrap_or(""));
+        let Some(prompt) = self::scopes(request.prompt.as_deref().unwrap_or("")) else {
+            return error("invalid_request", "unknown prompt value");
+        };
         if prompt.iter().any(|value| !PROMPTS.contains(&value.as_str())) {
             return error("invalid_request", "unknown prompt value");
         }
@@ -569,7 +621,7 @@ impl Oidc {
         .ok_or(OidcError::AuthRequestNotFound)?;
         Ok(AuthRequestInfo {
             id: row.id,
-            application: row.name,
+            application: kernoid_accounts::text::shown(&row.name),
             scopes: row.scopes,
             prompt: row.prompt,
             max_age: row.max_age,
@@ -661,7 +713,10 @@ impl Oidc {
         let code = random_secret("kac1.")?;
         let mut tx = self.pool().begin().await.map_err(store)?;
         let taken = sqlx::query!(
-            "UPDATE auth_requests SET session_id = $2 WHERE id = $1 AND session_id IS NULL AND denied_at IS NULL",
+            "UPDATE auth_requests SET session_id = $2,
+                    user_agent = CASE WHEN device_code_hash IS NULL
+                                      THEN (SELECT user_agent FROM sessions WHERE id = $2) ELSE user_agent END
+             WHERE id = $1 AND session_id IS NULL AND denied_at IS NULL",
             id,
             session.id,
         )
@@ -855,6 +910,7 @@ impl Oidc {
         let access_token = self.access_token(instance, &client, &grant).await?;
 
         let mut tx = self.pool().begin().await.map_err(store)?;
+        app_login::lock(&mut tx, &grant.family).await.map_err(store)?;
         let used = sqlx::query_scalar!(
             r#"SELECT used_at IS NOT NULL AS "used!" FROM authorization_codes WHERE code_hash = $1 FOR UPDATE"#,
             &lookup_hash(code)[..],
@@ -935,7 +991,7 @@ impl Oidc {
         let scopes = match request.scope.as_deref() {
             None => found.scopes.clone(),
             Some(asked) => {
-                let asked = scopes(asked);
+                let asked = scopes(asked).ok_or(OidcError::InvalidScope)?;
                 if asked.iter().any(|scope| !found.scopes.contains(scope)) {
                     return Err(OidcError::InvalidScope);
                 }
@@ -957,6 +1013,7 @@ impl Oidc {
         let access_token = self.access_token(instance, &client, &grant).await?;
 
         let mut tx = self.pool().begin().await.map_err(store)?;
+        app_login::lock(&mut tx, &grant.family).await.map_err(store)?;
         let first = sqlx::query!(
             "UPDATE refresh_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL",
             &lookup_hash(token)[..],
@@ -1361,15 +1418,7 @@ impl Oidc {
     pub async fn revoke_consent(&self, account: Uuid, application: Uuid, creator: &str) -> Result<()> {
         self.identity.revoke_consent(account, application, creator).await?;
         let mut tx = self.pool().begin().await.map_err(store)?;
-        sqlx::query!("DELETE FROM refresh_tokens WHERE account_id = $1 AND application_id = $2", account, application)
-            .execute(&mut *tx)
-            .await
-            .map_err(store)?;
-        sqlx::query!("DELETE FROM access_tokens WHERE account_id = $1 AND application_id = $2", account, application)
-            .execute(&mut *tx)
-            .await
-            .map_err(store)?;
-        announce(&mut tx, Some(account)).await?;
+        app_login::remove_tokens(&mut tx, account, Some(application), None).await.map_err(store)?;
         tx.commit().await.map_err(store)
     }
 
@@ -1458,6 +1507,7 @@ fn amr(checks: &[String]) -> Vec<&'static str> {
 
 /// Revokes every token of one login.
 pub(crate) async fn revoke_family(connection: &mut sqlx::PgConnection, family: &str) -> Result<()> {
+    app_login::lock(connection, family).await.map_err(store)?;
     let mut accounts = sqlx::query_scalar!("DELETE FROM refresh_tokens WHERE family = $1 RETURNING account_id", family)
         .fetch_all(&mut *connection)
         .await
@@ -1510,8 +1560,9 @@ mod tests {
 
     #[test]
     fn scope_lists() {
-        assert_eq!(scopes(" openid  email openid profile "), ["openid", "email", "profile"]);
-        assert_eq!(scopes(&"x ".repeat(100)).len(), 1);
+        assert_eq!(scopes(" openid  email openid profile ").unwrap(), ["openid", "email", "profile"]);
+        assert_eq!(scopes(&"x ".repeat(100)).unwrap().len(), 1);
+        assert_eq!(scopes("openid caf\u{e9}"), None);
     }
 
     #[test]

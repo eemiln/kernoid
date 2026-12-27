@@ -4,6 +4,7 @@
 
 use kernoid_accounts::{
     DomainName, Identity, IdentityError, InstanceInfo,
+    account::Account,
     role::{Principal, Role},
 };
 use kernoid_codec::base64::URL_SAFE_NO_PAD;
@@ -13,7 +14,7 @@ use kernoid_passport::{
     application::Kind,
     service::{PROJECT_CLAIM, PROJECT_SCOPE},
 };
-use kernoid_store::events::EventStore;
+use kernoid_store::events::{AggregateId, EventStore, aggregate::Aggregate as _};
 use kernoid_store::{MainKeys, crypto::Key};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -271,4 +272,121 @@ async fn introspection_knows_the_account_as_it_is(pool: PgPool) {
     assert!(ask(s.app, s.app_secret.clone()).await[ROLES_CLAIM].get("notify").is_none());
     s.identity.set_account_active(s.robot, false, "test").await.unwrap();
     assert_eq!(ask(s.app, s.app_secret.clone()).await["active"], false);
+}
+
+/// Reactivating a service account brings none of its tokens back; its secret gets new ones.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn tokens_from_before_a_deactivation_stay_ended(pool: PgPool) {
+    let s = setup(&pool).await;
+    let robot = Principal::Account(s.robot);
+    s.identity.grant_project_role(s.tenant, s.project, robot, "notify", "test").await.unwrap();
+    s.identity.grant_role(s.tenant, robot, &Role::parse("user_manager").unwrap(), "test").await.unwrap();
+    let get = |request: TokenRequest| {
+        let (oidc, instance) = (&s.oidc, &s.instance);
+        async move { oidc.token(instance, &request).await.unwrap().access_token }
+    };
+    let project = get(request(s.robot, &s.secret, s.project)).await;
+    let admin = get(admin_request(s.robot, &s.secret, ADMIN_SCOPE)).await;
+    s.oidc.verify_service_token(&s.instance, &project).await.unwrap();
+    s.identity.admin(s.instance.id, &admin, None).await.unwrap();
+
+    s.identity.set_account_active(s.robot, false, "test").await.unwrap();
+    s.identity.set_account_active(s.robot, true, "test").await.unwrap();
+    assert!(s.oidc.verify_service_token(&s.instance, &project).await.is_err());
+    assert!(s.identity.admin(s.instance.id, &admin, None).await.is_err());
+
+    // Tokens say when they were issued in whole seconds.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let project = get(request(s.robot, &s.secret, s.project)).await;
+    s.oidc.verify_service_token(&s.instance, &project).await.unwrap();
+}
+
+/// Holds whoever writes a token to administer until the transaction handed back ends.
+async fn hold_new_tokens(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::query!(
+        "CREATE OR REPLACE FUNCTION wait_at_the_gate() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE OR REPLACE TRIGGER gate BEFORE INSERT ON service_admin_tokens
+         FOR EACH ROW EXECUTE FUNCTION wait_at_the_gate()"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query!(r#"SELECT 1 AS "held!" FROM pg_advisory_xact_lock(1)"#).fetch_one(&mut *gate).await.unwrap();
+    gate
+}
+
+/// Until `count` connections wait for a lock, or two seconds are over: not everybody has to wait.
+async fn until_waiting(pool: &PgPool, count: i64) {
+    for _ in 0..40 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// A token on its way while the account is deactivated is not good once it is active again, neither kind.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_token_on_its_way_does_not_outlive_a_deactivation(pool: PgPool) {
+    let s = setup(&pool).await;
+    let robot = Principal::Account(s.robot);
+    s.identity.grant_project_role(s.tenant, s.project, robot, "notify", "test").await.unwrap();
+    s.identity.grant_role(s.tenant, robot, &Role::parse("user_manager").unwrap(), "test").await.unwrap();
+    let off = async || s.identity.set_account_active(s.robot, false, "test").await.unwrap();
+
+    // One to administer, which is stored.
+    let ask = admin_request(s.robot, &s.secret, ADMIN_SCOPE);
+    let gate = hold_new_tokens(&pool).await;
+    let end = async {
+        until_waiting(&pool, 1).await;
+        off().await;
+    };
+    let open = async {
+        until_waiting(&pool, 2).await;
+        gate.commit().await.unwrap();
+    };
+    let (tokens, (), ()) = tokio::join!(s.oidc.token(&s.instance, &ask), end, open);
+    s.identity.set_account_active(s.robot, true, "test").await.unwrap();
+    let administers = match tokens {
+        Ok(tokens) => s.identity.admin(s.instance.id, &tokens.access_token, None).await.is_ok(),
+        Err(_) => false,
+    };
+
+    // One for a project, which says itself when it was issued: the deactivation has begun and waits meanwhile.
+    let account = AggregateId::new(s.instance.id, Account::TYPE, s.robot.to_string());
+    let mut before = pool.begin().await.unwrap();
+    kernoid_store::events::lock(&mut before, &account).await.unwrap();
+    let ask = request(s.robot, &s.secret, s.project);
+    let issue = async {
+        until_waiting(&pool, 1).await;
+        // Tokens say when they were issued in whole seconds.
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        s.oidc.token(&s.instance, &ask).await
+    };
+    let open = async {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        until_waiting(&pool, 2).await;
+        before.commit().await.unwrap();
+    };
+    let ((), tokens, ()) = tokio::join!(off(), issue, open);
+    s.identity.set_account_active(s.robot, true, "test").await.unwrap();
+    let sends = match tokens {
+        Ok(tokens) => s.oidc.verify_service_token(&s.instance, &tokens.access_token).await.is_ok(),
+        Err(_) => false,
+    };
+    assert_eq!((administers, sends), (false, false), "to administer, for a project");
 }

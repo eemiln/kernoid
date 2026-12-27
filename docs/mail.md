@@ -117,7 +117,10 @@ programs log in only over TLS (`AUTH PLAIN` or `LOGIN`).
 - **App passwords:** a mail program logs in with the account's address and an app password – made in the account
   settings (`POST /v1/account/app-passwords`) or by the operator (`kernoid account app-password add`), shown once.
   The account's own password works too, but only for accounts that need no second factor. Resetting an account's
-  second factors removes its app passwords.
+  second factors removes its app passwords, and so does a
+  [new password]({{ '/login/' | relative_url }}#what-a-new-password-ends) unless whoever changes their own keeps them.
+  Administrators see an account's app passwords, never the passwords themselves, and remove them
+  (`/v1/accounts/<id>/app-passwords`).
 - An account sends as its own addresses only: `MAIL FROM` and `From` must be one of them.
 - Local recipients get the message at once. Everything else waits in the **queue** in PostgreSQL: a worker delivers
   it to the MX hosts of each domain, tries again after 2, 5, 15 and 30 minutes, then hourly, then every four hours,

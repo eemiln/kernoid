@@ -57,6 +57,7 @@ export { type ErrorKind, KernoidError, type Problem } from "./errors.js";
 export { Http, type HttpOptions } from "./http.js";
 export {
   type Account,
+  type AppLogin,
   type AuthRequest,
   type Consent,
   type DeclineReason,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What something that outlives a request – an event stream, a WebSocket, an IMAP connection, a push subscription – is
-//! logged in with (KPR 0003, 11), and whether that still stands. Whoever ends a login announces its account in the
-//! same transaction (`kernoid_store::feed`), so that these hear of it at once; one that runs out they find by looking
-//! again now and then.
+//! What something that outlives a request – an event stream, a WebSocket, a mail program's connection (IMAP, POP3,
+//! submission), a push subscription – is logged in with (KPR 0003, 11), and whether that still stands. Whoever ends a
+//! login announces its account in the same transaction (`kernoid_store::feed`), so that these hear of it at once, or they
+//! look before they do anything; one that runs out they find by looking again now and then.
 
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
@@ -36,7 +36,7 @@ impl LoggedIn {
 
     /// Whether `account` is still logged in with it: it was not ended, revoked or changed, did not run out, and is
     /// enough where a second factor is asked for. Whether the account is active is the caller's to check: one that is
-    /// deactivated for a while keeps its logins that last.
+    /// restricted for a while, or whose tenant is deactivated, keeps its logins that last.
     pub async fn stands(&self, pool: &PgPool, account: Uuid) -> sqlx::Result<bool> {
         let checks = match self {
             Self::Session(id) => sqlx::query!(

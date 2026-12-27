@@ -1088,6 +1088,7 @@ async fn credentials_that_need_approval_come_later_and_inactive_accounts_lose_th
         panic!("issued at once");
     };
     let waiting = answer["transaction_id"].as_str().unwrap().to_owned();
+    let (unused, unused_key) = access_token(&s, badge).await;
     assert_eq!(s.oidc.revoke_inactive_credentials().await.unwrap(), 0, "alice is active");
     s.identity.set_account_active(s.alice, false, "test").await.unwrap();
     assert_eq!(s.oidc.revoke_inactive_credentials().await.unwrap(), 2);
@@ -1096,6 +1097,12 @@ async fn credentials_that_need_approval_come_later_and_inactive_accounts_lose_th
     let issued = s.oidc.issued_credentials(s.tenant, Some(s.alice)).await.unwrap();
     assert!(issued.iter().all(|c| c.status == kernoid_credentials::status::INVALID), "{issued:?}");
     assert_eq!(deferred(&s, &dpop_key, &access, &waiting).await.unwrap_err().code, "credential_request_denied");
+    // Nor does a wallet's token from before get her anything.
+    let proof =
+        openid4vci::dpop(&unused_key, "POST", &format!("{issuer}/credential"), now(), &random(), Some(&unused), None);
+    let refused =
+        s.oidc.issue_credentials(&s.instance, s.tenant, Some(&format!("DPoP {unused}")), Some(&proof), &body).await;
+    assert_eq!(refused.unwrap_err().code, "invalid_token");
 }
 
 /// One token issues once, however many requests bring it at the same moment.
@@ -1137,4 +1144,70 @@ async fn a_revocation_is_not_lost_to_another_change(pool: PgPool) {
         let all = s.oidc.issued_credentials(s.tenant, None).await.unwrap();
         assert_eq!(all.iter().find(|c| c.id == credential.id).unwrap().status, status::INVALID);
     }
+}
+
+/// Holds whoever writes a wallet's token until the transaction handed back ends.
+async fn hold_new_tokens(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::query!(
+        "CREATE OR REPLACE FUNCTION wait_at_the_gate() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE OR REPLACE TRIGGER gate BEFORE INSERT ON credential_access_tokens
+         FOR EACH ROW EXECUTE FUNCTION wait_at_the_gate()"
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query!(r#"SELECT 1 AS "held!" FROM pg_advisory_xact_lock(1)"#).fetch_one(&mut *gate).await.unwrap();
+    gate
+}
+
+/// Until `count` connections wait for a lock, or two seconds are over: not everybody has to wait.
+async fn until_waiting(pool: &PgPool, count: i64) {
+    for _ in 0..40 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+/// A wallet's token on its way while the account is deactivated is not there once it is active again.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_wallets_token_on_its_way_does_not_outlive_a_deactivation(pool: PgPool) {
+    let s = setup(&pool).await;
+    let settings = TypeSettings {
+        name: "badge".into(),
+        title: "Badge".into(),
+        claims: vec!["name".into()],
+        formats: vec!["dc+sd-jwt".into()],
+        lifetime_secs: 3600,
+        approval: true,
+    };
+    let badge = s.oidc.add_credential_type(s.tenant, &settings, "test").await.unwrap();
+    let gate = hold_new_tokens(&pool).await;
+    let end = async {
+        until_waiting(&pool, 1).await;
+        s.identity.set_account_active(s.alice, false, "test").await.unwrap();
+    };
+    let open = async {
+        until_waiting(&pool, 2).await;
+        gate.commit().await.unwrap();
+    };
+    let (_token, (), ()) = tokio::join!(access_token(&s, badge), end, open);
+    s.identity.set_account_active(s.alice, true, "test").await.unwrap();
+    let left = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM credential_access_tokens"#);
+    assert_eq!(left.fetch_one(&pool).await.unwrap(), 0);
 }
