@@ -10,6 +10,10 @@ import 'pictures.dart';
 const _maxRedirects = 5;
 const _timeLimit = Duration(seconds: 30);
 
+/// A server that is not there, or says nothing, does not keep the others waiting for as long as a picture may take.
+const _connectLimit = Duration(seconds: 6);
+const _answerLimit = Duration(seconds: 10);
+
 /// A picture that is not loaded for where it lies.
 class PictureRefused implements Exception {
   const PictureRefused(this.reason);
@@ -34,9 +38,9 @@ Future<Uint8List> fetchPicture(Uri uri, {required void Function(int bytes) read,
   final client = pictureClient();
   try {
     final picture = followPicture(uri, read: read, (uri) async {
-      final request = await client.getUrl(uri);
+      final request = await client.getUrl(uri).timeout(_connectLimit);
       request.followRedirects = false;
-      final response = await request.close();
+      final response = await request.close().timeout(_answerLimit);
       return (
         status: response.statusCode,
         location: response.headers.value(HttpHeaders.locationHeader),
@@ -106,7 +110,7 @@ HttpClient pictureClient({Lookup lookup = InternetAddress.lookup}) => HttpClient
       Object? failure;
       for (final address in addresses.take(4)) {
         try {
-          final socket = open = await Socket.connect(address, uri.port, timeout: const Duration(seconds: 5));
+          final socket = open = await Socket.connect(address, uri.port, timeout: const Duration(seconds: 2));
           // The certificate has to be the name's.
           return await SecureSocket.secure(socket, host: uri.host);
         } on SocketException catch (error) {

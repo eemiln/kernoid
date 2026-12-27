@@ -56,8 +56,8 @@ class PictureRoom {
   final _stop = Completer<void>();
   final _asked = <Uri>{};
   int _bytes = maxMailBytes;
-  int _free = maxPicturesAtOnce;
-  final _waiting = Queue<Completer<void>>();
+  final _remote = _Places(maxPicturesAtOnce);
+  final _within = _Places(maxPicturesAtOnce);
   int _pixels = maxMailPixels;
   final _taken = <MailPicture, int>{};
   Future<void> _last = Future.value();
@@ -67,26 +67,11 @@ class PictureRoom {
     if (!_stop.isCompleted) _stop.complete();
   }
 
-  /// Runs `work` once it is among the first few.
-  Future<T> inPlace<T>(Future<T> Function() work) async {
-    if (_free > 0) {
-      _free--;
-    } else {
-      final place = Completer<void>();
-      _waiting.add(place);
-      await place.future;
-    }
-    try {
-      if (_stop.isCompleted) throw const PictureRefused('the mail was closed');
-      return await work();
-    } finally {
-      if (_waiting.isEmpty) {
-        _free++;
-      } else {
-        _waiting.removeFirst().complete();
-      }
-    }
-  }
+  /// Runs `work` once it is among the first few. What is `within` the mail does not wait for what is not.
+  Future<T> inPlace<T>(Future<T> Function() work, {bool within = false}) => (within ? _within : _remote).run(() {
+    if (_stop.isCompleted) throw const PictureRefused('the mail was closed');
+    return work();
+  });
 
   /// The picture at `uri`, if the mail may load that much.
   Future<Uint8List> load(Uri uri) {
@@ -120,6 +105,33 @@ class PictureRoom {
   }
 }
 
+/// Lets a few at a time do their work; the others wait in turn.
+class _Places {
+  _Places(this._free);
+
+  int _free;
+  final _waiting = Queue<Completer<void>>();
+
+  Future<T> run<T>(Future<T> Function() work) async {
+    if (_free > 0) {
+      _free--;
+    } else {
+      final place = Completer<void>();
+      _waiting.add(place);
+      await place.future;
+    }
+    try {
+      return await work();
+    } finally {
+      if (_waiting.isEmpty) {
+        _free++;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+}
+
 /// A picture of a mail: within it (`data:`), or on the internet.
 @immutable
 sealed class MailPicture extends ImageProvider<MailPicture> {
@@ -138,7 +150,7 @@ sealed class MailPicture extends ImageProvider<MailPicture> {
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
     try {
-      return await room.inPlace(() async {
+      return await room.inPlace(within: this is DataPicture, () async {
         final bytes = await _read();
         if (bytes.length > maxPictureBytes) throw const PictureTooLarge();
         return room.inTurn(() async {
