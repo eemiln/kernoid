@@ -60,7 +60,7 @@ pub struct ClientBuilder {
     https_only: bool,
     public_only: bool,
     trust_proxy: bool,
-    tls: Option<ClientConfig>,
+    pub(crate) tls: Option<tls::Settings>,
     resolve: HashMap<String, IpAddr>,
 }
 
@@ -128,7 +128,7 @@ impl ClientBuilder {
 
     /// TLS settings of one's own instead of the system's trust store ([`tls`]); ALPN is the client's.
     pub fn tls(mut self, config: ClientConfig) -> Self {
-        self.tls = Some(config);
+        self.tls = Some(tls::Settings::Own(Arc::new(tls::for_http(config))));
         self
     }
 
@@ -138,7 +138,8 @@ impl ClientBuilder {
         self
     }
 
-    /// The client. Fails if TLS cannot be set up, or the user agent has characters no header may have.
+    /// The client. Fails if the user agent has characters no header may have. The system's trust store is read at the
+    /// first HTTPS connection: where there is none, that request fails ([`Kind::Tls`]), and plain HTTP works.
     pub fn build(self) -> Result<Client> {
         self.build_with(Proxies::from_env())
     }
@@ -147,15 +148,11 @@ impl ClientBuilder {
         if self.user_agent.as_ref().is_some_and(|value| !crate::message::is_value(value.as_bytes())) {
             return Err(Error::new(Kind::Request, "the user agent has control characters"));
         }
-        let tls = match self.tls {
-            Some(config) => Arc::new(tls::for_http(config)),
-            None => tls::shared()?,
-        };
         Ok(Client {
             inner: Arc::new(Inner {
                 connector: Connector {
                     timeout: self.connect_timeout,
-                    tls,
+                    tls: self.tls.unwrap_or(tls::Settings::Shared(tls::shared)),
                     resolve: self.resolve,
                     public_only: self.public_only,
                 },

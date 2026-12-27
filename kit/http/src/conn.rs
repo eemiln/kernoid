@@ -8,13 +8,13 @@ use std::{
     io,
     net::{IpAddr, SocketAddr},
     pin::{Pin, pin},
-    sync::{Arc, Mutex},
+    sync::Mutex,
     task::Poll,
     time::Duration,
 };
 
 use bytes::{Bytes, BytesMut};
-use rustls::{ClientConfig, pki_types::ServerName};
+use rustls::pki_types::ServerName;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::TcpStream,
@@ -29,6 +29,7 @@ use crate::{
     error::{Error, Kind, Result},
     message::Method,
     proxy::Proxy,
+    tls,
     wire::{Head, HeadReader, request_head},
 };
 
@@ -76,7 +77,7 @@ impl Target {
 pub(crate) struct Connector {
     /// The time for all of it: resolving, connecting, the proxy, TLS.
     pub timeout: Option<Duration>,
-    pub tls: Arc<ClientConfig>,
+    pub tls: tls::Settings,
     /// Names with addresses of their own, in lower case.
     pub resolve: HashMap<String, IpAddr>,
     /// Only public addresses – of targets; a proxy may be anywhere, it is the environment's word.
@@ -104,13 +105,18 @@ impl Connector {
     }
 
     async fn make(&self, target: &Target, proxy: Option<&Proxy>) -> Result<Box<dyn Io>> {
-        let mut io: Box<dyn Io> = match proxy {
+        // Before anything is sent: without TLS settings there is no connection, never one without them.
+        let tls = match target.tls || proxy.is_some_and(|proxy| proxy.tls) {
+            true => Some(TlsConnector::from(self.tls.config()?)),
+            false => None,
+        };
+        let io: Box<dyn Io> = match proxy {
             None => Box::new(self.tcp(&target.host, target.port, self.public_only).await?),
             Some(proxy) => {
                 let through = |error: Error| Error::new(error.kind(), format!("the proxy {proxy:?}: {error}"));
                 let mut io: Box<dyn Io> = Box::new(self.tcp(&proxy.host, proxy.port, false).await.map_err(through)?);
-                if proxy.tls {
-                    io = self.tls(io, &proxy.host).await.map_err(through)?;
+                if let Some(tls) = tls.as_ref().filter(|_| proxy.tls) {
+                    io = secure(tls, io, &proxy.host).await.map_err(through)?;
                 }
                 if target.tls {
                     tunnel(&mut io, target, proxy).await.map_err(through)?;
@@ -118,21 +124,10 @@ impl Connector {
                 io
             }
         };
-        if target.tls {
-            io = self.tls(io, &target.host).await?;
+        match tls {
+            Some(tls) if target.tls => secure(&tls, io, &target.host).await,
+            _ => Ok(io),
         }
-        Ok(io)
-    }
-
-    async fn tls(&self, io: Box<dyn Io>, host: &Host) -> Result<Box<dyn Io>> {
-        let name = match host {
-            Host::Domain(name) => ServerName::try_from(name.trim_end_matches('.').to_owned())
-                .map_err(|_| Error::new(Kind::Request, format!("{name} is no name a certificate can have")))?,
-            Host::Ipv4(address) => ServerName::from(IpAddr::V4(*address)),
-            Host::Ipv6(address) => ServerName::from(IpAddr::V6(*address)),
-        };
-        let stream = TlsConnector::from(self.tls.clone()).connect(name, io).await;
-        Ok(Box::new(stream.map_err(|error| Error::new(Kind::Tls, format!("TLS: {error}")))?))
     }
 
     async fn addresses(&self, host: &Host, port: u16, public_only: bool) -> Result<Vec<SocketAddr>> {
@@ -187,6 +182,18 @@ impl Connector {
             }
         }
     }
+}
+
+/// TLS over `io`, with a certificate for `host`.
+async fn secure(tls: &TlsConnector, io: Box<dyn Io>, host: &Host) -> Result<Box<dyn Io>> {
+    let name = match host {
+        Host::Domain(name) => ServerName::try_from(name.trim_end_matches('.').to_owned())
+            .map_err(|_| Error::new(Kind::Request, format!("{name} is no name a certificate can have")))?,
+        Host::Ipv4(address) => ServerName::from(IpAddr::V4(*address)),
+        Host::Ipv6(address) => ServerName::from(IpAddr::V6(*address)),
+    };
+    let stream = tls.connect(name, io).await;
+    Ok(Box::new(stream.map_err(|error| Error::new(Kind::Tls, format!("TLS: {error}")))?))
 }
 
 /// A connection as it is used from here on; refused if it has to lead to a public address and does not.

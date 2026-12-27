@@ -65,14 +65,14 @@ pub fn roots(file: &Path) -> Result<Vec<CertificateDer<'static>>> {
 static OWN: OnceLock<Vec<CertificateDer<'static>>> = OnceLock::new();
 
 /// Trusts `roots` – those of a private CA – besides the system's, in the whole process: in every [`Client`](crate::Client)
-/// without TLS settings of its own, and in [`trusted`]. To be called at the start, before the first client is built;
-/// afterwards it is refused, as is another set of roots.
+/// without TLS settings of its own, and in [`trusted`]. To be called at the start: once a client has connected over
+/// HTTPS it is refused, as is another set of roots.
 #[cfg(not(target_os = "android"))]
 pub fn trust(roots: Vec<CertificateDer<'static>>) -> Result<()> {
     // Refuses a certificate that cannot be a root here, not at the first request.
     platform_and(roots.clone())?;
     if OWN.get().is_none() && SHARED.get().is_some() {
-        return Err(failed("root certificates have to be named before the first client is built"));
+        return Err(failed("root certificates have to be named before the first HTTPS connection"));
     }
     if *OWN.get_or_init(|| roots.clone()) == roots { Ok(()) } else { Err(failed("other root certificates are in use")) }
 }
@@ -88,7 +88,25 @@ pub fn trusted() -> Result<ClientConfig> {
 
 static SHARED: OnceLock<Arc<ClientConfig>> = OnceLock::new();
 
-/// [`trusted`], made once for all clients of the process: the trust store is read once, sessions are resumed.
+/// The TLS settings of a client.
+#[derive(Clone)]
+pub(crate) enum Settings {
+    Own(Arc<ClientConfig>),
+    /// Made when the first HTTPS connection needs them ([`shared`]): plain HTTP does without a trust store.
+    Shared(fn() -> Result<Arc<ClientConfig>>),
+}
+
+impl Settings {
+    pub fn config(&self) -> Result<Arc<ClientConfig>> {
+        match self {
+            Settings::Own(config) => Ok(config.clone()),
+            Settings::Shared(make) => make(),
+        }
+    }
+}
+
+/// [`trusted`], made once for all clients of the process: the trust store is read once, sessions are resumed. A failure is
+/// not kept: the next connection tries again.
 pub(crate) fn shared() -> Result<Arc<ClientConfig>> {
     if let Some(config) = SHARED.get() {
         return Ok(config.clone());
