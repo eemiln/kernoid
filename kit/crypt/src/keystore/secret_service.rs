@@ -84,7 +84,7 @@ impl Secrets {
                 let session = self.alias("session")?;
                 let all = self.collections()?;
                 let first = all.into_iter().find(|path| Some(path) != session.as_ref());
-                first.ok_or_else(|| other("no collection to keep a secret in"))?
+                first.ok_or_else(|| Error::Unreachable("no collection to keep a secret in".into()))?
             }
         };
         self.unlock(&collection)?;
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(kept, Ok(()));
         assert!(calls.contains(&"Unlock".into()) && calls.contains(&"CreateItem".into()), "{calls:?}");
         assert_eq!(asked(true, &["/lasting"], set).0, Err(locked));
-        assert!(matches!(asked(false, &[SESSION], set).0, Err(Error::Other(_))));
+        assert!(matches!(asked(false, &[SESSION], set).0, Err(Error::Unreachable(_))));
         // No service – unless the bus starts one that is installed.
         if let Err(error) = Secrets::open() {
             assert!(matches!(error, Error::Unreachable(_)), "{error:?}");

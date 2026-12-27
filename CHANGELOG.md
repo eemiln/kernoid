@@ -149,6 +149,8 @@ affected.
   checks.
 - **kernoid-crypt:** `keystore::has` says whether the system's key store keeps a secret, without reading it and without
   asking the person to unlock anything; the same on `keystore::secret_service::Secrets`.
+  A Secret Service without a collection to keep a secret in is `keystore::Error::Unreachable`, like no key store at all,
+  so that a program can keep its key elsewhere; it was `Error::Other`.
 - **kernoid-runtime:** `error::Error::downcast_ref` finds an error of a type under its context, and
   `ensure!` does without a message.
   `logging::Logger::install` makes any logger the process's – one that writes to standard error, or `without_time`.
