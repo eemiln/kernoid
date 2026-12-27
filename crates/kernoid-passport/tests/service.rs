@@ -272,3 +272,30 @@ async fn introspection_knows_the_account_as_it_is(pool: PgPool) {
     s.identity.set_account_active(s.robot, false, "test").await.unwrap();
     assert_eq!(ask(s.app, s.app_secret.clone()).await["active"], false);
 }
+
+/// Reactivating a service account brings none of its tokens back; its secret gets new ones.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn tokens_from_before_a_deactivation_stay_ended(pool: PgPool) {
+    let s = setup(&pool).await;
+    let robot = Principal::Account(s.robot);
+    s.identity.grant_project_role(s.tenant, s.project, robot, "notify", "test").await.unwrap();
+    s.identity.grant_role(s.tenant, robot, &Role::parse("user_manager").unwrap(), "test").await.unwrap();
+    let get = |request: TokenRequest| {
+        let (oidc, instance) = (&s.oidc, &s.instance);
+        async move { oidc.token(instance, &request).await.unwrap().access_token }
+    };
+    let project = get(request(s.robot, &s.secret, s.project)).await;
+    let admin = get(admin_request(s.robot, &s.secret, ADMIN_SCOPE)).await;
+    s.oidc.verify_service_token(&s.instance, &project).await.unwrap();
+    s.identity.admin(s.instance.id, &admin, None).await.unwrap();
+
+    s.identity.set_account_active(s.robot, false, "test").await.unwrap();
+    s.identity.set_account_active(s.robot, true, "test").await.unwrap();
+    assert!(s.oidc.verify_service_token(&s.instance, &project).await.is_err());
+    assert!(s.identity.admin(s.instance.id, &admin, None).await.is_err());
+
+    // Tokens say when they were issued in whole seconds.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let project = get(request(s.robot, &s.secret, s.project)).await;
+    s.oidc.verify_service_token(&s.instance, &project).await.unwrap();
+}

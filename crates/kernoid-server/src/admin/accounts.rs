@@ -81,7 +81,7 @@ pub(crate) struct AccountChange {
     primary_address: Option<String>,
     /// `false` deactivates the account and ends its sessions.
     active: Option<bool>,
-    /// A new password; it ends the account's sessions.
+    /// A new password; it ends the account's sessions and the logins of its apps.
     password: Option<String>,
 }
 

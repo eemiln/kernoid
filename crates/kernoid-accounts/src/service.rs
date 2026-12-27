@@ -271,12 +271,16 @@ impl Identity {
         }
     }
 
-    /// Whether `account` is an active service account (for tokens issued to it, checked again on use).
-    pub async fn active_service(&self, account: Uuid) -> Result<Option<Uuid>> {
+    /// Whether `account` is an active service account, for a token `issued` to it then (Unix time), checked again on use:
+    /// one from before the account was last deactivated is not good again.
+    pub async fn active_service(&self, account: Uuid, issued: i64) -> Result<Option<Uuid>> {
+        // Whole seconds: one of the second it was deactivated in counts as before.
         sqlx::query_scalar!(
             "SELECT a.tenant_id FROM accounts a JOIN tenants t ON t.id = a.tenant_id
-             WHERE a.id = $1 AND a.kind = 'service' AND a.active AND t.active",
-            account
+             WHERE a.id = $1 AND a.kind = 'service' AND a.active AND t.active
+               AND (a.deactivated_at IS NULL OR floor(extract(epoch FROM a.deactivated_at))::bigint < $2)",
+            account,
+            issued,
         )
         .fetch_optional(self.pool())
         .await

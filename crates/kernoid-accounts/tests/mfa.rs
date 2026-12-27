@@ -419,7 +419,7 @@ async fn a_password_alone_changes_no_factors_of_an_account_that_has_one(pool: Pg
     refused("remove a passkey", identity.remove_passkey(instance, token, passkey).await);
     refused("unlink", identity.unlink_own(instance, token, idp, "alice").await);
     refused("app password", identity.add_own_app_password(instance, token, "Mail").await);
-    refused("password", identity.change_own_password(instance, token, PASSWORD, "another long password").await);
+    refused("password", identity.change_own_password(instance, token, PASSWORD, "another long password", false).await);
 
     // Nothing was replaced: the codes from before still pass, and then all of it is open.
     let checked = identity.check_recovery_code(instance, token, &codes[0]).await.unwrap();
@@ -507,7 +507,10 @@ async fn a_provider_login_is_asked_only_where_a_factor_is_required(pool: PgPool)
         refused("a passkey", identity.start_passkey_registration(&rp(), instance, token).await);
         refused("recovery codes", identity.generate_recovery_codes(instance, token).await);
         refused("app password", identity.add_own_app_password(instance, token, "Mail").await);
-        refused("password", identity.change_own_password(instance, token, PASSWORD, "another long password").await);
+        refused(
+            "password",
+            identity.change_own_password(instance, token, PASSWORD, "another long password", false).await,
+        );
     }
 
     let tenant = identity.account(s.account).await.unwrap().tenant;

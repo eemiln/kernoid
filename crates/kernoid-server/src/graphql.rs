@@ -420,6 +420,16 @@ impl Query {
         Ok(identity.consents(session.account.id).await.map_err(error)?.into_iter().map(Into::into).collect())
     }
 
+    /// The logins of apps of one's own account, newest first.
+    async fn my_app_logins(
+        &self,
+        context: &Context<'_>,
+    ) -> async_graphql::Result<Vec<crate::app_logins::AppLoginView>> {
+        let identity = context.data::<Identity>()?;
+        let list = identity.own_app_logins(instance(context)?.id, token(context)?).await.map_err(error)?;
+        Ok(list.into_iter().map(Into::into).collect())
+    }
+
     /// The valid sessions of the bearer token's account, newest first.
     async fn my_sessions(
         &self,
@@ -704,16 +714,35 @@ impl Mutation {
     }
 
     /// Changes the own password: needs a recent session – with a second factor, if the account has one –
-    /// and the current password; other sessions end.
+    /// and the current password; other sessions end, and the logins of apps unless they are kept.
     async fn change_password(
         &self,
         context: &Context<'_>,
         current_password: String,
         new_password: String,
+        #[graphql(default)] keep_app_logins: bool,
     ) -> async_graphql::Result<bool> {
         let identity = context.data::<Identity>()?;
         let (instance, token) = (instance(context)?.id, token(context)?);
-        identity.change_own_password(instance, token, &current_password, &new_password).await.map_err(error)?;
+        identity
+            .change_own_password(instance, token, &current_password, &new_password, keep_app_logins)
+            .await
+            .map_err(error)?;
+        Ok(true)
+    }
+
+    /// Ends a login of an app of one's own account.
+    async fn end_my_app_login(&self, context: &Context<'_>, id: String) -> async_graphql::Result<bool> {
+        let identity = context.data::<Identity>()?;
+        let id = Uuid::parse_str(&id).map_err(|_| error(IdentityError::NotFound("the app's login")))?;
+        identity.end_own_app_login(instance(context)?.id, token(context)?, id).await.map_err(error)?;
+        Ok(true)
+    }
+
+    /// Ends all logins of apps of one's own account; its sessions stay.
+    async fn end_my_app_logins(&self, context: &Context<'_>) -> async_graphql::Result<bool> {
+        let identity = context.data::<Identity>()?;
+        identity.end_own_app_logins(instance(context)?.id, token(context)?).await.map_err(error)?;
         Ok(true)
     }
 

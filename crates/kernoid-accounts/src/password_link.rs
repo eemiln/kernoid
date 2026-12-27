@@ -223,9 +223,9 @@ impl Identity {
         Ok(Some(LinkToSend { account, tenant: row.tenant_id, email: row.email, language, link }))
     }
 
-    /// Sets the password of the account whose link `token` belongs to, ends the link and every session of the
-    /// account, and returns the account. A token that is wrong, used, too old or of a deactivated account is the one
-    /// [`IdentityError::InvalidCode`].
+    /// Sets the password of the account whose link `token` belongs to, ends the link, every session and every app's
+    /// login of the account, and returns the account. A token that is wrong, used, too old or of a deactivated account
+    /// is the one [`IdentityError::InvalidCode`].
     pub async fn set_password_by_link(
         &self,
         instance: Uuid,
@@ -255,7 +255,7 @@ impl Identity {
         let account = found?.ok_or(IdentityError::InvalidCode)?;
         let new = zeroize::Zeroizing::new(new.to_owned());
         let password = crate::account::blocking(move || password::hash(&new)).await?;
-        self.store_password(account, password, Some(hash), None, CREATOR).await?;
+        self.store_password(account, password, Some(hash), None, false, CREATOR).await?;
         self.account(account).await
     }
 

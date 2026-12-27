@@ -6,6 +6,7 @@
 
 pub mod acme;
 pub mod admin;
+mod app_logins;
 mod app_passwords;
 #[cfg(feature = "data")]
 mod autoconfig;
@@ -403,6 +404,8 @@ fn rest() -> OpenApiRouter<AppState> {
         .routes(routes!(avatars::get))
         .routes(routes!(consents::own))
         .routes(routes!(consents::revoke_own))
+        .routes(routes!(app_logins::own, app_logins::end_all_own))
+        .routes(routes!(app_logins::end_own))
         .routes(routes!(admin::tenant::get, admin::tenant::change))
         .routes(routes!(admin::tenant::set_policy))
         .routes(routes!(admin::tenant::modules))
@@ -447,6 +450,8 @@ fn rest() -> OpenApiRouter<AppState> {
         .routes(routes!(admin::logins::registration_tenant, admin::logins::set_registration_tenant))
         .routes(routes!(consents::list))
         .routes(routes!(consents::revoke))
+        .routes(routes!(app_logins::list, app_logins::end_all))
+        .routes(routes!(app_logins::end))
         .routes(routes!(admin::directory::groups, admin::directory::add_group))
         .routes(routes!(admin::directory::group, admin::directory::change_group, admin::directory::remove_group))
         .routes(routes!(admin::directory::add_member, admin::directory::remove_member))

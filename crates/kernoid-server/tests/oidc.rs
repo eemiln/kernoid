@@ -838,3 +838,420 @@ async fn another_site_cannot_confirm_a_login(pool: PgPool) {
     // The request still waits for the person.
     assert_eq!(send(&setup.app, post("application/json", Some(&own), true, json)).await.status, StatusCode::OK);
 }
+
+/// Logins of apps, as their person and an administrator see them: kernoid's own app and a registered one, which keep
+/// their refresh tokens.
+struct Apps {
+    setup: Setup,
+    identity: Identity,
+    alice: uuid::Uuid,
+    /// Alice's browser.
+    cookie: String,
+    /// The administrator's.
+    admin: String,
+    own: String,
+}
+
+/// The tokens an app keeps.
+struct Kept {
+    client: String,
+    secret: Option<String>,
+    access: String,
+    refresh: String,
+}
+
+const OWN_APP: &str = "http://127.0.0.1:53817/oauth";
+
+impl Apps {
+    async fn new(pool: &PgPool) -> Self {
+        let setup = setup(pool).await;
+        let events = EventStore::new(pool.clone());
+        let identity = Identity::new(events.clone());
+        let alice = identity.account_by_address(&Address::parse("alice@firma.de").unwrap()).await.unwrap().unwrap();
+        let bob = identity.add_account(alice.tenant, &Address::parse("bob@firma.de").unwrap(), "Bob", "test").await;
+        let bob = bob.unwrap();
+        identity.set_password(bob, PASSWORD, "test").await.unwrap();
+        let role = kernoid_accounts::role::Role::parse("tenant_admin").unwrap();
+        let principal = kernoid_accounts::role::Principal::Account(bob);
+        identity.grant_role(alice.tenant, principal, &role, "test").await.unwrap();
+        let oidc = Oidc::new(events, MainKeys::new(Key::random().unwrap(), Vec::new()), "https");
+        let options = kernoid_passport::application::AppOptions { offline_access: true, ..Default::default() };
+        let change = ApplicationUpdate { options: Some(options), ..ApplicationUpdate::default() };
+        oidc.update_application(setup.client_id.parse().unwrap(), &change, "test").await.unwrap();
+        let discovery = send(&setup.app, get("/.well-known/openid-configuration").body(Body::empty()).unwrap()).await;
+        let own = discovery.body["kernoid_apps_client_id"].as_str().unwrap().to_owned();
+        let cookie = browser_as(&setup, "alice@firma.de").await;
+        let admin = browser_as(&setup, "bob@firma.de").await;
+        Self { setup, identity, alice: alice.id, cookie, admin, own }
+    }
+
+    async fn call(&self, cookie: &str, method: &str, path: &str, body: Value) -> Answer {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("host", HOST)
+            .header("origin", format!("https://{HOST}"))
+            .header("kernoid-csrf", "1")
+            .header("content-type", "application/json")
+            .header(header::COOKIE, cookie);
+        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+        send(&self.setup.app, request.body(body).unwrap()).await
+    }
+
+    async fn tokens(&self, client: &str, secret: Option<&str>, form: &[(&str, &str)]) -> Answer {
+        let mut form = form.to_vec();
+        form.push(("client_id", client));
+        form.extend(secret.map(|secret| ("client_secret", secret)));
+        let request = Request::post("/oauth/v2/token")
+            .header("host", HOST)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(kernoid_codec::percent::form::encode(form)))
+            .unwrap();
+        send(&self.setup.app, request).await
+    }
+
+    /// Alice logs in to an application for good.
+    async fn log_in(&self, registered: bool) -> Kept {
+        let (client, secret, redirect) = if registered {
+            (self.setup.client_id.clone(), Some(self.setup.secret.clone()), CALLBACK)
+        } else {
+            (self.own.clone(), None, OWN_APP)
+        };
+        let path = authorize_path(&client, redirect)
+            .replace("openid+email", "openid+email+offline_access+urn%3Akernoid%3Adata");
+        let started = send(&self.setup.app, get(&path).body(Body::empty()).unwrap()).await;
+        let request = query(started.headers[header::LOCATION].to_str().unwrap())["authRequest"].clone();
+        let answer = json!({ "confirmed": true, "consent": registered });
+        let finished = send(&self.setup.app, finish_in_browser(&request, &self.cookie, &answer)).await;
+        let code = query(finished.body["callback_url"].as_str().unwrap())["code"].clone();
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", redirect),
+            ("code_verifier", VERIFIER),
+        ];
+        let tokens = self.tokens(&client, secret.as_deref(), &form).await;
+        assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
+        let token = |name: &str| tokens.body[name].as_str().unwrap().to_owned();
+        Kept { client, secret, access: token("access_token"), refresh: token("refresh_token") }
+    }
+
+    /// Whether the app still gets in: with its access token, and with its refresh token – which it renews.
+    async fn alive(&self, kept: &mut Kept) -> bool {
+        let userinfo = get("/oidc/v1/userinfo").header(header::AUTHORIZATION, format!("Bearer {}", kept.access));
+        let access = send(&self.setup.app, userinfo.body(Body::empty()).unwrap()).await.status;
+        let form = [("grant_type", "refresh_token"), ("refresh_token", kept.refresh.as_str())];
+        let renewed = self.tokens(&kept.client, kept.secret.as_deref(), &form).await;
+        if renewed.status == StatusCode::OK {
+            assert_eq!(access, StatusCode::OK, "renewed, but its access token was gone");
+            kept.access = renewed.body["access_token"].as_str().unwrap().to_owned();
+            kept.refresh = renewed.body["refresh_token"].as_str().unwrap().to_owned();
+            return true;
+        }
+        assert_eq!(renewed.body["error"], "invalid_grant");
+        assert_eq!(access, StatusCode::UNAUTHORIZED, "the access token outlived the login");
+        false
+    }
+
+    async fn own_logins(&self) -> Vec<Value> {
+        let list = self.call(&self.cookie, "GET", "/v1/account/app-logins", Value::Null).await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+        list.body.as_array().unwrap().clone()
+    }
+}
+
+async fn browser_as(setup: &Setup, address: &str) -> String {
+    let login = json!({ "address": address, "password": PASSWORD, "cookie": true }).to_string();
+    let request = Request::post("/v1/sessions")
+        .header("host", HOST)
+        .header("content-type", "application/json")
+        .header("user-agent", "Mozilla/5.0 (Laptop)");
+    let session = send(&setup.app, request.body(Body::from(login)).unwrap()).await;
+    assert_eq!(session.status, StatusCode::CREATED, "{}", session.body);
+    session.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_person_sees_and_ends_the_logins_of_their_apps(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let (mut phone, mut laptop, mut todo) =
+        (apps.log_in(false).await, apps.log_in(false).await, apps.log_in(true).await);
+
+    let logins = apps.own_logins().await;
+    let names: Vec<_> = logins.iter().map(|login| login["application_name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["App", "kernoid", "kernoid"], "newest first");
+    let newest = &logins[0];
+    assert_eq!(newest["application"], apps.setup.client_id);
+    assert_eq!(newest["user_agent"], "Mozilla/5.0 (Laptop)");
+    assert_eq!(newest["scopes"], json!(["openid", "email", "offline_access", "urn:kernoid:data"]));
+    assert!(newest["created_at"].is_string() && newest["last_used_at"].is_string(), "{newest}");
+    // Nothing in it is of use to log in, and its id is not that of the auth request.
+    assert!(!newest.to_string().contains("ar1."), "{newest}");
+    // Renewing its tokens is the same login, used just now.
+    assert!(apps.alive(&mut phone).await);
+    let renewed = apps.own_logins().await;
+    assert_eq!(renewed[2]["id"], logins[2]["id"]);
+    assert_ne!(renewed[2]["last_used_at"], logins[2]["last_used_at"]);
+
+    // One ends, at once and for good; the others stay.
+    let path = |login: &Value| format!("/v1/account/app-logins/{}", login["id"].as_str().unwrap());
+    // Not by another account.
+    let foreign = apps.call(&apps.admin, "DELETE", &path(&logins[2]), Value::Null).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let ended = apps.call(&apps.cookie, "DELETE", &path(&logins[2]), Value::Null).await;
+    assert_eq!(ended.status, StatusCode::NO_CONTENT, "{}", ended.body);
+    assert!(!apps.alive(&mut phone).await);
+    assert!(apps.alive(&mut laptop).await && apps.alive(&mut todo).await);
+    let again = apps.call(&apps.cookie, "DELETE", &path(&logins[2]), Value::Null).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+
+    // Then all of them, but not the browser's session.
+    let ended = apps.call(&apps.cookie, "DELETE", "/v1/account/app-logins", Value::Null).await;
+    assert_eq!(ended.status, StatusCode::NO_CONTENT, "{}", ended.body);
+    assert!(!apps.alive(&mut laptop).await && !apps.alive(&mut todo).await);
+    assert!(apps.own_logins().await.is_empty());
+
+    // The audit log says who ended what.
+    let log = sqlx::query!(
+        "SELECT creator, payload FROM events WHERE event_type = 'account.app_logins_ended' ORDER BY position",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let by = format!("account:{}", apps.alice);
+    assert_eq!(log.len(), 3, "{log:?}");
+    assert!(log.iter().all(|event| event.creator == by && event.payload["count"] == 1), "{log:?}");
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_administrator_sees_and_ends_the_logins_of_an_accounts_apps(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let (mut phone, mut todo) = (apps.log_in(false).await, apps.log_in(true).await);
+    let path = format!("/v1/accounts/{}/app-logins", apps.alice);
+    let list = apps.call(&apps.admin, "GET", &path, Value::Null).await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+    let logins = list.body["items"].as_array().unwrap().clone();
+    assert_eq!(logins.len(), 2);
+    // Alice administers nobody.
+    assert_eq!(apps.call(&apps.cookie, "GET", &path, Value::Null).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(apps.call(&apps.cookie, "DELETE", &path, Value::Null).await.status, StatusCode::FORBIDDEN);
+
+    let own = logins.iter().find(|login| login["application_name"] == "kernoid").unwrap();
+    let one = format!("{path}/{}", own["id"].as_str().unwrap());
+    assert_eq!(apps.call(&apps.admin, "DELETE", &one, Value::Null).await.status, StatusCode::NO_CONTENT);
+    assert!(!apps.alive(&mut phone).await && apps.alive(&mut todo).await);
+    assert_eq!(apps.call(&apps.admin, "DELETE", &path, Value::Null).await.status, StatusCode::NO_CONTENT);
+    assert!(!apps.alive(&mut todo).await);
+
+    // The same over GraphQL.
+    let mut phone = apps.log_in(false).await;
+    let graphql = async |cookie: &str, query: String| {
+        let answer = apps.call(cookie, "POST", "/graphql", json!({ "query": query })).await;
+        assert!(answer.body["errors"].is_null(), "{}", answer.body);
+        answer.body["data"].clone()
+    };
+    let mine = graphql(&apps.cookie, "{ myAppLogins { id applicationName scopes } }".into()).await;
+    let id = mine["myAppLogins"][0]["id"].as_str().unwrap();
+    let query = format!("{{ accountAppLogins(account: \"{}\") {{ items {{ id }} }} }}", apps.alice);
+    assert_eq!(graphql(&apps.admin, query).await["accountAppLogins"]["items"][0]["id"], id);
+    graphql(&apps.cookie, format!("mutation {{ endMyAppLogin(id: \"{id}\") }}")).await;
+    assert!(!apps.alive(&mut phone).await);
+    let mut phone = apps.log_in(false).await;
+    graphql(&apps.cookie, "mutation { endMyAppLogins }".into()).await;
+    assert!(!apps.alive(&mut phone).await);
+    let mut phone = apps.log_in(false).await;
+    graphql(&apps.admin, format!("mutation {{ endAccountAppLogins(account: \"{}\") }}", apps.alice)).await;
+    assert!(!apps.alive(&mut phone).await);
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_new_password_ends_the_logins_of_apps(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    const NEW: &str = "another long password";
+    let change = async |body: Value| apps.call(&apps.cookie, "PUT", "/v1/account/password", body).await.status;
+
+    // By the person: with it, unless they say otherwise.
+    let (mut phone, mut todo) = (apps.log_in(false).await, apps.log_in(true).await);
+    let keep = json!({ "current_password": PASSWORD, "new_password": NEW, "keep_app_logins": true });
+    assert_eq!(change(keep).await, StatusCode::NO_CONTENT);
+    assert!(apps.alive(&mut phone).await && apps.alive(&mut todo).await);
+    assert_eq!(change(json!({ "current_password": NEW, "new_password": PASSWORD })).await, StatusCode::NO_CONTENT);
+    assert!(!apps.alive(&mut phone).await && !apps.alive(&mut todo).await);
+    // The session it was changed in stays.
+    assert!(apps.own_logins().await.is_empty());
+
+    // An administrator's new password always does.
+    let mut phone = apps.log_in(false).await;
+    let path = format!("/v1/accounts/{}/password", apps.alice);
+    let set = apps.call(&apps.admin, "PUT", &path, json!({ "password": PASSWORD })).await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    assert!(!apps.alive(&mut phone).await);
+}
+
+/// A code and a device waiting for its tokens are logins, too, though no token is there yet.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_new_password_ends_a_login_whose_tokens_are_not_fetched_yet(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let request = asked(&apps.setup, &apps.own, OWN_APP, "").await;
+    let answer = json!({ "confirmed": true });
+    let finished = send(&apps.setup.app, finish_in_browser(&request, &apps.cookie, &answer)).await;
+    let code = query(finished.body["callback_url"].as_str().unwrap())["code"].clone();
+
+    let form =
+        kernoid_codec::percent::form::encode([("client_id", apps.own.as_str()), ("scope", "openid offline_access")]);
+    let device = Request::post("/oauth/v2/device_authorization")
+        .header("host", HOST)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header(header::USER_AGENT, "kernoid-tui")
+        .body(Body::from(form))
+        .unwrap();
+    let device = send(&apps.setup.app, device).await.body;
+    let waiting: String =
+        sqlx::query_scalar!("SELECT id FROM auth_requests WHERE user_code IS NOT NULL").fetch_one(&pool).await.unwrap();
+    let agreed = send(&apps.setup.app, finish_in_browser(&waiting, &apps.cookie, &json!({ "consent": true }))).await;
+    assert_eq!(agreed.status, StatusCode::OK, "{}", agreed.body);
+    // It is known by what the device calls itself, not by the browser it was agreed to in.
+    let agent = sqlx::query_scalar!("SELECT user_agent FROM auth_requests WHERE id = $1", waiting)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(agent.as_deref(), Some("kernoid-tui"));
+
+    let change = json!({ "current_password": PASSWORD, "new_password": "another long password" });
+    let changed = apps.call(&apps.cookie, "PUT", "/v1/account/password", change).await;
+    assert_eq!(changed.status, StatusCode::NO_CONTENT);
+
+    let form =
+        [("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", OWN_APP), ("code_verifier", VERIFIER)];
+    let tokens = apps.tokens(&apps.own, None, &form).await;
+    assert_eq!((tokens.status, &tokens.body["error"]), (StatusCode::BAD_REQUEST, &json!("invalid_grant")));
+    let device_code = device["device_code"].as_str().unwrap();
+    let form = [("grant_type", "urn:ietf:params:oauth:grant-type:device_code"), ("device_code", device_code)];
+    let tokens = apps.tokens(&apps.own, None, &form).await;
+    assert_eq!((tokens.status, &tokens.body["error"]), (StatusCode::BAD_REQUEST, &json!("access_denied")));
+}
+
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_deactivated_accounts_tokens_stay_ended(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let (mut phone, mut todo) = (apps.log_in(false).await, apps.log_in(true).await);
+    let path = format!("/v1/accounts/{}", apps.alice);
+    for active in [false, true] {
+        let changed = apps.call(&apps.admin, "PATCH", &path, json!({ "active": active })).await;
+        assert!(changed.status.is_success(), "{}", changed.body);
+    }
+    assert!(!apps.alive(&mut phone).await && !apps.alive(&mut todo).await);
+    assert_eq!(
+        apps.call(&apps.cookie, "GET", "/v1/account/consents", Value::Null).await.status,
+        StatusCode::UNAUTHORIZED,
+        "nor does the browser's session come back"
+    );
+    // Whoever lost their devices has the logins on them ended, too.
+    let apps = Apps { cookie: browser_as(&apps.setup, "alice@firma.de").await, ..apps };
+    let mut phone = apps.log_in(false).await;
+    apps.identity.add_app_password(apps.alice, "Thunderbird", "test").await.unwrap();
+    apps.identity.reset_second_factors(apps.alice, "test").await.unwrap();
+    assert!(!apps.alive(&mut phone).await);
+}
+
+/// What `kernoid app end-logins` does: of a tenant or the whole instance, and only of the application named.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn an_operator_ends_the_logins_of_an_application(pool: PgPool) {
+    use kernoid_accounts::app_login::{AppLogins, Ended};
+    let mut apps = Apps::new(&pool).await;
+    let alice = apps.identity.account(apps.alice).await.unwrap();
+    let (instance, tenant) = (alice.instance, alice.tenant);
+    let identity = apps.identity.clone();
+    let other = identity.add_tenant(instance, "Other", "test").await.unwrap();
+    let domain = DomainName::parse("other.de").unwrap();
+    identity.add_tenant_domain(instance, other, &domain, "test").await.unwrap();
+    identity.trust_tenant_domain(instance, other, &domain, "test").await.unwrap();
+    let carol = identity.add_account(other, &Address::parse("carol@other.de").unwrap(), "Carol", "test").await.unwrap();
+    identity.set_password(carol, PASSWORD, "test").await.unwrap();
+
+    let (mut phone, mut laptop, mut todo) =
+        (apps.log_in(false).await, apps.log_in(false).await, apps.log_in(true).await);
+    apps.cookie = browser_as(&apps.setup, "carol@other.de").await;
+    let mut carols = apps.log_in(false).await;
+
+    let own = apps.own.parse().unwrap();
+    let all = AppLogins { instance: Some(instance), application: Some(own), ..AppLogins::default() };
+    // Counting ends nothing.
+    assert_eq!(identity.find_app_logins(all).await.unwrap().len(), 3);
+    let of_tenant = AppLogins { tenant: Some(tenant), ..all };
+    assert_eq!(identity.find_app_logins(of_tenant).await.unwrap().len(), 2);
+    assert!(apps.alive(&mut phone).await);
+
+    let ended = identity.end_logins_of_application(instance, Some(tenant), own, "operator").await.unwrap();
+    assert_eq!(ended, Ended { logins: 2, accounts: 1 });
+    assert!(!apps.alive(&mut phone).await && !apps.alive(&mut laptop).await);
+    assert!(apps.alive(&mut todo).await && apps.alive(&mut carols).await);
+
+    let ended = identity.end_logins_of_application(instance, None, own, "operator").await.unwrap();
+    assert_eq!(ended, Ended { logins: 1, accounts: 1 });
+    assert!(!apps.alive(&mut carols).await && apps.alive(&mut todo).await);
+    let ended = identity.end_logins_of_application(instance, None, own, "operator").await.unwrap();
+    assert_eq!(ended, Ended::default());
+    // Each account's tenant finds it in its audit log.
+    let owners: Vec<uuid::Uuid> =
+        sqlx::query_scalar!("SELECT owner FROM events WHERE event_type = 'account.app_logins_ended' ORDER BY position")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(owners, [tenant, other]);
+}
+
+/// A token renewed at the moment its login ends does not outlive it.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_login_ends_while_its_tokens_are_renewed(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    for _ in 0..12 {
+        let kept = apps.log_in(false).await;
+        let form = [("grant_type", "refresh_token"), ("refresh_token", kept.refresh.as_str())];
+        let (renewed, ended) =
+            tokio::join!(apps.tokens(&apps.own, None, &form), apps.identity.end_app_logins(apps.alice, "test"));
+        ended.unwrap();
+        assert!(renewed.status == StatusCode::OK || renewed.body["error"] == "invalid_grant", "{}", renewed.body);
+        let left: i64 = sqlx::query_scalar!(
+            r#"SELECT (SELECT count(*) FROM refresh_tokens) + (SELECT count(*) FROM access_tokens) AS "left!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, 0, "renewed: {}", renewed.status);
+    }
+}
+
+/// After a forgotten password nothing stays logged in: whoever knew the old one may have an app of theirs in the account.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn a_password_set_by_a_link_ends_the_logins_of_apps(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let (mut phone, mut todo) = (apps.log_in(false).await, apps.log_in(true).await);
+    let link = apps.identity.make_password_link(apps.alice, "test").await.unwrap();
+    let instance = apps.identity.account(apps.alice).await.unwrap().instance;
+    apps.identity.set_password_by_link(instance, link.token.expose(), "another long password", None).await.unwrap();
+    assert!(!apps.alive(&mut phone).await && !apps.alive(&mut todo).await);
+}
+
+/// The same over GraphQL, for the person and for an administrator.
+#[sqlx::test(migrator = "kernoid_store::MIGRATOR")]
+async fn graphql_lists_and_ends_the_logins_of_apps(pool: PgPool) {
+    let apps = Apps::new(&pool).await;
+    let ask = async |cookie: &str, query: String| {
+        let answer = apps.call(cookie, "POST", "/graphql", json!({ "query": query })).await.body;
+        assert!(answer["errors"].is_null(), "{answer}");
+        answer["data"].clone()
+    };
+    let (mut phone, mut todo) = (apps.log_in(false).await, apps.log_in(true).await);
+    let mine = ask(&apps.cookie, "{ myAppLogins { id applicationName } }".into()).await;
+    assert_eq!(mine["myAppLogins"][0]["applicationName"], "App");
+    let id = mine["myAppLogins"][0]["id"].as_str().unwrap();
+    ask(&apps.cookie, format!("mutation {{ endMyAppLogin(id: \"{id}\") }}")).await;
+    assert!(!apps.alive(&mut todo).await && apps.alive(&mut phone).await);
+
+    let alice = apps.alice;
+    let list = ask(&apps.admin, format!("{{ accountAppLogins(account: \"{alice}\") {{ items {{ id }} }} }}")).await;
+    assert_eq!(list["accountAppLogins"]["items"].as_array().unwrap().len(), 1);
+    ask(&apps.admin, format!("mutation {{ endAccountAppLogins(account: \"{alice}\") }}")).await;
+    assert!(!apps.alive(&mut phone).await);
+}

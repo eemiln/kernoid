@@ -191,7 +191,8 @@ impl Oidc {
         if uuid("client_id") != Some(account) {
             return Err(invalid());
         }
-        let tenant = self.identity.active_service(account).await?.ok_or_else(invalid)?;
+        let issued = claims["iat"].as_i64().ok_or_else(invalid)?;
+        let tenant = self.identity.active_service(account, issued).await?.ok_or_else(invalid)?;
         let roles = match self.service_roles(tenant, account, project).await {
             Ok(roles) => roles,
             Err(OidcError::InvalidScope | OidcError::InvalidGrant(_)) => return Err(invalid()),

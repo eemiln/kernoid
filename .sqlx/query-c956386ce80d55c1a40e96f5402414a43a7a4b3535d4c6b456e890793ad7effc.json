@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM auth_requests\n         WHERE ($2::uuid IS NULL OR application_id = $2) AND ($3::uuid IS NULL OR login_id = $3)\n           AND id IN (SELECT family FROM refresh_tokens WHERE account_id = $1\n                      UNION SELECT auth_request_id FROM access_tokens WHERE account_id = $1\n                      UNION SELECT auth_request_id FROM authorization_codes WHERE account_id = $1)\n         ORDER BY id FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "auth_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c956386ce80d55c1a40e96f5402414a43a7a4b3535d4c6b456e890793ad7effc"
+}

@@ -927,7 +927,8 @@ mod tests {
             "session.",
             "signing_key.",
         ];
-        const KEPT_OF_ACCOUNTS: [&str; 26] = [
+        const KEPT_OF_ACCOUNTS: [&str; 27] = [
+            "account.app_logins_ended",
             "account.app_password_added",
             "account.app_password_removed",
             "account.collection_access_removed",

@@ -1088,6 +1088,7 @@ async fn credentials_that_need_approval_come_later_and_inactive_accounts_lose_th
         panic!("issued at once");
     };
     let waiting = answer["transaction_id"].as_str().unwrap().to_owned();
+    let (unused, unused_key) = access_token(&s, badge).await;
     assert_eq!(s.oidc.revoke_inactive_credentials().await.unwrap(), 0, "alice is active");
     s.identity.set_account_active(s.alice, false, "test").await.unwrap();
     assert_eq!(s.oidc.revoke_inactive_credentials().await.unwrap(), 2);
@@ -1096,6 +1097,12 @@ async fn credentials_that_need_approval_come_later_and_inactive_accounts_lose_th
     let issued = s.oidc.issued_credentials(s.tenant, Some(s.alice)).await.unwrap();
     assert!(issued.iter().all(|c| c.status == kernoid_credentials::status::INVALID), "{issued:?}");
     assert_eq!(deferred(&s, &dpop_key, &access, &waiting).await.unwrap_err().code, "credential_request_denied");
+    // Nor does a wallet's token from before get her anything.
+    let proof =
+        openid4vci::dpop(&unused_key, "POST", &format!("{issuer}/credential"), now(), &random(), Some(&unused), None);
+    let refused =
+        s.oidc.issue_credentials(&s.instance, s.tenant, Some(&format!("DPoP {unused}")), Some(&proof), &body).await;
+    assert_eq!(refused.unwrap_err().code, "invalid_token");
 }
 
 /// One token issues once, however many requests bring it at the same moment.

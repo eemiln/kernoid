@@ -36,8 +36,8 @@ const TOKEN_PREFIX: &str = "ks1";
 const DEVICE_PREFIX: &str = "kdt1.";
 /// A known device stays known this long after its last login.
 pub const DEVICE_LIFETIME: Duration = Duration::from_secs(365 * 24 * 60 * 60);
-/// Longest user agent kept with a session.
-const USER_AGENT_CHARS: usize = 256;
+/// Longest user agent kept with a session, and with an app's login.
+pub const USER_AGENT_CHARS: usize = 256;
 
 pub const CHECK_PASSWORD: &str = "password";
 pub const CHECK_TOTP: &str = "totp";
@@ -651,8 +651,16 @@ impl Identity {
     }
 
     /// Changes the password of the token's own account: needs a [`factor_session`](Self::factor_session) and the
-    /// current password, which is checked – and limited – like a login. Every other session of the account ends.
-    pub async fn change_own_password(&self, instance: Uuid, token: &str, current: &str, new: &str) -> Result<()> {
+    /// current password, which is checked – and limited – like a login. Every other session of the account ends, and so do
+    /// the logins of its apps unless `keep_app_logins`.
+    pub async fn change_own_password(
+        &self,
+        instance: Uuid,
+        token: &str,
+        current: &str,
+        new: &str,
+        keep_app_logins: bool,
+    ) -> Result<()> {
         let session = self.factor_session(instance, token).await?;
         let account = session.account.id;
         // By the account, whatever names its tenant lets it log in with; and counted for it, not for a name others
@@ -660,7 +668,7 @@ impl Identity {
         let keys = [(format!("own-password:{account}"), FAILURES_PER_NAME)];
         let wrong = |error: &IdentityError| matches!(error, IdentityError::InvalidCredentials);
         self.attempt(instance, &keys, wrong, self.check_password(Some(account), current)).await?;
-        self.set_password_keeping(account, new, Some(session.id), &format!("account:{account}")).await
+        self.set_password_keeping(account, new, Some(session.id), keep_app_logins, &format!("account:{account}")).await
     }
 
     /// Records that `session` passed a further check; checking the same twice changes nothing.

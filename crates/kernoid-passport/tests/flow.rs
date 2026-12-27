@@ -543,7 +543,7 @@ async fn the_token_endpoint_needs_one_connection(pool: PgPool) {
     assert!(matches!(oidc.token(&setup.instance, &refresh).await, Err(OidcError::InvalidGrant(_))), "used");
 
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
-    let device = oidc.device_authorization(&setup.instance, Some(&app), secret, Some(&scope)).await.unwrap();
+    let device = oidc.device_authorization(&setup.instance, Some(&app), secret, Some(&scope), None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     oidc.token(&setup.instance, &device_token_request(&setup, &device.device_code)).await.unwrap();
@@ -632,7 +632,8 @@ async fn a_deactivated_applications_tokens_open_nothing(pool: PgPool) {
 async fn a_confirmed_device_code_expires(pool: PgPool) {
     let setup = setup(&pool, Key::random().unwrap()).await;
     let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
-    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid")).await.unwrap();
+    let device =
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid"), None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     setup.oidc.finish(&setup.instance, &id, &setup.session, CONSENT).await.unwrap();
     sqlx::query!("UPDATE auth_requests SET expires_at = now() - interval '1 second'").execute(&pool).await.unwrap();
@@ -1287,7 +1288,7 @@ async fn data_scopes_need_consent_in_every_flow(pool: PgPool) {
         setup.identity.revoke_consent(alice, setup.app, "test").await.unwrap();
         let (app, secret) = (setup.app.to_string(), Some(setup.secret.as_str()));
         let scope = Some("openid urn:kernoid:data");
-        let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, scope).await.unwrap();
+        let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, scope, None).await.unwrap();
         let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
         let refused = setup.oidc.finish(&setup.instance, &id, &setup.session, Answer::default()).await;
         assert!(matches!(refused, Err(OidcError::ConsentRequired)), "{refused:?}");
@@ -1758,7 +1759,7 @@ async fn kernoids_own_apps_have_a_client_on_every_instance(pool: PgPool) {
     assert!(
         setup
             .identity
-            .change_own_password(instance, &tokens.access_token, PASSWORD, "another long password")
+            .change_own_password(instance, &tokens.access_token, PASSWORD, "another long password", false)
             .await
             .is_err()
     );
@@ -1806,7 +1807,7 @@ async fn a_device_logs_in_with_a_user_code(pool: PgPool) {
     let secret = Some(setup.secret.as_str());
     let app = setup.app.to_string();
     let device =
-        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid email")).await.unwrap();
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("openid email"), None).await.unwrap();
     assert_eq!(device.verification_uri, "https://login.firma.de/login/device");
     assert_eq!(
         device.verification_uri_complete,
@@ -1869,7 +1870,7 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     let setup = setup(&pool, Key::random().unwrap()).await;
     let app = setup.app.to_string();
     let secret = Some(setup.secret.as_str());
-    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let device = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     let id = setup.oidc.device_request(&setup.instance, &setup.session, &device.user_code).await.unwrap();
     let declined = setup.oidc.fail(&setup.instance, &id, "access_denied").await.unwrap();
     assert_eq!(declined, "https://login.firma.de/login/device#declined");
@@ -1886,10 +1887,10 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
 
     // Without openid, no device login; an expired one says so.
     assert!(matches!(
-        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("email")).await,
+        setup.oidc.device_authorization(&setup.instance, Some(&app), secret, Some("email"), None).await,
         Err(OidcError::InvalidScope)
     ));
-    let late = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let late = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     sqlx::query!("UPDATE auth_requests SET expires_at = now() - interval '1 second' WHERE user_code IS NOT NULL")
         .execute(&pool)
         .await
@@ -1898,7 +1899,7 @@ async fn a_device_login_can_be_declined_and_user_codes_are_not_guessed(pool: PgP
     assert!(matches!(setup.oidc.token(&setup.instance, &poll).await, Err(OidcError::ExpiredToken)));
 
     // Ten wrong codes, and the account may not try for a while – not even the right one.
-    let fresh = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None).await.unwrap();
+    let fresh = setup.oidc.device_authorization(&setup.instance, Some(&app), secret, None, None).await.unwrap();
     for _ in 0..10 {
         assert!(matches!(
             setup.oidc.device_request(&setup.instance, &setup.session, "BBBB-BBBB").await,

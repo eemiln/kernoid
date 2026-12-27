@@ -36,7 +36,7 @@ impl LoggedIn {
 
     /// Whether `account` is still logged in with it: it was not ended, revoked or changed, did not run out, and is
     /// enough where a second factor is asked for. Whether the account is active is the caller's to check: one that is
-    /// deactivated for a while keeps its logins that last.
+    /// restricted for a while, or whose tenant is deactivated, keeps its logins that last.
     pub async fn stands(&self, pool: &PgPool, account: Uuid) -> sqlx::Result<bool> {
         let checks = match self {
             Self::Session(id) => sqlx::query!(

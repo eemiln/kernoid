@@ -6,7 +6,7 @@
 
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
-use kernoid_accounts::{DomainName, InstanceInfo};
+use kernoid_accounts::{DomainName, InstanceInfo, app_login};
 use kernoid_crypt::pkce;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -661,7 +661,10 @@ impl Oidc {
         let code = random_secret("kac1.")?;
         let mut tx = self.pool().begin().await.map_err(store)?;
         let taken = sqlx::query!(
-            "UPDATE auth_requests SET session_id = $2 WHERE id = $1 AND session_id IS NULL AND denied_at IS NULL",
+            "UPDATE auth_requests SET session_id = $2,
+                    user_agent = CASE WHEN device_code_hash IS NULL
+                                      THEN (SELECT user_agent FROM sessions WHERE id = $2) ELSE user_agent END
+             WHERE id = $1 AND session_id IS NULL AND denied_at IS NULL",
             id,
             session.id,
         )
@@ -855,6 +858,7 @@ impl Oidc {
         let access_token = self.access_token(instance, &client, &grant).await?;
 
         let mut tx = self.pool().begin().await.map_err(store)?;
+        app_login::lock(&mut tx, &grant.family).await.map_err(store)?;
         let used = sqlx::query_scalar!(
             r#"SELECT used_at IS NOT NULL AS "used!" FROM authorization_codes WHERE code_hash = $1 FOR UPDATE"#,
             &lookup_hash(code)[..],
@@ -957,6 +961,7 @@ impl Oidc {
         let access_token = self.access_token(instance, &client, &grant).await?;
 
         let mut tx = self.pool().begin().await.map_err(store)?;
+        app_login::lock(&mut tx, &grant.family).await.map_err(store)?;
         let first = sqlx::query!(
             "UPDATE refresh_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL",
             &lookup_hash(token)[..],
@@ -1361,15 +1366,7 @@ impl Oidc {
     pub async fn revoke_consent(&self, account: Uuid, application: Uuid, creator: &str) -> Result<()> {
         self.identity.revoke_consent(account, application, creator).await?;
         let mut tx = self.pool().begin().await.map_err(store)?;
-        sqlx::query!("DELETE FROM refresh_tokens WHERE account_id = $1 AND application_id = $2", account, application)
-            .execute(&mut *tx)
-            .await
-            .map_err(store)?;
-        sqlx::query!("DELETE FROM access_tokens WHERE account_id = $1 AND application_id = $2", account, application)
-            .execute(&mut *tx)
-            .await
-            .map_err(store)?;
-        announce(&mut tx, Some(account)).await?;
+        app_login::remove_tokens(&mut tx, account, Some(application), None).await.map_err(store)?;
         tx.commit().await.map_err(store)
     }
 
@@ -1458,6 +1455,7 @@ fn amr(checks: &[String]) -> Vec<&'static str> {
 
 /// Revokes every token of one login.
 pub(crate) async fn revoke_family(connection: &mut sqlx::PgConnection, family: &str) -> Result<()> {
+    app_login::lock(connection, family).await.map_err(store)?;
     let mut accounts = sqlx::query_scalar!("DELETE FROM refresh_tokens WHERE family = $1 RETURNING account_id", family)
         .fetch_all(&mut *connection)
         .await
