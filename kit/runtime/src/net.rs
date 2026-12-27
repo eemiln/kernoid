@@ -12,7 +12,7 @@ use std::{
 /// RFC 4632 and RFC 4291, 2.3).
 ///
 /// ```
-/// use kernoid_runtime::IpNet;
+/// use kernoid_runtime::net::IpNet;
 ///
 /// let net: IpNet = "10.1.0.0/16".parse()?;
 /// assert!(net.contains("10.1.2.3".parse()?) && !net.contains("10.2.0.1".parse()?));

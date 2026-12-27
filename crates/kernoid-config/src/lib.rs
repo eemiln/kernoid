@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use kernoid_runtime::{ForwardedHeaders, IpNet, LogFormat, Secret, Tls, read, text_of};
+use kernoid_runtime::{ForwardedHeaders, LogFormat, Secret, Tls, net::IpNet, read, text_of};
 use serde::Deserialize;
 
 /// Prefix of environment variables that override configuration keys.

@@ -46,7 +46,7 @@ use tokio_rustls::TlsAcceptor;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower_http::add_extension::{AddExtension, AddExtensionLayer};
 
-use crate::IpNet;
+use crate::net::IpNet;
 
 /// Longest a TLS handshake may take.
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
