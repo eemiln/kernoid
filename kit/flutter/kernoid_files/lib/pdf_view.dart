@@ -88,7 +88,8 @@ class _PdfViewState extends State<PdfView> {
   void _close() {
     _file?.close();
     _file?.dispose();
-    unawaited(_turns.take(returnFreedMemory));
+    // Once its page is no longer drawn. The next file's pages do not wait for it: it is the whole app's, for other views, too.
+    unawaited(_turns.take(() async => unawaited(returnFreedMemory())));
   }
 
   @override
