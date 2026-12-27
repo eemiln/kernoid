@@ -1829,6 +1829,7 @@ dependencies = [
  "hmac 0.13.0",
  "kernoid-codec",
  "kernoid-core",
+ "kernoid-dbus",
  "kernoid-mime",
  "ml-dsa 0.1.2",
  "ml-kem",
@@ -1844,6 +1845,14 @@ dependencies = [
  "windows-sys 0.61.2",
  "x25519-dalek 3.0.0",
  "zeroize",
+]
+
+[[package]]
+name = "kernoid-dbus"
+version = "0.11.0"
+dependencies = [
+ "kernoid-codec",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -25,7 +25,7 @@ what they sealed before. Tested with XChaCha20-Poly1305's vector of draft-irtf-c
 ## The system's key store (feature `keystore`)
 
 `kernoid_crypt::keystore::{get, set, delete}` keep secrets by a service and an account in the system's key store – the
-Keychain on macOS and iOS, the Credential Manager on Windows, the Secret Service over D-Bus elsewhere (kernoid's own
+Keychain on macOS and iOS, the Credential Manager on Windows, the Secret Service over D-Bus elsewhere (the kit's own
 client). For a program that wants nothing else:
 
 ```toml

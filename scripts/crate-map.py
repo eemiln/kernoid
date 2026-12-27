@@ -71,6 +71,8 @@ PLACES = {
     "kernoid-core": ("kit", "foundation"),
     "kernoid-runtime": ("kit", "blocks"),
     "kernoid-embed": ("kit", "blocks"),
+    "kernoid-dbus": ("kit", "foundation"),
+    "kernoid-desktop": ("kit", "apps"),
     "kernoid-codec": ("kit", "foundation"),
     "kernoid-http": ("kit", "foundation"),
     "kernoid-markup": ("kit", "foundation"),

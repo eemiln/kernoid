@@ -782,9 +782,7 @@
     },
     {
      "name": "keystore",
-     "enables": [
-      "kernoid-codec/percent"
-     ],
+     "enables": [],
      "note": "The system's key store (`keystore`): secrets kept by a service and an account in the Keychain, the Credential Manager or the Secret Service. A program that wants nothing else takes the crate with `default-features = false`."
     },
     {
@@ -861,6 +859,7 @@
     "kernoid-core"
    ],
    "optional": [
+    "kernoid-dbus",
     "kernoid-mime"
    ],
    "external": [
@@ -1087,6 +1086,64 @@
    "kprs": [
     "0025"
    ]
+  },
+  {
+   "name": "kernoid-dbus",
+   "layer": "kit",
+   "area": "foundation",
+   "licence": "MIT",
+   "description": "A small D-Bus client in blocking Rust without unsafe code: calls, signals, and objects of one's own on the session bus",
+   "path": "kit/dbus",
+   "default": [],
+   "features": [],
+   "depends": [
+    "kernoid-codec"
+   ],
+   "optional": [],
+   "external": [
+    {
+     "name": "thiserror",
+     "optional": false
+    }
+   ],
+   "kprs": []
+  },
+  {
+   "name": "kernoid-desktop",
+   "layer": "kit",
+   "area": "apps",
+   "licence": "MIT",
+   "description": "The desktop for programs of any kind: notifications, and an icon with a menu in the menu bar or system tray, on Linux, macOS and Windows",
+   "path": "kit/desktop",
+   "default": [],
+   "features": [],
+   "depends": [
+    "kernoid-dbus"
+   ],
+   "optional": [],
+   "external": [
+    {
+     "name": "block2",
+     "optional": false
+    },
+    {
+     "name": "objc2",
+     "optional": false
+    },
+    {
+     "name": "objc2-foundation",
+     "optional": false
+    },
+    {
+     "name": "thiserror",
+     "optional": false
+    },
+    {
+     "name": "windows-sys",
+     "optional": false
+    }
+   ],
+   "kprs": []
   },
   {
    "name": "kernoid-embed",

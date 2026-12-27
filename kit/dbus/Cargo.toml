@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# kernoid's D-Bus client: what a desktop program on Linux needs of the session bus, in blocking code on the standard
+# library. In the kit (MIT): the key store of kernoid-crypt and the desktop's parts of kernoid-desktop talk through it.
+[package]
+name = "kernoid-dbus"
+description = "A small D-Bus client in blocking Rust without unsafe code: calls, signals, and objects of one's own on the session bus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["dbus", "ipc", "linux", "desktop", "kernoid"]
+categories = ["os::linux-apis", "api-bindings"]
+exclude = ["tests/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+kernoid-codec = { version = "0.11.0", path = "../codec", features = ["percent"] }
+thiserror = "2.0.21"

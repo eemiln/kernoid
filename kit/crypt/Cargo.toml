@@ -72,7 +72,7 @@ pkce = ["secret"]
 webhook = ["secret"]
 # The system's key store (`keystore`): secrets kept by a service and an account in the Keychain, the Credential Manager or
 # the Secret Service. A program that wants nothing else takes the crate with `default-features = false`.
-keystore = ["kernoid-codec/percent", "dep:security-framework", "dep:windows-sys"]
+keystore = ["dep:kernoid-dbus", "dep:security-framework", "dep:windows-sys"]
 
 [package.metadata.docs.rs]
 # All but the bindings for a web page, which build for WebAssembly alone.
@@ -185,8 +185,11 @@ x25519-dalek = { version = "3.0.0", optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
 
 # The system's key store (`keystore`): the Keychain through security-framework (MIT OR Apache-2.0) – already in the kit through
-# rustls-platform-verifier –, the Credential Manager through windows-sys (MIT OR Apache-2.0); the Secret Service is
-# kernoid's own D-Bus client (`src/keystore/dbus.rs`), Android's Keystore is reached from Java (kernoid_native).
+# rustls-platform-verifier –, the Credential Manager through windows-sys (MIT OR Apache-2.0); the Secret Service through
+# the kit's D-Bus client, Android's Keystore is reached from Java (kernoid_native).
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+kernoid-dbus = { version = "0.11.0", path = "../dbus", optional = true }
+
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = { version = "3.7.0", optional = true }
 
