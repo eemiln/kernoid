@@ -45,6 +45,23 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   names `kernoid_sdk` in its `dependency_overrides`, too, and takes `com.linusu.flutter_web_auth_2.CallbackActivity` out
   of its Android manifest; one whose application id is not `dev.kernoid.kernoid` declares
   `dev.kernoid.sdk.CallbackActivity` there with the scheme `dev.kernoid.kernoid`.
+- **Pictures of a mail are loaded over https only**, from public addresses, and after at most five redirects; an address
+  with http is asked for over https. Pictures beyond 32 megapixels or 20 MB, and more than a mail may hold together, are
+  not shown, and a very long mail is cut with a note that says so.
+- **The question before a link of a mail opens** puts the host it leads to first, and says when the address has a user
+  name before the host or letters of another script.
+- **A login's callback has to name its issuer** if the server announces that it does (RFC 9207), as kernoid does, and may
+  have no parameter twice – in `kernoid-client` and in the Flutter SDK.
+- `KFileDrop.onDrop` may return a future: files another program made for the drop are there until it ends.
+
+### Fixed
+
+- Apps: styles, addresses and file names of a mail that are made to be slow to read no longer hold the app up, and nothing
+  of a mail is drawn outside its own area.
+- Apps: setting up Explorer or Android's Files app ends a login of another account, which the browser may give, before any
+  vault is handed over. The File Provider did so already.
+- Apps on macOS: files another program made for a drop are removed after use, or at the next start.
+- Apps on Linux and Windows: the window comes to the front again after a login.
 
 ## [0.11.0] – 2026-12-26
 

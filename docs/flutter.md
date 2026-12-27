@@ -39,7 +39,7 @@ with the redirect URIs of the systems it is for:
 | System | Redirect URI | Window |
 |---|---|---|
 | macOS, iOS | `<scheme>:/login` | the system's login window (`ASWebAuthenticationSession`) |
-| Android | `<scheme>:/login` | a custom tab of the browser |
+| Android | `<scheme>:/login` | a tab of the browser over the app (Auth Tab or Custom Tab) |
 | Linux, Windows | `http://127.0.0.1/login` | the browser; it comes back to a port of this machine – any port matches |
 | web | the page's address, `https://app.example.org/` | the page itself goes to kernoid and back |
 

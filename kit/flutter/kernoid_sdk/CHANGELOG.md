@@ -8,6 +8,12 @@ The version is kernoid's: use the one that goes with the kernoid your app talks 
 - `package:kernoid_sdk/browser_login.dart`: `BrowserLogin`, the browser's part of a login alone, for apps whose login
   protocol runs elsewhere. Takes only the answer to its own login and ends after ten minutes.
 - Linux and Windows: `AppLogin.login` ends when the browser came back, also if the program that opened it goes on.
+- A callback has to name its issuer if the server announces that it does (RFC 9207), and may have no parameter twice.
+- Android: the login comes back whichever task the browser uses. It opens in the person's own browser, in its Auth Tab where
+  it has one.
+- macOS and iOS: a login that the app gives up ends at once.
+- Linux and Windows: a request that cannot be read does not disturb the login, a browser that cannot be opened is said
+  without the login's address, and Windows' own program for that is named with its full path.
 
 ## 0.11.0 – 2026-12-26
 
