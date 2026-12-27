@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use hayro::hayro_interpret::font::FontData;
 use hayro::hayro_syntax::object::stream::ImageDecodeParams;
 use hayro::hayro_syntax::object::{ObjectIdentifier, Stream};
 
-use super::*;
+use super::{WHITE as WHITE_PAGE, *};
 
 /// A file of one page of 100 × 100 points; its objects are numbered from 5 on.
 fn file(page: &str, content: &str, catalog: &str, objects: &[&str]) -> Vec<u8> {
@@ -313,6 +314,33 @@ fn a_panic_is_an_error_and_the_next_file_is_drawn() {
     let failed = guarded(&Arc::default(), || -> Result<(), Error> { panic!("on purpose") });
     assert_eq!(failed.expect_err("it panicked"), Error::Failed);
     assert!(draw(file("", "", "", &[])).is_ok());
+}
+
+// A font that stands in may lack a character.
+
+#[test]
+fn a_character_that_the_font_standing_in_lacks_is_not_another_one() {
+    // Chinese with a font that has none.
+    let plex: FontData = Arc::new(include_bytes!("../../../../kernoid_ui/assets/fonts/IBMPlexSans-Regular.ttf"));
+    let settings = InterpreterSettings {
+        font_resolver: Arc::new(move |_| Some((plex.clone(), 0))),
+        ..InterpreterSettings::default()
+    };
+    let drawn = |text: &str| {
+        let font = "<< /Type /Font /Subtype /Type0 /BaseFont /STSong /Encoding /UniGB-UCS2-H /DescendantFonts [<< \
+                    /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong /CIDSystemInfo << /Registry (Adobe) \
+                    /Ordering (GB1) /Supplement 2 >> >>] >>";
+        let content = format!("BT /F 80 Tf 10 20 Td <{text}> Tj ET");
+        let pdf = Pdf::new(file("/Resources << /Font << /F 5 0 R >> >>", &content, "", &[font])).expect("a file");
+        let scale = PixmapSettings { x_scale: 1.0, y_scale: 1.0, bg_color: WHITE_PAGE };
+        hayro::render(&pdf.pages()[0], &RenderCache::new(), &settings, &RenderSettings::default(), &scale)
+            .data_as_u8_slice()
+            .to_vec()
+    };
+    let (letter, comma, character) = (drawn("0041"), drawn("3001"), drawn("4E2D"));
+    assert!(letter != character);
+    // Neither is in the font. The comma's number in Adobe's collection is that of a letter in this font.
+    assert!(comma == character);
 }
 
 // Large scans are read smaller, without moving or losing anything at their edges.

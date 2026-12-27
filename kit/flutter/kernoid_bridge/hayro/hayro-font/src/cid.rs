@@ -196,6 +196,11 @@ impl Type0Font {
         })?;
 
         let string = match unicode {
+            // kernoid: a character the font lacks is missing. Its number in the file is one of the font that was meant,
+            // and another character in this one.
+            BfString::Char(c) if self.program.kind() == ProgramKind::Sfnt => {
+                return Some(self.char_glyph(c).unwrap_or(GlyphId::NOTDEF));
+            }
             BfString::Char(c) => return self.char_glyph(c),
             BfString::String(s) => s,
         };
