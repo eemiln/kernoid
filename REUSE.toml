@@ -68,8 +68,7 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
 
-# In the kit's Flutter packages: IBM Plex (OFL-1.1) with kernoid_ui, and cargokit (Matej Knopp, MIT OR Apache-2.0)
-# with kernoid_native, changed for an exact Rust version – as they came from kernoid/apps.
+# In the kit's Flutter packages: IBM Plex (OFL-1.1) with kernoid_ui, as it came from kernoid/apps.
 [[annotations]]
 path = "kit/flutter/kernoid_ui/assets/fonts/**"
 precedence = "override"
@@ -91,12 +90,6 @@ path = "kit/flutter/kernoid_ui/assets/icons/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["Copyright (c) Lucide Icons and Contributors", "Copyright (c) 2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
-
-[[annotations]]
-path = "kit/flutter/kernoid_native/cargokit/**"
-precedence = "override"
-SPDX-FileCopyrightText = "2022 Matej Knopp"
-SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 # The search's test data (kit/search, KPR 0017): Snowball's vocabularies and their stems (snowballstem/snowball-data),
 # and files of the Unicode Character Database 17.0 – as they came, under their licences; the same for kit/codec's IDNA

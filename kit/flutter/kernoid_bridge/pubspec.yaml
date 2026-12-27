@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Rust side of kernoid's apps (KPR 0008, 18): the crate in rust/ (on the kit's crates, by path) and the Dart code
 # flutter_rust_bridge generates from it (lib/src/rust/). No native build here: kernoid_native builds the crate into
-# kernoid's app, a program's own package builds its crate on this one into its app (KPR 0008, 21).
+# kernoid's app, a program's own package builds its crate on this one into its app (KPR 0008, 21) – both in a build hook
+# with lib/build.dart, which needs the two packages of the Dart team for it.
 name: kernoid_bridge
 description: "The Rust side of kernoid's apps: the kit's SDK, called from Dart"
 version: 0.11.0
@@ -16,7 +17,11 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  code_assets: 2.2.0
+  hooks: 2.2.0
 
 dev_dependencies:
   flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
 
