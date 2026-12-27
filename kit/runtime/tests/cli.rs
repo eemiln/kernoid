@@ -3,7 +3,7 @@
 
 use std::{ffi::OsString, path::PathBuf};
 
-use kernoid_runtime::cli::{self, Stop};
+use kernoid_runtime::cli::{self, Stop, Why};
 
 kernoid_runtime::commands! {
     /// Tends a garden.
@@ -578,4 +578,96 @@ fn differences_of_a_program_that_reads_in_its_own_way() {
     };
     assert_eq!(cli::differences_with("crane", &outline, cases, read), Vec::<String>::new());
     assert_eq!(cli::differences::<Crane>("crane", &outline, cases).len(), 2);
+}
+
+kernoid_runtime::commands! {
+    struct Seeds {
+        #[arg(long, global)]
+        quiet: bool,
+        #[arg(command)]
+        command: SeedsCommand,
+    }
+}
+
+kernoid_runtime::commands! {
+    enum SeedsCommand {
+        List {
+            #[arg(flatten)]
+            args: Listing,
+        },
+    }
+}
+
+kernoid_runtime::commands! {
+    #[one_of(all, bed)]
+    struct Listing {
+        #[arg(long, env = "SEEDS_ALL")]
+        all: bool,
+        #[arg(long)]
+        bed: Option<u8>,
+        #[arg(long, global)]
+        long: bool,
+        #[arg(command, alone)]
+        command: Option<ListingCommand>,
+    }
+}
+
+kernoid_runtime::commands! {
+    enum ListingCommand {
+        #[command(alias = "new")]
+        Add { name: String },
+    }
+}
+
+#[test]
+fn a_subcommand_or_arguments_of_ones_own() {
+    let read = |args: &[&str]| {
+        let set = |name: &str| (name == "SEEDS_ALL" && args[0] == "--quiet").then(|| "true".into());
+        cli::read::<Seeds>("seeds", "1", args, set).map(|seeds| format!("{:?}", seeds.command))
+    };
+    let listing = |all, bed, long, command| {
+        format!("List {{ args: Listing {{ all: {all}, bed: {bed}, long: {long}, command: {command} }} }}")
+    };
+    assert_eq!(read(&["list", "--bed=3"]).unwrap(), listing(false, "Some(3)", false, "None"));
+    // What the command requires it requires without a subcommand; global options go with both.
+    let add = "Some(Add { name: \"pea\" })";
+    assert_eq!(read(&["list", "add", "pea"]).unwrap(), listing(false, "None", false, add));
+    assert_eq!(read(&["list", "--long", "add", "pea"]).unwrap(), listing(false, "None", true, add));
+    assert_eq!(read(&["list", "add", "pea", "--long"]).unwrap(), listing(false, "None", true, add));
+    // Nor does a variable of the environment count as given.
+    assert_eq!(read(&["--quiet", "list", "add", "pea"]).unwrap(), listing(true, "None", false, add));
+    let stop = read(&["list"]).unwrap_err();
+    assert!(stop.why == Why::Wrong && stop.text.contains("<--all|--bed <BED>>"), "{}", stop.text);
+    let stop = read(&["list", "--all", "new", "pea"]).unwrap_err();
+    assert_eq!((stop.why, stop.code), (Why::Wrong, 2));
+    assert_eq!(
+        stop.text,
+        "error: '--all' cannot be used with the subcommand 'add'\n\n\
+         Usage: seeds list [OPTIONS] <--all|--bed <BED>>\n       seeds list <COMMAND>\n\n\
+         For more information, try '--help'.\n"
+    );
+    assert_eq!(read(&["list", "--all", "add", "--help"]).unwrap_err().why, Why::Asked);
+    assert!(cli::program::<Seeds>("seeds").outline().contains("\nlist optional-subcommand subcommand-alone\n"));
+}
+
+#[test]
+fn a_program_knows_why_it_stops() {
+    let why = |args: &[&str]| cli::read::<Seeds>("seeds", "1", args, |_| None).unwrap_err().why;
+    for asked in [&["--help"][..], &["-h"], &["--version"], &["-V"], &["help"], &["help", "list"], &["list", "-h"]] {
+        assert_eq!(why(asked), Why::Asked, "{asked:?}");
+    }
+    assert_eq!(why(&[]), Why::NoSubcommand);
+    for wrong in [&["lisst"][..], &["--nothing"], &["help", "nothing"], &["list", "--bed=x"], &["list", "add"]] {
+        assert_eq!(why(wrong), Why::Wrong, "{wrong:?}");
+    }
+}
+
+#[test]
+fn a_program_says_how_a_command_is_called() {
+    let program = cli::program::<Seeds>("seeds");
+    assert_eq!(program.usage("seeds"), "Usage: seeds [OPTIONS] <COMMAND>");
+    let add = program.subcommand("list").and_then(|list| list.subcommand("new")).unwrap();
+    assert_eq!(add.usage("seeds list add"), "Usage: seeds list add <NAME>");
+    let stop = add.wrong("seeds list add", "no such seed");
+    assert_eq!((stop.why, stop.with_usage_code(64).code), (Why::Wrong, 64));
 }
