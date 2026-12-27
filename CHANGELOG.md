@@ -23,9 +23,9 @@ affected.
   enough to finish such a login without asking – for kernoid's own apps, and for other applications whose consent was given
   earlier or not needed. Now the server finishes it only after the person confirmed this one login, on a page that names
   the application, or logged in for it there; `prompt=none` gets `interaction_required`. In the API: `confirmation` in an auth
-  request, `confirmed` when finishing it, the problem type `confirmation-required`. All earlier versions are affected (kernoid's own apps since 0.2.0); update.
-  Web applications on `http://localhost` ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they
-  were.
+  request, `confirmed` when finishing it, the problem type `confirmation-required`. Web applications on `http://localhost`
+  ask, too. Logins with `https` redirect URIs, renewals and device logins stay as they were. All earlier versions are
+  affected – kernoid's own apps since 0.2.0 –: update.
 
 ### Added
 
