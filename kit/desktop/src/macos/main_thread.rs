@@ -8,6 +8,8 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, class, msg_send};
 
+use crate::Error;
+
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {}
 
@@ -52,8 +54,9 @@ fn application(_: MainThreadMarker) -> Retained<AnyObject> {
 }
 
 /// Runs `program` on a thread of its own and the application's event loop on this one, the main thread, until it returns.
-pub fn run<T: Send>(program: impl FnOnce() -> T + Send) -> Result<T, String> {
-    let main = MainThreadMarker::new().ok_or("the event loop of macOS runs on the main thread alone")?;
+pub fn run<T: Send>(program: impl FnOnce() -> T + Send) -> Result<T, Error> {
+    let main = MainThreadMarker::new()
+        .ok_or_else(|| Error::Unavailable("the event loop of macOS runs on the main thread alone".into()))?;
     let app = application(main);
     // SAFETY: on the main thread; the method takes an NSInteger and returns a BOOL.
     let _: bool = unsafe { msg_send![&*app, setActivationPolicy: ACCESSORY] };

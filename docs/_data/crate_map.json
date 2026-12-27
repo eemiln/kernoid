@@ -1122,28 +1122,8 @@
    "default": [],
    "features": [],
    "depends": [
-    "kernoid-dbus",
-    "kernoid-desktop-ffi"
+    "kernoid-dbus"
    ],
-   "optional": [],
-   "external": [
-    {
-     "name": "thiserror",
-     "optional": false
-    }
-   ],
-   "kprs": []
-  },
-  {
-   "name": "kernoid-desktop-ffi",
-   "layer": "kit",
-   "area": "apps",
-   "licence": "MIT",
-   "description": "The interfaces of macOS and Windows that kernoid-desktop is built on",
-   "path": "kit/desktop/ffi",
-   "default": [],
-   "features": [],
-   "depends": [],
    "optional": [],
    "external": [
     {
@@ -1156,6 +1136,10 @@
     },
     {
      "name": "objc2-foundation",
+     "optional": false
+    },
+    {
+     "name": "thiserror",
      "optional": false
     },
     {

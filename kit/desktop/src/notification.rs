@@ -46,15 +46,12 @@ use crate::linux::notification::show;
 
 #[cfg(target_os = "macos")]
 fn show(notification: &Notification) -> Result<(), Error> {
-    if !kernoid_desktop_ffi::in_an_app() {
-        return Err(Error::Unavailable("macOS shows notifications of programs in an app bundle alone".into()));
-    }
-    kernoid_desktop_ffi::notify(&notification.title, &notification.body).map_err(Error::System)
+    crate::macos::notify(&notification.title, &notification.body)
 }
 
 #[cfg(windows)]
 fn show(notification: &Notification) -> Result<(), Error> {
-    kernoid_desktop_ffi::notify(&notification.app, &notification.title, &notification.body).map_err(Error::System)
+    crate::windows::notify(&notification.app, &notification.title, &notification.body)
 }
 
 /// Phones have their own way, WebAssembly none.

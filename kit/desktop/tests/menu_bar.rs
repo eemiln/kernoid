@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The icon in the real menu bar of this Mac: shown, read, chosen from, changed and taken away, within a second. Run with
-//! `KERNOID_TEST_DESKTOP=1 cargo test -p kernoid-desktop-ffi`; without a harness, since AppKit wants the main thread.
+//! `KERNOID_TEST_DESKTOP=1 cargo test -p kernoid-desktop --test menu_bar`; without a harness, since AppKit wants the main
+//! thread.
 
 #[cfg(not(target_os = "macos"))]
 fn main() {}
@@ -14,12 +15,13 @@ fn main() {
 }
 
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code, reason = "reads AppKit's menus by message; each block says what it relies on")]
 mod macos {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
-    use kernoid_desktop_ffi::{Content, Entry, Event, Image, Look, StatusIcon, run};
+    use kernoid_desktop::{Error, Icon, Item, Look, Tray, View, run};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -27,15 +29,14 @@ mod macos {
 
     const SOON: Duration = Duration::from_secs(10);
 
-    fn content(status: &str, checked: bool) -> Content {
-        let item = |id, label: &str, enabled, checked| Entry::Item { id, label: label.into(), enabled, checked };
-        Content {
+    fn view(status: &str, login: bool) -> View<&'static str> {
+        View {
             tooltip: format!("Test: {status}"),
-            entries: vec![
-                item(1, status, false, None),
-                Entry::Separator,
-                item(3, "Start at login", true, Some(checked)),
-                Entry::Submenu { label: "VM".into(), enabled: true, entries: vec![item(5, "Stop", true, None)] },
+            menu: vec![
+                Item::note(status),
+                Item::separator(),
+                Item::check("Start at login", login, "login"),
+                Item::submenu("VM", vec![Item::new("Stop", "stop")]),
             ],
         }
     }
@@ -116,24 +117,23 @@ mod macos {
     }
 
     pub fn test() {
-        assert!(std::thread::spawn(|| run(|| ())).join().unwrap().is_err(), "not on the main thread");
+        let elsewhere = std::thread::spawn(|| run(|| ())).join().unwrap();
+        assert!(matches!(elsewhere, Err(Error::Unavailable(_))), "not on the main thread");
         let result = run(|| {
-            let (report, events): (_, Receiver<Event>) = channel();
-            let image = || Image { width: 36, height: 36, rgba: [0, 0, 0, 255].repeat(36 * 36) };
-            let look = |images| Look { name: "test".into(), images, template: true, menu_on_click: true };
-            let short = Image { width: 36, height: 36, rgba: vec![0; 4] };
-            assert!(StatusIcon::show(look(vec![short]), content("", false), Box::new(|_| {})).is_err());
-
-            let report = Box::new(move |event| report.send(event).unwrap());
-            let icon = StatusIcon::show(look(vec![image()]), content("starting", false), report).unwrap();
+            let (sender, messages): (_, Receiver<&str>) = channel();
+            let icon = Icon::rgba(36, 36, [0, 0, 0, 255].repeat(36 * 36)).unwrap();
+            let look = Look::new("test", vec![icon]).template(true);
+            let tray =
+                Tray::start(look, view("starting", false), move |message| sender.send(message).unwrap()).unwrap();
+            assert!(tray.visible());
             assert_eq!(shown(), [["starting (grey)", "---", "Start at login", "VM", "  Stop"]]);
             press(None, 2);
-            assert_eq!(events.recv_timeout(SOON), Ok(Event::Entry(3)));
+            assert_eq!(messages.recv_timeout(SOON), Ok("login"));
             press(Some(3), 0);
-            assert_eq!(events.recv_timeout(SOON), Ok(Event::Entry(5)));
-            icon.set(content("running", true));
+            assert_eq!(messages.recv_timeout(SOON), Ok("stop"));
+            tray.set(view("running", true));
             assert_eq!(shown(), [["running (grey)", "---", "Start at login [x]", "VM", "  Stop"]]);
-            drop(icon);
+            drop(tray);
             // AppKit lets go of the icon's window some turns of its loop later.
             let start = Instant::now();
             while !shown().is_empty() {
@@ -142,9 +142,9 @@ mod macos {
             }
             7
         });
-        assert_eq!(result, Ok(7));
+        assert!(matches!(result, Ok(7)));
         // The loop runs again, and a panic of the program ends it, too.
-        assert_eq!(run(|| 8), Ok(8));
+        assert!(matches!(run(|| 8), Ok(8)));
         let panicked = std::panic::catch_unwind(|| run(|| panic!("as the test wants it")));
         assert!(panicked.is_err());
     }

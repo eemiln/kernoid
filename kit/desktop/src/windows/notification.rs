@@ -12,12 +12,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{IDI_INFORMATION, LoadIconW, Se
 
 use super::fill;
 use super::window::{self, FROM_ICON};
+use crate::Error;
 
 /// After this the icon goes, should Windows not say that the notification has.
 const LONGEST_MS: u32 = 60_000;
 
 /// Shows a notification of `app`; returns when Windows has taken it.
-pub fn notify(app: &str, title: &str, body: &str) -> Result<(), String> {
+pub fn notify(app: &str, title: &str, body: &str) -> Result<(), Error> {
     let (app, title, body) = (app.to_owned(), title.to_owned(), body.to_owned());
     let (done, answer) = mpsc::channel();
     let show = move || {
@@ -67,6 +68,7 @@ pub fn notify(app: &str, title: &str, body: &str) -> Result<(), String> {
             let _ = failed.send(Err(error));
         }
     };
-    std::thread::Builder::new().name("notification".into()).spawn(show).map_err(|e| e.to_string())?;
-    answer.recv().unwrap_or_else(|_| Err("no answer from the notification area".into()))
+    let thread = std::thread::Builder::new().name("notification".into()).spawn(show);
+    thread.map_err(|e| Error::System(e.to_string()))?;
+    answer.recv().unwrap_or_else(|_| Err("no answer from the notification area".into())).map_err(Error::System)
 }

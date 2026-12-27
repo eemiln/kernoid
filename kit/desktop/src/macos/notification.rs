@@ -9,6 +9,8 @@ use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSBundle, NSError, NSString};
 
+use crate::Error;
+
 #[link(name = "UserNotifications", kind = "framework")]
 unsafe extern "C" {}
 
@@ -22,16 +24,16 @@ fn failure(error: *mut NSError) -> Option<String> {
 }
 
 /// Whether the program runs from an app bundle: elsewhere UserNotifications raises an exception, and [`notify`] refuses.
-pub fn in_an_app() -> bool {
+fn in_an_app() -> bool {
     let bundle = NSBundle::mainBundle();
     bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app")
 }
 
 /// Shows a notification of this app. Waits until the system took it – the first time until the person has answered
 /// whether the app may.
-pub fn notify(title: &str, body: &str) -> Result<(), String> {
+pub fn notify(title: &str, body: &str) -> Result<(), Error> {
     if !in_an_app() {
-        return Err("macOS shows notifications of programs in an app bundle alone".into());
+        return Err(Error::Unavailable("macOS shows notifications of programs in an app bundle alone".into()));
     }
     let (done, answer) = mpsc::channel::<Option<String>>();
 
@@ -78,11 +80,11 @@ fn request(title: &str, body: &str) -> Retained<AnyObject> {
 }
 
 /// The outcome a completion handler sends; they run on a queue of the system, not on the thread that waits.
-fn wait(answer: &mpsc::Receiver<Option<String>>) -> Result<(), String> {
+fn wait(answer: &mpsc::Receiver<Option<String>>) -> Result<(), Error> {
     match answer.recv() {
         Ok(None) => Ok(()),
-        Ok(Some(error)) => Err(error),
-        Err(_) => Err("macOS gave no answer".into()),
+        Ok(Some(error)) => Err(Error::System(error)),
+        Err(_) => Err(Error::System("macOS gave no answer".into())),
     }
 }
 
@@ -114,6 +116,6 @@ mod tests {
     /// The tests run outside an app bundle, where the center of notifications would raise an exception.
     #[test]
     fn a_program_that_is_no_app() {
-        assert!(notify("A title", "").is_err());
+        assert!(matches!(notify("A title", ""), Err(Error::Unavailable(_))));
     }
 }

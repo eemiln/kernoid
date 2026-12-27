@@ -1966,18 +1966,11 @@ dependencies = [
 name = "kernoid-desktop"
 version = "0.11.0"
 dependencies = [
- "kernoid-dbus",
- "kernoid-desktop-ffi",
- "thiserror",
-]
-
-[[package]]
-name = "kernoid-desktop-ffi"
-version = "0.11.0"
-dependencies = [
  "block2",
+ "kernoid-dbus",
  "objc2",
  "objc2-foundation",
+ "thiserror",
  "windows-sys 0.61.2",
 ]
 

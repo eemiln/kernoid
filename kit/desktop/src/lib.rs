@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #![doc = include_str!("../README.md")]
+#![cfg_attr(not(any(target_os = "macos", windows)), forbid(unsafe_code))]
 
 // Where there is no place for an icon, nobody reads what it would show.
 #[cfg_attr(any(target_os = "ios", target_os = "android", not(any(unix, windows))), allow(dead_code))]
@@ -17,9 +18,17 @@ mod linux;
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
 use linux::tray as platform;
 
-#[cfg(any(target_os = "macos", windows))]
-#[path = "native.rs"]
-mod platform;
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code, reason = "AppKit and UserNotifications are Objective-C; each block says what it relies on")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+
+#[cfg(windows)]
+#[allow(unsafe_code, reason = "the notification area is a C interface; each block says what it relies on")]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
 
 /// Phones have no such icon, WebAssembly no desktop.
 #[cfg(any(target_os = "ios", target_os = "android", not(any(unix, windows))))]
@@ -48,7 +57,7 @@ pub enum Error {
 /// When macOS itself ends the program – at logout –, the process ends without `program` returning.
 pub fn run<T: Send>(program: impl FnOnce() -> T + Send) -> Result<T, Error> {
     #[cfg(target_os = "macos")]
-    return kernoid_desktop_ffi::run(program).map_err(Error::Unavailable);
+    return macos::run(program);
     #[cfg(not(target_os = "macos"))]
     Ok(program())
 }

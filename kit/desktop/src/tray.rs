@@ -23,12 +23,15 @@ impl std::fmt::Debug for Icon {
 impl Icon {
     /// An image of `width` × `height` pixels, at most 1024 each way.
     pub fn rgba(width: u32, height: u32, pixels: impl Into<Vec<u8>>) -> Result<Icon, Error> {
-        let rgba = pixels.into();
+        let icon = Icon { width, height, rgba: pixels.into() };
+        if icon.whole() { Ok(icon) } else { Err(Error::Icon { width, height, bytes: icon.rgba.len() }) }
+    }
+
+    /// Whether the pixels are there that the size asks for – what the calls of macOS and Windows rely on, which ask again.
+    pub(crate) fn whole(&self) -> bool {
         let sides = 1..=1024;
-        if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != (width * height * 4) as usize {
-            return Err(Error::Icon { width, height, bytes: rgba.len() });
-        }
-        Ok(Icon { width, height, rgba })
+        let bytes = u64::from(self.width) * u64::from(self.height) * 4;
+        sides.contains(&self.width) && sides.contains(&self.height) && self.rgba.len() as u64 == bytes
     }
 }
 
@@ -76,6 +79,7 @@ pub struct View<M> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Event {
     /// Clicked the icon itself.
+    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "a click always opens the menu there"))]
     Click,
     /// Chose the entry of this number.
     Entry(u32),
@@ -143,6 +147,8 @@ impl<M: Clone + Send + 'static> Tray<M> {
 }
 
 impl Look<()> {
+    /// Whether a click on the icon is an event, or opens the menu.
+    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "a click always opens the menu there"))]
     pub(crate) fn clicks(&self) -> bool {
         self.click.is_some()
     }
@@ -158,5 +164,14 @@ mod tests {
         for (width, height, bytes) in [(2, 1, 7), (0, 1, 0), (2000, 1, 8000), (65536, 65536, 0)] {
             assert!(matches!(Icon::rgba(width, height, vec![0; bytes]), Err(Error::Icon { .. })));
         }
+    }
+
+    /// The modules with unsafe code do not rely on [`Icon::rgba`] for the pixels they copy.
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn an_icon_without_its_pixels_is_not_shown() {
+        let short = Icon { width: 36, height: 36, rgba: vec![0; 4] };
+        let shown = platform::Shown::start(Look::new("test", vec![short]), Default::default(), Box::new(|_| {}));
+        assert!(matches!(shown, Err(Error::System(_))));
     }
 }

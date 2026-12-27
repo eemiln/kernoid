@@ -26,7 +26,6 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
   but file descriptors, and answers to `Properties`, `Introspectable` and `Peer`.
 - **`kernoid-desktop`** (kit, MIT), notifications: `Notification` through `org.freedesktop.Notifications` on Linux,
   UserNotifications on macOS (programs in an app bundle) and the notification area of Windows, in place of `notify-rust`.
-  The interfaces of macOS and Windows are in `kernoid-desktop-ffi`. Neither crate is on crates.io yet.
 - **`kernoid-desktop`**, the menu bar: `Tray`, an icon with a menu – entries, notes, separators, submenus, check marks –
   that changes while the program runs, and `run`, the event loop macOS wants for it, in place of `tao`, `tray-icon` and
   `ksni`. On Linux a StatusNotifierItem with dbusmenu, without GTK. The icon is plain RGBA.

@@ -348,7 +348,7 @@ jobs:
       - name: The desktop of Windows
         run: |
           rustup target add x86_64-pc-windows-msvc
-          cargo clippy --locked -p kernoid-desktop -p kernoid-desktop-ffi --all-targets --target x86_64-pc-windows-msvc
+          cargo clippy --locked -p kernoid-desktop --all-targets --target x86_64-pc-windows-msvc
       - name: WebAssembly for the web app
         run: |
           cargo install wasm-bindgen-cli --version "$(crypt/scripts/wasm-bindgen-version.sh)" --locked

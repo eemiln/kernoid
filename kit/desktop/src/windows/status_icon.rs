@@ -20,7 +20,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::window::{self, FROM_ICON};
 use super::{fill, wide};
-use crate::{Content, Entry, Event, Image, Look, Report};
+use crate::Error;
+use crate::menu::{Content, Entry, Kind};
+use crate::tray::{Event, Icon, Look, Report};
 
 /// The content has changed.
 const CHANGED: u32 = WM_APP + 2;
@@ -31,7 +33,7 @@ const KEY_SELECT: u32 = NIN_SELECT + 1;
 
 /// An icon in the notification area; it goes when this is dropped.
 #[derive(Debug)]
-pub struct StatusIcon {
+pub struct Shown {
     shared: Arc<Shared>,
     /// The window, a handle as a number: messages may be posted to it from any thread.
     window: isize,
@@ -50,11 +52,11 @@ impl Shared {
     }
 }
 
-impl StatusIcon {
+impl Shown {
     /// Shows the icon – or, before there is a taskbar, as soon as there is one.
-    pub fn show(look: Look, content: Content, report: Report) -> Result<StatusIcon, String> {
-        if !look.images.iter().all(Image::whole) {
-            return Err("an image without all its pixels".into());
+    pub fn start(look: Look<()>, content: Content, report: Report) -> Result<Shown, Error> {
+        if !look.icons.iter().all(Icon::whole) {
+            return Err(Error::System("an image without all its pixels".into()));
         }
         let shared = Arc::new(Shared { content: Mutex::new(content), visible: AtomicBool::new(false) });
         let (opened, window) = mpsc::channel();
@@ -65,9 +67,11 @@ impl StatusIcon {
                 let _ = failed.send(Err(error));
             }
         };
-        let thread = std::thread::Builder::new().name("tray".into()).spawn(serve).map_err(|e| e.to_string())?;
-        let window = window.recv().unwrap_or_else(|_| Err("the thread of the icon ended".into()))?;
-        Ok(StatusIcon { shared, window, thread: Some(thread) })
+        let thread = std::thread::Builder::new().name("tray".into()).spawn(serve);
+        let thread = thread.map_err(|e| Error::System(e.to_string()))?;
+        let window =
+            window.recv().unwrap_or_else(|_| Err("the thread of the icon ended".into())).map_err(Error::System)?;
+        Ok(Shown { shared, window, thread: Some(thread) })
     }
 
     pub fn set(&self, content: Content) {
@@ -85,7 +89,7 @@ impl StatusIcon {
     }
 }
 
-impl Drop for StatusIcon {
+impl Drop for Shown {
     fn drop(&mut self) {
         self.post(CLOSE);
         // Waited for, so that no icon stays behind when the program ends next – but not by the thread itself.
@@ -97,7 +101,7 @@ impl Drop for StatusIcon {
 
 /// The icon as its thread has it.
 struct Served {
-    look: Look,
+    look: Look<()>,
     icon: HICON,
     shared: Arc<Shared>,
     report: Report,
@@ -107,12 +111,12 @@ struct Served {
 
 /// Opens the window, tells `opened` of it, and serves the icon until it is to go.
 fn serve(
-    look: Look,
+    look: Look<()>,
     shared: Arc<Shared>,
     report: Report,
     opened: mpsc::Sender<Result<isize, String>>,
 ) -> Result<(), String> {
-    let icon = picture(&look.images);
+    let icon = picture(&look.icons);
     let name = wide("TaskbarCreated");
     // SAFETY: a zero-ended string that lives through the call.
     let taskbar_created = unsafe { RegisterWindowMessageW(name.as_ptr()) };
@@ -170,7 +174,7 @@ impl Served {
     fn event(&self, window: HWND, wparam: usize, lparam: LPARAM) {
         let (x, y) = (i32::from(wparam as u16 as i16), i32::from((wparam >> 16) as u16 as i16));
         match lparam as u32 & 0xffff {
-            NIN_SELECT | KEY_SELECT if !self.look.menu_on_click => (self.report)(Event::Click),
+            NIN_SELECT | KEY_SELECT if self.look.clicks() => (self.report)(Event::Click),
             NIN_SELECT | KEY_SELECT | WM_CONTEXTMENU => {
                 if let Some(id) = self.choose(window, x, y) {
                     (self.report)(Event::Entry(id));
@@ -210,16 +214,16 @@ impl Menu {
     fn new(entries: &[Entry], ids: &mut Vec<u32>) -> Menu {
         // SAFETY: no conditions; a null handle makes the calls below fail, nothing else.
         let menu = Menu(unsafe { CreatePopupMenu() });
-        for entry in entries {
+        for Entry { id, label, kind } in entries {
             let grey = |enabled: &bool| if *enabled { 0 } else { MF_GRAYED };
-            let (flags, number, label) = match entry {
-                Entry::Separator => (MF_SEPARATOR, 0, wide("")),
-                Entry::Item { id, label, enabled, checked } => {
+            let (flags, number, label) = match kind {
+                Kind::Separator => (MF_SEPARATOR, 0, wide("")),
+                Kind::Entry { enabled, checked } => {
                     ids.push(*id);
                     let check = if *checked == Some(true) { MF_CHECKED } else { 0 };
                     (MF_STRING | grey(enabled) | check, ids.len(), text(label))
                 }
-                Entry::Submenu { label, enabled, entries } => {
+                Kind::Submenu { enabled, entries } => {
                     let submenu = Menu::new(entries, ids);
                     let flags = MF_POPUP | grey(enabled);
                     // From here on it goes with the menu it is in.
@@ -248,14 +252,14 @@ fn text(label: &str) -> Vec<u16> {
 }
 
 /// The image nearest to the size of small icons, as an icon of Windows; null without one.
-fn picture(images: &[Image]) -> HICON {
+fn picture(images: &[Icon]) -> HICON {
     // SAFETY: reads a setting of the system.
     let wanted = u32::try_from(unsafe { GetSystemMetrics(SM_CXSMICON) }).unwrap_or(16);
     let Some(image) = nearest(images, wanted) else { return std::ptr::null_mut() };
     let bgra: Vec<u8> = image.rgba.as_chunks().0.iter().flat_map(|[r, g, b, a]| [*b, *g, *r, *a]).collect();
     // One bit a pixel, lines of whole words; all zero: the alpha says what shows.
     let mask = vec![0u8; (image.width.div_ceil(16) * 2 * image.height) as usize];
-    // SAFETY: both images have the bytes their size asks for – 32 bits a pixel (`Image::whole`, checked in `show`), and the
+    // SAFETY: both images have the bytes their size asks for – 32 bits a pixel (`Icon::whole`, checked in `start`), and the
     // mask as made above – and live through the call, which copies them.
     unsafe {
         CreateIcon(std::ptr::null_mut(), image.width as i32, image.height as i32, 1, 32, mask.as_ptr(), bgra.as_ptr())
@@ -263,7 +267,7 @@ fn picture(images: &[Image]) -> HICON {
 }
 
 /// The smallest image that has the size, or the largest.
-fn nearest(images: &[Image], wanted: u32) -> Option<&Image> {
+fn nearest(images: &[Icon], wanted: u32) -> Option<&Icon> {
     let large = images.iter().filter(|image| image.width >= wanted).min_by_key(|image| image.width);
     large.or_else(|| images.iter().max_by_key(|image| image.width))
 }
@@ -274,7 +278,7 @@ mod tests {
 
     #[test]
     fn the_nearest_image() {
-        let image = |width| Image { width, height: 1, rgba: vec![0; width as usize * 4] };
+        let image = |width| Icon { width, height: 1, rgba: vec![0; width as usize * 4] };
         let images = [image(16), image(64), image(32)];
         let width = |wanted| nearest(&images, wanted).map(|image| image.width);
         assert_eq!((width(16), width(20), width(33), width(100)), (Some(16), Some(32), Some(64), Some(64)));

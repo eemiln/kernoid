@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 # What a program without a window toolkit wants of the desktop. In the kit (MIT): for kernoid's programs and those built on
-# kernoid. Linux is spoken to over D-Bus (kernoid-dbus); the interfaces of macOS and Windows have no safe form and are in
-# kernoid-desktop-ffi, so that this crate forbids unsafe code.
+# kernoid. Linux is spoken to over D-Bus (kernoid-dbus), macOS and Windows through their own interfaces.
 [package]
 name = "kernoid-desktop"
 description = "The desktop for programs of any kind: notifications, and an icon with a menu in the menu bar or system tray, on Linux, macOS and Windows"
@@ -15,18 +14,43 @@ readme = "README.md"
 keywords = ["desktop", "tray", "menu-bar", "notifications", "kernoid"]
 categories = ["gui", "os"]
 exclude = ["tests/"]
-# OPEN: it needs kernoid-desktop-ffi on macOS and Windows, and crates at a foreign boundary do not go to crates.io. Until the
-# maintainer has decided how the two are published, neither is.
-publish = false
 
-[lints]
-workspace = true
+# The kit's lints, but `unsafe_code` denied instead of forbidden: AppKit and UserNotifications are Objective-C and the
+# notification area of Windows is a C interface, none with a safe form. `src/macos` and `src/windows` alone allow it, offer
+# the rest of the crate safe functions only, and say at every unsafe block what it relies on
+# (`undocumented_unsafe_blocks`). On every other system `src/lib.rs` forbids it.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+# Without a harness: AppKit wants the main thread.
+[[test]]
+name = "menu_bar"
+harness = false
 
 [dependencies]
 thiserror = "2.0.21"
 
-[target.'cfg(any(target_os = "macos", windows))'.dependencies]
-kernoid-desktop-ffi = { version = "0.11.0", path = "ffi" }
+# Descriptions of the systems' interfaces: Objective-C's runtime and Foundation (MIT, Zlib OR Apache-2.0 OR MIT), Win32
+# (MIT OR Apache-2.0). AppKit and UserNotifications are called by message, without a crate for each.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.4"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 kernoid-dbus = { version = "0.11.0", path = "../dbus" }

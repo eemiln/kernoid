@@ -6,7 +6,7 @@ mod status_icon;
 mod window;
 
 pub use notification::notify;
-pub use status_icon::StatusIcon;
+pub use status_icon::Shown;
 
 /// `text` as UTF-16 in a field of fixed size, cut at a character and ended by a zero.
 fn fill<const N: usize>(field: &mut [u16; N], text: &str) {

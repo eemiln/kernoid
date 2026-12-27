@@ -14,7 +14,9 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class,
 use objc2_foundation::NSString;
 
 use super::main_thread::on_main;
-use crate::{Content, Entry, Event, Image, Look, Report};
+use crate::Error;
+use crate::menu::{Content, Entry, Kind};
+use crate::tray::{Event, Icon, Look, Report};
 
 /// How high an image is in the menu bar, in points.
 const HEIGHT: f64 = 18.0;
@@ -68,7 +70,7 @@ impl Target {
 }
 
 /// An icon that is shown.
-struct Shown {
+struct Parts {
     item: Retained<AnyObject>,
     menu: Retained<AnyObject>,
     target: Retained<Target>,
@@ -76,25 +78,25 @@ struct Shown {
 
 thread_local! {
     /// The icons, by number: on the main thread alone.
-    static ICONS: RefCell<HashMap<u64, Shown>> = RefCell::default();
+    static ICONS: RefCell<HashMap<u64, Parts>> = RefCell::default();
 }
 
 /// An icon in the menu bar; it goes when this is dropped.
 #[derive(Debug)]
-pub struct StatusIcon(u64);
+pub struct Shown(u64);
 
-impl StatusIcon {
+impl Shown {
     /// Shows the icon and waits until the event loop of the main thread has done so.
-    pub fn show(look: Look, content: Content, report: Report) -> Result<StatusIcon, String> {
+    pub fn start(look: Look<()>, content: Content, report: Report) -> Result<Shown, Error> {
         static COUNT: AtomicU64 = AtomicU64::new(0);
-        if !look.images.iter().all(Image::whole) {
-            return Err("an image without all its pixels".into());
+        if !look.icons.iter().all(Icon::whole) {
+            return Err(Error::System("an image without all its pixels".into()));
         }
-        let icon = StatusIcon(COUNT.fetch_add(1, Ordering::Relaxed));
+        let icon = Shown(COUNT.fetch_add(1, Ordering::Relaxed));
         let number = icon.0;
         let (done, shown) = mpsc::channel();
         let make = move |main| {
-            let shown = Shown::new(main, &look, &content, report);
+            let shown = Parts::new(main, &look, &content, report);
             ICONS.with_borrow_mut(|icons| icons.insert(number, shown));
             let _ = done.send(());
         };
@@ -105,7 +107,7 @@ impl StatusIcon {
         }
         // If it comes after all, `icon` is dropped by then, and takes it away again after that.
         let late = "the main thread runs no event loop of macOS (kernoid_desktop::run)";
-        shown.recv_timeout(START_TIME).map(|()| icon).map_err(|_| late.into())
+        shown.recv_timeout(START_TIME).map(|()| icon).map_err(|_| Error::Unavailable(late.into()))
     }
 
     pub fn set(&self, content: Content) {
@@ -124,7 +126,7 @@ impl StatusIcon {
     }
 }
 
-impl Drop for StatusIcon {
+impl Drop for Shown {
     fn drop(&mut self) {
         let number = self.0;
         on_main(move |_| {
@@ -135,8 +137,8 @@ impl Drop for StatusIcon {
     }
 }
 
-impl Shown {
-    fn new(main: MainThreadMarker, look: &Look, content: &Content, report: Report) -> Shown {
+impl Parts {
+    fn new(main: MainThreadMarker, look: &Look<()>, content: &Content, report: Report) -> Parts {
         let target = Target::new(main, Arc::new(report));
         let menu = menu("");
         // SAFETY: on the main thread; the types are those of NSStatusBar, NSStatusItem and its button. `item` is retained
@@ -161,7 +163,7 @@ impl Shown {
             }
             item
         };
-        let shown = Shown { item, menu, target };
+        let shown = Parts { item, menu, target };
         shown.set(main, content);
         shown
     }
@@ -181,11 +183,11 @@ impl Shown {
     }
 
     fn fill(&self, menu: &AnyObject, entries: &[Entry]) {
-        for entry in entries {
-            let item = match entry {
+        for Entry { id, label, kind } in entries {
+            let item = match kind {
                 // SAFETY: on the main thread (`fill` is called from `set` alone), as all below.
-                Entry::Separator => unsafe { msg_send![class!(NSMenuItem), separatorItem] },
-                Entry::Item { id, label, enabled, checked } => {
+                Kind::Separator => unsafe { msg_send![class!(NSMenuItem), separatorItem] },
+                Kind::Entry { enabled, checked } => {
                     let item = menu_item(label, Some(sel!(chosen:)), *enabled);
                     // SAFETY: the target is an object that has the action; an entry does not retain it, but `self` lives as
                     // long as the menu is shown. A tag is an NSInteger; the state is 1 for a check mark, 0 for none.
@@ -196,7 +198,7 @@ impl Shown {
                     }
                     item
                 }
-                Entry::Submenu { label, enabled, entries } => {
+                Kind::Submenu { enabled, entries } => {
                     let item = menu_item(label, None, *enabled);
                     let submenu = self::menu(label);
                     self.fill(&submenu, entries);
@@ -212,7 +214,7 @@ impl Shown {
     }
 }
 
-impl Drop for Shown {
+impl Drop for Parts {
     fn drop(&mut self) {
         // SAFETY: on the main thread, where `ICONS` is; `item` came from this status bar. A menu that is still open keeps its
         // entries, which do not retain their target: they go first.
@@ -227,7 +229,7 @@ impl Drop for Shown {
 /// An empty menu whose entries are grey when they are told to, not when AppKit thinks so.
 fn menu(title: &str) -> Retained<AnyObject> {
     let title = NSString::from_str(title);
-    // SAFETY: called on the main thread alone, by `Shown`; NSMenu's designated initialiser with a string.
+    // SAFETY: called on the main thread alone, by `Parts`; NSMenu's designated initialiser with a string.
     unsafe {
         let menu: Allocated<AnyObject> = msg_send![class!(NSMenu), alloc];
         let menu: Retained<AnyObject> = msg_send![menu, initWithTitle: &*title];
@@ -238,7 +240,7 @@ fn menu(title: &str) -> Retained<AnyObject> {
 
 fn menu_item(label: &str, action: Option<Sel>, enabled: bool) -> Retained<AnyObject> {
     let (label, no_key) = (NSString::from_str(label), NSString::from_str(""));
-    // SAFETY: called on the main thread alone, by `Shown`; NSMenuItem's designated initialiser with a title, a selector or
+    // SAFETY: called on the main thread alone, by `Parts`; NSMenuItem's designated initialiser with a title, a selector or
     // none, and an empty key equivalent.
     unsafe {
         let item: Allocated<AnyObject> = msg_send![class!(NSMenuItem), alloc];
@@ -250,17 +252,17 @@ fn menu_item(label: &str, action: Option<Sel>, enabled: bool) -> Retained<AnyObj
 }
 
 /// The image in all its sizes; AppKit takes the one for the display.
-fn image(look: &Look) -> Option<Retained<AnyObject>> {
-    let first = look.images.first()?;
+fn image(look: &Look<()>) -> Option<Retained<AnyObject>> {
+    let first = look.icons.first()?;
     let points =
-        |image: &Image| Size { width: HEIGHT * f64::from(image.width) / f64::from(image.height), height: HEIGHT };
+        |image: &Icon| Size { width: HEIGHT * f64::from(image.width) / f64::from(image.height), height: HEIGHT };
     // SAFETY: called on the main thread; NSImage's initialiser with a size.
     let image: Retained<AnyObject> = unsafe {
         let image: Allocated<AnyObject> = msg_send![class!(NSImage), alloc];
         msg_send![image, initWithSize: points(first)]
     };
     let colours = NSString::from_str("NSDeviceRGBColorSpace");
-    for source in &look.images {
+    for source in &look.icons {
         let (width, height) = (source.width as isize, source.height as isize);
         // SAFETY: NSBitmapImageRep's designated initialiser; without planes it allocates the pixels itself, `bytesPerRow`
         // times `height` bytes, one plane.
@@ -283,7 +285,7 @@ fn image(look: &Look) -> Option<Retained<AnyObject>> {
         };
         let bitmap = bitmap?;
         // SAFETY: `bitmapData` is null or the pixels allocated above, width * 4 * height bytes – as many as `rgba` has
-        // (`Image::whole`, checked in `show`) –, which nobody else has yet.
+        // (`Icon::whole`, checked in `start`) –, which nobody else has yet.
         unsafe {
             let data: *mut u8 = msg_send![&*bitmap, bitmapData];
             if data.is_null() {
