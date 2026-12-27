@@ -1,0 +1,31 @@
+# hayro's hayro-interpret 0.10.0, changed: see ../README.md.
+[package]
+name = "hayro-interpret"
+version = "0.10.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/LaurenzV/hayro"
+description = "Interprets PDF files, with kernoid's changes"
+publish = false
+autoexamples = false
+
+[features]
+default = ["embed-cmaps", "embed-fonts"]
+embed-cmaps = ["hayro-cmap/embed-cmaps"]
+embed-fonts = ["hayro-font/embed-fonts"]
+
+[dependencies]
+bitflags = "2.10"
+hayro-cmap = { version = "0.1.2", default-features = false }
+hayro-font = { path = "../hayro-font" }
+hayro-postscript = { version = "0.2.0", default-features = false }
+hayro-syntax = { path = "../hayro-syntax" }
+kurbo = "0.13.0"
+moxcms = { version = "0.8.1", features = ["in_place"] }
+rustc-hash = "2"
+siphasher = "1"
+smallvec = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

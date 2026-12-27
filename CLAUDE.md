@@ -660,6 +660,7 @@ cargo clippy -p kernoid-platform --all-features --all-targets && cargo test -p k
 (cd kit/ts && pnpm install && pnpm run check && pnpm test && pnpm run check-package)  # the TypeScript SDK and its example
 (cd kit/flutter/kernoid_sdk && flutter pub get && flutter analyze && flutter test && tool/check_package.sh && cd example && flutter test)   # the Flutter SDK
 scripts/client-check.sh   # the SDKs (ONLY=typescript, ONLY=flutter: that one alone) and the sync against this checkout's kernoid (DATABASE_URL, psql)
+python3 scripts/app-licenses.py --check   # the licences the apps bring along (kernoid_bridge/licenses, kernoid_ui/licenses)
 scripts/peer-check.sh     # folders without a server: processes of kernoid-tui over the loopback
 scripts/relay-check.sh    # the spaces' suites against the relay by itself: SQLite, PostgreSQL, kernoid relay-alone
 scripts/profile-check.sh  # identity alone (and later the relay alone) against this checkout's kernoid
@@ -684,3 +685,8 @@ docker run --rm -v "$PWD":/data fsfe/reuse:6.2.0 lint
   UserNotifications of macOS and the notification area of Windows (`kit/desktop/src/macos`, `kit/desktop/src/windows`; on
   every other system the crate forbids unsafe code), and the console's echo on Windows (`tui/src/system.rs`; on every other
   system the crate forbids unsafe code).
+  Of the hayro in the bridge (`kit/flutter/kernoid_bridge/hayro`, not ours), `hayro-syntax` has one `unsafe` block as it came
+  (`page.rs`, a lifetime); our changes there have none.
+- `publish`: `hayro`, `hayro-interpret`, `hayro-syntax` and `hayro-font` in `kit/flutter/kernoid_bridge/hayro` are copies of
+  hayro's crates with changes of ours, which only the bridge uses; the bridge comes from git, and the names on crates.io are
+  hayro's.

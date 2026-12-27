@@ -12,6 +12,7 @@ import 'package:kernoid_ui/ui.dart';
 import '../app/notice_inbox.dart';
 import '../widgets/e2e.dart';
 import '../feature.dart';
+import 'licenses.dart';
 import 'notices.dart';
 import 'settings.dart';
 
@@ -83,6 +84,7 @@ class AccountPage extends StatelessWidget {
                     ),
                   ),
                   const AppearanceSection(),
+                  const LicensesSection(),
                   if (account.settingsAvailable()) ...[
                     _ProfileSection(account: account, picture: picture),
                     _LanguageSection(account: account),

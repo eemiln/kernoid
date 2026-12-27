@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: MIT
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:pdfrx_engine/pdfrx_engine.dart';
-
+import 'package:kernoid_bridge/kernoid_bridge.dart';
+import 'package:kernoid_l10n/l10n/app_localizations.dart';
+import 'package:kernoid_shell/widgets/states.dart';
 import 'package:kernoid_ui/ui.dart';
 
+import 'l10n/files_text.dart';
+
 /// A PDF's pages one below the other, on the width of the view, zoomed with two fingers, a pinch or a trackpad – drawn
-/// by PDFium through pdfrx_engine, without pdfrx's own viewer (which brings Material).
+/// by hayro on the Rust side ([PdfFile]), only those in sight and one after the other.
 class PdfView extends StatefulWidget {
   const PdfView({super.key, required this.path, required this.error});
 
@@ -24,16 +27,16 @@ class PdfView extends StatefulWidget {
 }
 
 class _PdfViewState extends State<PdfView> {
-  static Future<void>? _ready;
+  static const _gap = 16.0;
 
-  PdfDocument? _document;
-  bool _failed = false;
+  PdfFile? _file;
+
+  /// Each page's height for a width of 1.
+  List<double> _heights = const [];
+  PdfError? _error;
+  _Missing _missing = _nothing;
   final _transform = TransformationController();
-
-  static Future<void> _initialize() => _ready ??= () async {
-    Pdfrx.cacheDirectoryPath ??= (await getTemporaryDirectory()).path;
-    await PdfrxEntryFunctions.instance.init();
-  }();
+  final _turns = _Turns();
 
   @override
   void initState() {
@@ -41,25 +44,60 @@ class _PdfViewState extends State<PdfView> {
     _open();
   }
 
+  @override
+  void didUpdateWidget(PdfView old) {
+    super.didUpdateWidget(old);
+    if (old.path == widget.path) return;
+    _close();
+    _file = null;
+    _error = null;
+    _missing = _nothing;
+    _transform.value = Matrix4.identity();
+    _open();
+  }
+
   Future<void> _open() async {
+    final path = widget.path;
     try {
-      await _initialize();
-      final document = await PdfDocument.openFile(widget.path);
-      if (!mounted) {
-        await document.dispose();
+      returnLargeMemoryAtOnce();
+      final file = await PdfFile.open(path: path);
+      // Gone, or another file by now.
+      if (!mounted || path != widget.path) {
+        file.close();
+        file.dispose();
         return;
       }
-      setState(() => _document = document);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      final sizes = file.sizes();
+      setState(() {
+        _file = file;
+        _heights = [for (var i = 0; i < sizes.length; i += 2) sizes[i + 1] / sizes[i]];
+      });
+    } catch (error) {
+      if (mounted && path == widget.path) setState(() => _error = error is PdfError ? error : PdfError.failed);
     }
+  }
+
+  /// What is being drawn stops, and with it the memory it holds is free.
+  void _close() {
+    _file?.close();
+    _file?.dispose();
+    unawaited(_turns.take(returnFreedMemory));
   }
 
   @override
   void dispose() {
-    _document?.dispose();
+    _close();
     _transform.dispose();
     super.dispose();
+  }
+
+  void _drawn(_Missing page) {
+    final missing = (
+      fonts: _missing.fonts || page.fonts,
+      images: _missing.images || page.images,
+      parts: _missing.parts || page.parts,
+    );
+    if (missing != _missing) setState(() => _missing = missing);
   }
 
   /// The mouse wheel turns the pages, as in any document; with Ctrl or ⌘ held it zooms, as InteractiveViewer does.
@@ -82,51 +120,139 @@ class _PdfViewState extends State<PdfView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return widget.error;
-    final document = _document;
-    if (document == null) return const KLoading();
+    final l = AppLocalizations.of(context).filesText;
+    switch (_error) {
+      case null:
+        break;
+      case PdfError.password:
+        return EmptyView(l.pdfPassword, icon: KIcons.lock);
+      case PdfError.busy:
+        return EmptyView(l.pdfBusy, icon: KIcons.fileX);
+      case _:
+        return widget.error;
+    }
+    final file = _file;
+    if (file == null) return const KLoading();
     final k = context.k;
-    return ColoredBox(
-      color: k.bg,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = (constraints.maxWidth - 32).clamp(100.0, 1000.0);
-          final contentHeight =
-              16 + document.pages.fold<double>(0, (sum, page) => sum + width * page.height / page.width + 16);
-          return InteractiveViewer(
-            transformationController: _transform,
-            minScale: 1,
-            maxScale: 6,
-            constrained: false,
-            child: Listener(
-              onPointerSignal: (event) => _wheel(event, constraints.biggest, contentHeight),
-              child: SizedBox(
-                width: constraints.maxWidth,
-                child: Column(
-                  children: [
-                    const SizedBox(height: 16),
-                    for (final (i, page) in document.pages.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _PageView(key: ValueKey(i), page: page, width: width),
-                      ),
-                  ],
-                ),
-              ),
+    return Column(
+      children: [
+        for (final (missing, text) in [
+          (_missing.fonts, l.pdfMissingFonts),
+          (_missing.images, l.pdfMissingImages),
+          (_missing.parts, l.pdfMissingParts),
+        ])
+          if (missing)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: k.raised,
+              child: Text(text, style: KText.small(k)),
             ),
-          );
-        },
+        Expanded(
+          child: ColoredBox(
+            color: k.bg,
+            child: LayoutBuilder(builder: (context, constraints) => _pages(file, constraints.biggest)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pages(PdfFile file, Size view) {
+    final width = (view.width - 32).clamp(100.0, 1000.0);
+    // Where each page begins, and where the last one ends.
+    final tops = [_gap];
+    for (final height in _heights) {
+      tops.add(tops.last + width * height + _gap);
+    }
+    return InteractiveViewer(
+      transformationController: _transform,
+      minScale: 1,
+      maxScale: 6,
+      constrained: false,
+      child: Listener(
+        onPointerSignal: (event) => _wheel(event, view, tops.last),
+        child: SizedBox(
+          width: view.width,
+          height: tops.last,
+          child: AnimatedBuilder(
+            animation: _transform,
+            builder: (context, _) {
+              final scale = _transform.value.getMaxScaleOnAxis();
+              final top = -_transform.value.getTranslation().y / scale;
+              final height = view.height / scale;
+              // Half a view ahead on both sides, so that a page is there before it is reached.
+              final range = pagesBetween(tops, top - height / 2, top + height * 1.5);
+              return Stack(
+                children: [
+                  for (var i = range.$1; i < range.$2; i++)
+                    Positioned(
+                      key: ValueKey(i),
+                      top: tops[i],
+                      left: (view.width - width) / 2,
+                      width: width,
+                      height: width * _heights[i],
+                      child: _PageView(file: file, page: i, width: width, turns: _turns, onDrawn: _drawn),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
 }
 
-/// One page, rendered once at the pixels its width needs.
-class _PageView extends StatefulWidget {
-  const _PageView({super.key, required this.page, required this.width});
+/// The pages that reach into the stretch from `from` to `to`, as the first and the one after the last; `tops` says where
+/// each begins and, at its end, where the last one ends.
+@visibleForTesting
+(int, int) pagesBetween(List<double> tops, double from, double to) {
+  /// The first page that begins after `y`.
+  int after(double y) {
+    var low = 0;
+    var high = tops.length - 1;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (tops[middle] > y) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    return low;
+  }
 
-  final PdfPage page;
+  return (math.max(0, after(from) - 1), after(to));
+}
+
+/// What the pages drawn so far lack.
+typedef _Missing = ({bool fonts, bool images, bool parts});
+
+const _Missing _nothing = (fonts: false, images: false, parts: false);
+
+/// Lets the pages draw one after the other: each may take the memory of all.
+class _Turns {
+  Future<void> _last = Future.value();
+
+  Future<void> take(Future<void> Function() draw) => _last = _last.then((_) => draw());
+}
+
+/// One page, drawn once at the pixels its width needs.
+class _PageView extends StatefulWidget {
+  const _PageView({
+    required this.file,
+    required this.page,
+    required this.width,
+    required this.turns,
+    required this.onDrawn,
+  });
+
+  final PdfFile file;
+  final int page;
   final double width;
+  final _Turns turns;
+  final void Function(_Missing) onDrawn;
 
   @override
   State<_PageView> createState() => _PageViewState();
@@ -134,7 +260,8 @@ class _PageView extends StatefulWidget {
 
 class _PageViewState extends State<_PageView> {
   ui.Image? _image;
-  double _renderedFor = 0;
+  PdfError? _error;
+  int _pixels = 0;
 
   @override
   void didChangeDependencies() {
@@ -148,51 +275,32 @@ class _PageViewState extends State<_PageView> {
     if (old.width != widget.width) _render();
   }
 
-  Future<void> _render() async {
+  void _render() {
     // Sharp when zoomed in a little: twice the pixels of the screen.
-    final scale = MediaQuery.devicePixelRatioOf(context) * 2;
-    final pixels = widget.width * scale;
-    if ((pixels - _renderedFor).abs() < 1) return;
-    _renderedFor = pixels;
-    final page = widget.page;
-    final height = pixels * page.height / page.width;
-    final rendered = await page.render(fullWidth: pixels, fullHeight: height, backgroundColor: 0xFFFFFFFF);
-    if (rendered == null) return;
-    try {
-      final image = await _toImage(rendered);
-      if (!mounted || pixels != _renderedFor) {
-        image.dispose();
-        return;
-      }
-      setState(() {
-        _image?.dispose();
-        _image = image;
-      });
-    } finally {
-      rendered.dispose();
-    }
-  }
-
-  /// PDFium's BGRA pixels as an image of the engine.
-  static Future<ui.Image> _toImage(PdfImage rendered) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(rendered.pixels);
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: rendered.width,
-      height: rendered.height,
-      pixelFormat: ui.PixelFormat.bgra8888,
-    );
-    try {
-      final codec = await descriptor.instantiateCodec();
+    final pixels = (widget.width * MediaQuery.devicePixelRatioOf(context) * 2).round();
+    if (pixels == _pixels) return;
+    _pixels = pixels;
+    widget.turns.take(() async {
+      // Out of sight again, or of another width by now.
+      if (!mounted || pixels != _pixels) return;
       try {
-        return (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
+        final picture = await widget.file.draw(page: widget.page, width: pixels);
+        final missing = (fonts: picture.missingFonts, images: picture.missingImages, parts: picture.missingParts);
+        final image = await picture.toImage();
+        if (!mounted || pixels != _pixels) {
+          image.dispose();
+          return;
+        }
+        setState(() {
+          _image?.dispose();
+          _image = image;
+          _error = null;
+        });
+        widget.onDrawn(missing);
+      } catch (error) {
+        if (mounted && pixels == _pixels) setState(() => _error = error is PdfError ? error : PdfError.failed);
       }
-    } finally {
-      descriptor.dispose();
-      buffer.dispose();
-    }
+    });
   }
 
   @override
@@ -203,17 +311,33 @@ class _PageViewState extends State<_PageView> {
 
   @override
   Widget build(BuildContext context) {
-    final page = widget.page;
-    final height = widget.width * page.height / page.width;
+    final l = AppLocalizations.of(context).filesText;
     final image = _image;
     return Container(
-      width: widget.width,
-      height: height,
       decoration: const BoxDecoration(
         color: KColor.white,
         boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
       ),
-      child: image == null ? const KLoading() : RawImage(image: image, fit: BoxFit.fill),
+      child: switch (_error) {
+        // A picture of another width is still right.
+        _ when image != null => RawImage(image: image, fit: BoxFit.fill),
+        null || PdfError.closed => const KLoading(),
+        final error => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              switch (error) {
+                PdfError.tooLarge => l.pdfTooLarge,
+                PdfError.tooSlow => l.pdfTooSlow,
+                PdfError.busy => l.pdfBusy,
+                _ => l.pdfFailed,
+              },
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: KColor.black),
+            ),
+          ),
+        ),
+      },
     );
   }
 }

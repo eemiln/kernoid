@@ -7,6 +7,7 @@ import 'api/credentials.dart';
 import 'api/kernoid.dart';
 import 'api/key_store.dart';
 import 'api/notifications.dart';
+import 'api/pdf.dart';
 import 'api/program.dart';
 import 'api/tasks.dart';
 import 'api/tray.dart';
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2080276638;
+  int get rustContentHash => -540020247;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'kernoid_bridge',
@@ -724,6 +725,26 @@ abstract class RustLibApi extends BaseApi {
 
   String crateApiKernoidOidcLoginUrl({required OidcLogin that});
 
+  void crateApiPdfPdfFileClose({required PdfFile that});
+
+  Future<PdfPicture> crateApiPdfPdfFileDraw({required PdfFile that, required int page, required int width});
+
+  Future<PdfFile> crateApiPdfPdfFileOpen({required String path});
+
+  Float32List crateApiPdfPdfFileSizes({required PdfFile that});
+
+  PlatformInt64 crateApiPdfPdfPictureAddress({required PdfPicture that});
+
+  int crateApiPdfPdfPictureHeight({required PdfPicture that});
+
+  bool crateApiPdfPdfPictureMissingFonts({required PdfPicture that});
+
+  bool crateApiPdfPdfPictureMissingImages({required PdfPicture that});
+
+  bool crateApiPdfPdfPictureMissingParts({required PdfPicture that});
+
+  int crateApiPdfPdfPictureWidth({required PdfPicture that});
+
   Stream<String> crateApiTrayTrayIconChosen({required TrayIcon that});
 
   Future<void> crateApiTrayTrayIconRemove({required TrayIcon that});
@@ -790,6 +811,18 @@ abstract class RustLibApi extends BaseApi {
   RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_OidcLogin;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_OidcLoginPtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_PdfFile;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_PdfFile;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_PdfFilePtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_PdfPicture;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_PdfPicture;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_PdfPicturePtr;
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_TrayIcon;
 
@@ -4169,6 +4202,234 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "OidcLogin_url", argNames: ["that"]);
 
   @override
+  void crateApiPdfPdfFileClose({required PdfFile that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(that, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 131)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfFileCloseConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfFileCloseConstMeta =>
+      const TaskConstMeta(debugName: "PdfFile_close", argNames: ["that"]);
+
+  @override
+  Future<PdfPicture> crateApiPdfPdfFileDraw({required PdfFile that, required int page, required int width}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(that, serializer);
+          sse_encode_u_32(page, serializer);
+          sse_encode_u_32(width, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 132, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture,
+          decodeErrorData: sse_decode_pdf_error,
+        ),
+        constMeta: kCrateApiPdfPdfFileDrawConstMeta,
+        argValues: [that, page, width],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfFileDrawConstMeta =>
+      const TaskConstMeta(debugName: "PdfFile_draw", argNames: ["that", "page", "width"]);
+
+  @override
+  Future<PdfFile> crateApiPdfPdfFileOpen({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 133, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile,
+          decodeErrorData: sse_decode_pdf_error,
+        ),
+        constMeta: kCrateApiPdfPdfFileOpenConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfFileOpenConstMeta =>
+      const TaskConstMeta(debugName: "PdfFile_open", argNames: ["path"]);
+
+  @override
+  Float32List crateApiPdfPdfFileSizes({required PdfFile that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(that, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 134)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_list_prim_f_32_strict, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfFileSizesConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfFileSizesConstMeta =>
+      const TaskConstMeta(debugName: "PdfFile_sizes", argNames: ["that"]);
+
+  @override
+  PlatformInt64 crateApiPdfPdfPictureAddress({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 135)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_i_64, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureAddressConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureAddressConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_address", argNames: ["that"]);
+
+  @override
+  int crateApiPdfPdfPictureHeight({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 136)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureHeightConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureHeightConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_height", argNames: ["that"]);
+
+  @override
+  bool crateApiPdfPdfPictureMissingFonts({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 137)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureMissingFontsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureMissingFontsConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_missing_fonts", argNames: ["that"]);
+
+  @override
+  bool crateApiPdfPdfPictureMissingImages({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 138)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureMissingImagesConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureMissingImagesConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_missing_images", argNames: ["that"]);
+
+  @override
+  bool crateApiPdfPdfPictureMissingParts({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 139)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureMissingPartsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureMissingPartsConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_missing_parts", argNames: ["that"]);
+
+  @override
+  int crateApiPdfPdfPictureWidth({required PdfPicture that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 140)!;
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: null),
+        constMeta: kCrateApiPdfPdfPictureWidthConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPdfPdfPictureWidthConstMeta =>
+      const TaskConstMeta(debugName: "PdfPicture_width", argNames: ["that"]);
+
+  @override
   Stream<String> crateApiTrayTrayIconChosen({required TrayIcon that}) {
     final sink = RustStreamSink<String>();
     unawaited(
@@ -4181,7 +4442,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               serializer,
             );
             sse_encode_StreamSink_String_Sse(sink, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 131, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 141, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
           constMeta: kCrateApiTrayTrayIconChosenConstMeta,
@@ -4203,7 +4464,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(that, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 132, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 142, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiTrayTrayIconRemoveConstMeta,
@@ -4231,7 +4492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(tooltip, serializer);
           sse_encode_list_tray_image(images, serializer);
           sse_encode_list_tray_entry(entries, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 133, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 143, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -4255,7 +4516,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 134)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 144)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiTrayTrayIconVisibleConstMeta,
@@ -4274,7 +4535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 135, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 145, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiKernoidInitAppConstMeta,
@@ -4293,7 +4554,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(key, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 136, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 146, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiKeyStoreKeyStoreDeleteConstMeta,
@@ -4313,7 +4574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(key, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 137, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 147, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_opt_String, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiKeyStoreKeyStoreReadConstMeta,
@@ -4334,7 +4595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(key, serializer);
           sse_encode_String(value, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 138, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 148, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiKeyStoreKeyStoreWriteConstMeta,
@@ -4360,7 +4621,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(program, serializer);
           sse_encode_String(method, serializer);
           sse_encode_list_prim_u_8_loose(input, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 139, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 149, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_prim_u_8_strict, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiProgramProgramCallConstMeta,
@@ -4389,7 +4650,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             sse_encode_String(method, serializer);
             sse_encode_list_prim_u_8_loose(input, serializer);
             sse_encode_StreamSink_list_prim_u_8_strict_Sse(sink, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 140, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 150, port: port_);
           },
           codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_kernoid_error),
           constMeta: kCrateApiProgramProgramWatchConstMeta,
@@ -4410,7 +4671,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 141, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 151, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_sync_report, decodeErrorData: null),
         constMeta: kCrateApiKernoidSyncReportDefaultConstMeta,
@@ -4429,7 +4690,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 142)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 152)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiWindowsFilesWindowsFilesAvailableConstMeta,
@@ -4449,7 +4710,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(stateDir, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 143)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 153)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_bool, decodeErrorData: null),
         constMeta: kCrateApiWindowsFilesWindowsFilesConfiguredConstMeta,
@@ -4475,7 +4736,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(kept, serializer);
           sse_encode_String(rootDir, serializer);
           sse_encode_String(stateDir, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 144, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 154, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_list_String, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiWindowsFilesWindowsFilesStartConstMeta,
@@ -4494,7 +4755,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 145)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 155)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_windows_files_status, decodeErrorData: null),
         constMeta: kCrateApiWindowsFilesWindowsFilesStatusConstMeta,
@@ -4515,7 +4776,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(stateDir, serializer);
           sse_encode_bool(forget, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 146, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 156, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_kernoid_error),
         constMeta: kCrateApiWindowsFilesWindowsFilesStopConstMeta,
@@ -4545,6 +4806,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_OidcLogin =>
       wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOidcLogin;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_PdfFile =>
+      wire.rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_PdfFile =>
+      wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_PdfPicture =>
+      wire.rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_PdfPicture =>
+      wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture;
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_TrayIcon =>
       wire.rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon;
@@ -4579,6 +4852,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PdfFile dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfFileImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PdfPicture dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   TrayIcon dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TrayIconImpl.frbInternalDcoDecode(raw as List<dynamic>);
@@ -4605,6 +4892,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PdfFile dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfFileImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PdfPicture dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   TrayIcon dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TrayIconImpl.frbInternalDcoDecode(raw as List<dynamic>);
@@ -4628,6 +4927,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   OidcLogin dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerOidcLogin(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return OidcLoginImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PdfFile dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfFileImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PdfPicture dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -5055,6 +5366,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
   FileLink dco_decode_file_link(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5342,6 +5659,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Float32List;
+  }
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as List<int>;
@@ -5584,6 +5907,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       email: dco_decode_opt_String(arr[1]),
       status: dco_decode_opt_String(arr[2]),
     );
+  }
+
+  @protected
+  PdfError dco_decode_pdf_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PdfError.values[raw as int];
   }
 
   @protected
@@ -5915,6 +6244,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PdfFile sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfFileImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PdfPicture sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
   TrayIcon sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(
     SseDeserializer deserializer,
   ) {
@@ -5947,6 +6292,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PdfFile sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfFileImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PdfPicture sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
   TrayIcon sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(
     SseDeserializer deserializer,
   ) {
@@ -5976,6 +6337,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return OidcLoginImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PdfFile sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfFileImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PdfPicture sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PdfPictureImpl.frbInternalSseDecode(sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
   }
 
   @protected
@@ -6484,6 +6861,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
+  }
+
+  @protected
   FileLink sse_decode_file_link(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -6959,6 +7342,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat32List(len_);
+  }
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -7326,6 +7716,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_email = sse_decode_opt_String(deserializer);
     var var_status = sse_decode_opt_String(deserializer);
     return Participant(name: var_name, email: var_email, status: var_status);
+  }
+
+  @protected
+  PdfError sse_decode_pdf_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PdfError.values[inner];
   }
 
   @protected
@@ -7697,6 +8094,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    PdfFile self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfFileImpl).frbInternalSseEncode(move: true), serializer);
+  }
+
+  @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    PdfPicture self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfPictureImpl).frbInternalSseEncode(move: true), serializer);
+  }
+
+  @protected
   void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(
     TrayIcon self,
     SseSerializer serializer,
@@ -7733,6 +8148,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    PdfFile self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfFileImpl).frbInternalSseEncode(move: false), serializer);
+  }
+
+  @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    PdfPicture self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfPictureImpl).frbInternalSseEncode(move: false), serializer);
+  }
+
+  @protected
   void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTrayIcon(
     TrayIcon self,
     SseSerializer serializer,
@@ -7766,6 +8199,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize((self as OidcLoginImpl).frbInternalSseEncode(move: null), serializer);
+  }
+
+  @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfFile(
+    PdfFile self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfFileImpl).frbInternalSseEncode(move: null), serializer);
+  }
+
+  @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPdfPicture(
+    PdfPicture self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize((self as PdfPictureImpl).frbInternalSseEncode(move: null), serializer);
   }
 
   @protected
@@ -8161,6 +8612,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
+  }
+
+  @protected
   void sse_encode_file_link(FileLink self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -8502,6 +8959,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_f_32_strict(Float32List self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat32List(self);
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
@@ -8792,6 +9256,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.name, serializer);
     sse_encode_opt_String(self.email, serializer);
     sse_encode_opt_String(self.status, serializer);
+  }
+
+  @protected
+  void sse_encode_pdf_error(PdfError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -9858,6 +10328,64 @@ class OidcLoginImpl extends RustOpaque implements OidcLogin {
   );
 
   String get url => RustLib.instance.api.crateApiKernoidOidcLoginUrl(that: this);
+}
+
+@sealed
+class PdfFileImpl extends RustOpaque implements PdfFile {
+  // Not to be used by end users
+  PdfFileImpl.frbInternalDcoDecode(List<dynamic> wire) : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  PdfFileImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: RustLib.instance.api.rust_arc_increment_strong_count_PdfFile,
+    rustArcDecrementStrongCount: RustLib.instance.api.rust_arc_decrement_strong_count_PdfFile,
+    rustArcDecrementStrongCountPtr: RustLib.instance.api.rust_arc_decrement_strong_count_PdfFilePtr,
+  );
+
+  /// Stops what is being drawn; nothing is drawn after that.
+  void close() => RustLib.instance.api.crateApiPdfPdfFileClose(that: this);
+
+  /// Draws a page, counted from 0, on white, so many pixels wide – or fewer, if it is very long.
+  Future<PdfPicture> draw({required int page, required int width}) =>
+      RustLib.instance.api.crateApiPdfPdfFileDraw(that: this, page: page, width: width);
+
+  /// Each page's width and height in points, by turns.
+  Float32List sizes() => RustLib.instance.api.crateApiPdfPdfFileSizes(that: this);
+}
+
+@sealed
+class PdfPictureImpl extends RustOpaque implements PdfPicture {
+  // Not to be used by end users
+  PdfPictureImpl.frbInternalDcoDecode(List<dynamic> wire) : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  PdfPictureImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: RustLib.instance.api.rust_arc_increment_strong_count_PdfPicture,
+    rustArcDecrementStrongCount: RustLib.instance.api.rust_arc_decrement_strong_count_PdfPicture,
+    rustArcDecrementStrongCountPtr: RustLib.instance.api.rust_arc_decrement_strong_count_PdfPicturePtr,
+  );
+
+  /// Where the pixels lie, `width × height × 4` bytes, until this picture is disposed of. Only for `toImage`.
+  PlatformInt64 get address => RustLib.instance.api.crateApiPdfPdfPictureAddress(that: this);
+
+  int get height => RustLib.instance.api.crateApiPdfPdfPictureHeight(that: this);
+
+  /// Text is missing: the file does not bring its font, and the system has none for it.
+  bool get missingFonts => RustLib.instance.api.crateApiPdfPdfPictureMissingFonts(that: this);
+
+  /// Pictures are missing: they cannot be read.
+  bool get missingImages => RustLib.instance.api.crateApiPdfPdfPictureMissingImages(that: this);
+
+  /// Something else is missing: it cannot be read, or would cost too much.
+  bool get missingParts => RustLib.instance.api.crateApiPdfPdfPictureMissingParts(that: this);
+
+  int get width => RustLib.instance.api.crateApiPdfPdfPictureWidth(that: this);
 }
 
 @sealed

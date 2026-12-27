@@ -397,6 +397,8 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+      - name: The licences the apps bring along are those of what is in them
+        run: python3 scripts/app-licenses.py --check
       - name: Generated code up to date (flutter_rust_bridge, gen-l10n)
         run: |
           cargo install --locked "flutter_rust_bridge_codegen@$FRB_VERSION" "cargo-expand@$EXPAND_VERSION"

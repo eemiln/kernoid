@@ -524,6 +524,30 @@ abstract class AppLocalizations {
   /// **'Drive'**
   String get drive;
 
+  /// No description provided for @licenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Licences'**
+  String get licenses;
+
+  /// No description provided for @licensesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What others made that is in this app.'**
+  String get licensesHint;
+
+  /// No description provided for @licensesShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show licences'**
+  String get licensesShow;
+
+  /// No description provided for @licensesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The licences cannot be read.'**
+  String get licensesFailed;
+
   /// No description provided for @appearance.
   ///
   /// In en, this message translates to:

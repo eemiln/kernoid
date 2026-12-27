@@ -100,6 +100,10 @@ affected.
 
 ### Added
 
+- **The licences of what others made** can be read in the apps: `LicensesPage` in `kernoid_shell`, reached from the account page
+  and the settings (`LicensesSection`). Beside those of the Dart packages, which Flutter collects, the apps now bring those of
+  everything in the Rust library – its crates, hayro's fonts and colour profiles, Rust's standard library – and of IBM Plex and Lucide.
+  Until now an app had them nowhere. `scripts/app-licenses.py` collects them, CI checks that they are current.
 - **The web app replaces the OpenPGP key** (account page, *End-to-end encryption*): it says before what can no longer be
   read, shows the new recovery code in a dialog of its own, and changes nothing before the person has kept it. The new code opens the
   earlier key, too, if that was unlocked; if not, it keeps its old code. The code or a passkey of an earlier key opens
@@ -173,6 +177,18 @@ affected.
 
 ### Changed
 
+- **PDFs in the apps are drawn in Rust** (`kernoid_files`, `kernoid_bridge`), with
+  [hayro](https://github.com/LaurenzV/hayro), no longer with PDFium: an app needs no `pdfium_flutter`, `pdfrx_engine` and
+  `pdfium_dart` any more, nor their entries in `dependency_overrides`, and downloads no library when it is built.
+  `PdfView` is used as before. New: form fields and annotations without an appearance of their own are drawn; text whose Chinese,
+  Japanese or Korean font the file does not bring is drawn with the system's; layers follow expressions and what they are
+  for. Text whose font is not there, damaged pictures and other parts that cannot be read or would cost too much are left out, and a
+  note above the pages says so; a file with a password is named as such. A page that would take too much memory or time is stopped, without
+  the app; if one cannot be stopped, no other PDF is opened until it ends or the app is started anew, and the person is told.
+  Pictures differ from PDFium's in edges and shades; a cut-off JBIG2 picture is missing, with a note, where
+  PDFium showed its beginning. Four of hayro's crates are in the bridge with changes of ours
+  (`kit/flutter/kernoid_bridge/hayro/README.md`). The bridge has an allocator of its own for this: a program's crate
+  that builds on it cannot set another.
 - **`@kernoid/sdk`:** a login's callback has to name its issuer if the server announces that it does (RFC 9207), as kernoid
   does, and may have no parameter twice (RFC 6749).
 - **kernoid-auth:** the same, also for a callback that says the login failed. A callback that named another provider was
@@ -238,6 +254,8 @@ affected.
 
 ### Fixed
 
+- The bridge (`kernoid_bridge/build.dart`) builds on macOS also where cargo is there without rustup: C code in it found no
+  header (`stdlib.h`), as Xcode's first `cc` knows no SDK.
 - **kernoid-spaces**, and vaults in the apps: a relay at a name below `localhost` is reached on systems whose resolver does
   not know such names.
 - Web app: an email being written is no longer lost without a question when a link or the browser's Back leads to another page

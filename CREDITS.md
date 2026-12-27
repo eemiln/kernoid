@@ -48,6 +48,14 @@ kernoid's foundation of end-to-end encrypted spaces – `kernoid-core` (with its
 licensed it to kernoid under MIT (the kit) and AGPL-3.0-or-later (the relay). Streams (KPR 0012),
 signed events (KPR 0013) and the building blocks for programs (KPR 0015–0021) were written for kernoid.
 
+## hayro
+
+[hayro](https://github.com/LaurenzV/hayro) by Laurenz Stampfl and the hayro authors (`Apache-2.0 OR MIT`) draws the PDFs that
+kernoid's apps show. Four of its crates – `hayro`, `hayro-interpret`, `hayro-syntax` 0.10.0 and `hayro-font` 0.6.0 – are in
+`kit/flutter/kernoid_bridge/hayro` with changes of ours, which its `README.md` lists; its other crates come from crates.io. Parts of
+`hayro-syntax` and `hayro-interpret` are ported from Mozilla's [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0). In place of the
+fonts every PDF may count on it brings those of Foxit from [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause).
+
 ## Others
 
 - **Specifications** kernoid implements are cited where they are used: the RFCs of the IETF, the JMAP drafts, OpenID

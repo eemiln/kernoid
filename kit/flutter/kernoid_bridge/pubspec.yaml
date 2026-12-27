@@ -25,3 +25,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+# The licences of what is in the Rust library, written by scripts/app-licenses.py: Flutter brings them into the app, beside those
+# of the Dart packages.
+flutter:
+  licenses:
+    - licenses/rust.txt

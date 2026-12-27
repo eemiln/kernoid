@@ -3,6 +3,7 @@ import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart';
 
 import '../app/appearance.dart';
+import 'licenses.dart';
 
 /// What is set on this device alone, for an app that does not offer the login in its bars (KPR 0008, 19): the part of
 /// the account page that is about no account.
@@ -44,6 +45,7 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                   const AppearanceSection(),
+                  const LicensesSection(),
                 ],
               ),
             ),

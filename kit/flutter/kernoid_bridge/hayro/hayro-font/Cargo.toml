@@ -1,0 +1,28 @@
+# hayro's hayro-font 0.6.0, changed: see ../README.md.
+[package]
+name = "hayro-font"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/LaurenzV/hayro"
+description = "Reads the fonts of PDF files, with kernoid's changes"
+publish = false
+autoexamples = false
+
+[features]
+default = ["embed-fonts"]
+embed-fonts = []
+
+[dependencies]
+bitflags = "2.10"
+hayro-cmap = { version = "0.1.2", default-features = false }
+hayro-syntax = { path = "../hayro-syntax" }
+kurbo = "0.13.0"
+phf = { version = "0.13.1", default-features = false, features = ["macros"] }
+rustc-hash = "2"
+siphasher = "1"
+skrifa = { version = "0.50.0", features = ["type1"] }
+
+[lints.rust]
+unsafe_code = "forbid"
