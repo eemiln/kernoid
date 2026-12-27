@@ -6,7 +6,7 @@
 
 import { base64urlEncode, requestOptions } from "@kernoid/sdk";
 
-import { problemOf } from "../errors.js";
+import { JmapError, problemOf } from "../errors.js";
 import { type Jmap, MAIL } from "../jmap.js";
 
 export const OPENPGP = "https://kernoid.dev/jmap/openpgp";
@@ -63,7 +63,12 @@ export const e2e = $state({
   unlocked: undefined as string | undefined,
   /** The fingerprints of earlier keys opened here: what was encrypted to them can be read. */
   opened: [] as string[],
+  /** Of these the ones the newest recovery code does not open yet, though it should: see `catchUp`. */
+  behind: [] as string[],
 });
+
+/** The server's state of the keys as last read: a change is made only to what the person has seen. */
+let state: string | undefined;
 
 let ring: Keyring | undefined;
 /** Public keys looked up, by address: fingerprints in the keyring, or none. */
@@ -80,9 +85,12 @@ export function current(): Key | undefined {
   return e2e.keys.find((key) => !key.retired);
 }
 
-/** Earlier keys not opened here that a recovery code may open. */
+/** The labels of a key's copies for passkeys. */
+export const passkeysOf = (key: Key | undefined): string[] => Object.keys(key?.copies ?? {}).filter((label) => label.startsWith("passkey:"));
+
+/** Earlier keys not opened here that a recovery code or a passkey may open. */
 export function closed(): Key[] {
-  return e2e.keys.filter((key) => key.retired && key.copies.recovery && !e2e.opened.includes(key.id));
+  return e2e.keys.filter((key) => key.retired && !e2e.opened.includes(key.id) && (key.copies.recovery || passkeysOf(key).length > 0));
 }
 
 function own(jmap: Jmap): string {
@@ -101,7 +109,15 @@ export async function refresh(jmap: Jmap): Promise<void> {
     ],
   );
   e2e.settings = (responses.get("s")?.[0]?.list as Settings[] | undefined)?.[0];
-  e2e.keys = (responses.get("k")?.[0]?.list as Key[] | undefined) ?? [];
+  const keys = responses.get("k")?.[0];
+  state = keys?.state as string | undefined;
+  e2e.keys = (keys?.list as Key[] | undefined) ?? [];
+  // Replaced elsewhere: what was open here is an earlier one now.
+  const replaced = e2e.keys.find((key) => key.id === e2e.unlocked && key.retired);
+  if (replaced) {
+    e2e.unlocked = undefined;
+    note(replaced);
+  }
 }
 
 /** A passkey's label (KPR 0006, 4.2): the SHA-256 of its credential id, as credential ids may be long. */
@@ -145,44 +161,100 @@ async function passkeyPrf(salts: Record<string, Uint8Array> | Uint8Array): Promi
   return { label, secret: base64(new Uint8Array(first)), salt: salts instanceof Uint8Array ? salts : (byLabel.get(label) ?? new Uint8Array()) };
 }
 
-/** Makes the account's key here: returns the recovery code, shown once. The tenant's copy is added when it recovers.
- * A key in use until then is retired by the server, which asks for a recent login for it; what was encrypted to it stays
- * so. Keys opened here get a copy for the new code, which then opens them all. */
-export async function setup(jmap: Jmap, kind: "pqc" | "compatible", addresses: string[]): Promise<string> {
+/** Changes keys, if they are still as this page last read them. */
+async function change(jmap: Jmap, what: { create?: Record<string, unknown>; update?: Record<string, unknown> }, seen = state): Promise<void> {
+  await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), what, seen === undefined ? {} : { ifInState: seen });
+}
+
+/** A key made here that the server does not know yet, and the recovery code that will open it. */
+export interface NewKey {
+  id: string;
+  code: string;
+  addresses: string[];
+  object: { publicKey: string; copies: Record<string, KeyCopy> };
+  /** The keys as they were when it was made. */
+  seen: string | undefined;
+}
+
+/** Makes a key on this page and its recovery code. Nothing changes at the server: that is for `useKey`, once the person has kept the
+ * code – until then every earlier way to a key stays as it is. */
+export async function makeKey(kind: "pqc" | "compatible", addresses: string[]): Promise<NewKey> {
   const module = await library();
   const keys = await keyring();
-  const fingerprint = keys.generate(kind, addresses);
+  const id = keys.generate(kind, addresses);
   const code = module.recoveryCode();
-  const copies: Record<string, KeyCopy> = {
-    recovery: { protected: base64(keys.protect(fingerprint, module.normalizeRecoveryCode(code))), salt: null },
-  };
-  const tenant = await tenantCopy(fingerprint);
+  const copies: Record<string, KeyCopy> = { recovery: await copyFor(id, code) };
+  const tenant = await tenantCopy(id);
   if (tenant) copies.tenant = tenant;
+  return { id, code, addresses, object: { publicKey: base64(keys.publicKey(id)), copies }, seen: state };
+}
+
+/** Forgets a key that was made and is not used. */
+export async function dropKey(made: NewKey): Promise<void> {
+  (await keyring()).forget(made.id);
+}
+
+/** A copy of a key unlocked here that a recovery code opens. */
+async function copyFor(id: string, code: string): Promise<KeyCopy> {
+  const module = await library();
+  return { protected: base64((await keyring()).protect(id, module.normalizeRecoveryCode(code))), salt: null };
+}
+
+/** Said when an answer was lost, and asking again failed, too. */
+export const UNKNOWN =
+  "The connection broke off, and it is not known whether the change was made. Keep the new recovery code and the old one, and load the page again.";
+
+/** Does `work`; if its answer was lost, looks whether it was done all the same. */
+async function certain(jmap: Jmap, work: () => Promise<void>, done: () => boolean): Promise<void> {
   try {
-    await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), {
-      create: { key: { publicKey: base64(keys.publicKey(fingerprint)), copies } },
-    });
+    await work();
   } catch (failure) {
-    keys.forget(fingerprint);
+    // The server's own refusal: nothing was done.
+    if (failure instanceof JmapError && failure.type !== "serverFail") throw failure;
+    try {
+      await refresh(jmap);
+    } catch {
+      throw new Error(UNKNOWN);
+    }
+    if (!done()) throw failure;
+  }
+}
+
+/** Puts a key made here to use. The one in use until then is retired by the server, which asks for a recent login for it; what was
+ * encrypted to it stays so. The earlier keys opened here get a copy for the new code, which then opens them all;
+ * where that fails they keep their own, and `e2e.behind` has them. */
+export async function useKey(jmap: Jmap, made: NewKey): Promise<void> {
+  try {
+    await certain(
+      jmap,
+      () => change(jmap, { create: { key: made.object } }, made.seen),
+      () => e2e.keys.some((key) => key.id === made.id),
+    );
+  } catch (failure) {
+    if (!(failure instanceof Error && failure.message === UNKNOWN)) await dropKey(made);
     throw failure;
   }
-  const earlier = [...(e2e.unlocked ? [e2e.unlocked] : []), ...e2e.opened];
-  e2e.unlocked = fingerprint;
-  e2e.opened = earlier;
-  for (const address of addresses) known.delete(address.toLowerCase());
-  // From here on there is a new key, and its code has to be shown, whatever else fails: the earlier ones keep their code.
-  try {
-    if (earlier.length > 0) {
-      const update = Object.fromEntries(
-        earlier.map((id) => [id, { "copies/recovery": { protected: base64(keys.protect(id, module.normalizeRecoveryCode(code))), salt: null } }]),
-      );
-      await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), { update });
-    }
-    await refresh(jmap);
-  } catch {
-    await refresh(jmap).catch(() => undefined);
-  }
-  return code;
+  e2e.opened = [...(e2e.unlocked ? [e2e.unlocked] : []), ...e2e.opened];
+  e2e.unlocked = made.id;
+  for (const address of made.addresses) known.delete(address.toLowerCase());
+  newest = made.code;
+  e2e.behind = [...e2e.opened];
+  await catchUp(jmap).catch(() => undefined);
+}
+
+/** The recovery code made last on this page, for as long as earlier keys wait for it. */
+let newest: string | undefined;
+
+/** Lets the newest recovery code open the earlier keys that were open when it was made. */
+export async function catchUp(jmap: Jmap): Promise<void> {
+  await refresh(jmap);
+  if (!newest || e2e.behind.length === 0) return;
+  const update: Record<string, unknown> = {};
+  for (const id of e2e.behind) update[id] = { "copies/recovery": await copyFor(id, newest) };
+  await change(jmap, { update });
+  e2e.behind = [];
+  newest = undefined;
+  await refresh(jmap);
 }
 
 /** The copy for the tenant's recovery key (KPR 0006, 8.2): the secret key, armored, encrypted to that key. */
@@ -202,7 +274,7 @@ async function completeCopies(jmap: Jmap): Promise<void> {
   if (!key || e2e.unlocked !== key.id || key.copies.tenant) return;
   const copy = await tenantCopy(key.id);
   if (!copy) return;
-  await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), { update: { [key.id]: { "copies/tenant": copy } } });
+  await change(jmap, { update: { [key.id]: { "copies/tenant": copy } } });
   await refresh(jmap);
 }
 
@@ -232,7 +304,7 @@ export async function unlockWithCode(code: string, jmap?: Jmap): Promise<void> {
 
 /** Said to whom a code of theirs does not open the key in use, but one before it: maybe it was replaced by another. */
 export const OTHER_KEY =
-  "This code opens an earlier key of yours, not the one in use. If you did not replace it yourself, somebody else did: change your password, then replace the key on the account page.";
+  "This opens an earlier key of yours, not the one in use. If you did not replace it yourself, somebody else did: change your password, then replace the key on the account page.";
 
 const retiredFirst = (): Key[] => [...e2e.keys.filter((key) => key.retired), ...e2e.keys.filter((key) => !key.retired)];
 
@@ -242,12 +314,11 @@ function note(key: Key): void {
   else if (!e2e.opened.includes(key.id)) e2e.opened.push(key.id);
 }
 
-/** Sets in the key recovered by the organisation (or kept elsewhere): it must be the key in use. Unlocks it and gives
- * it a new recovery code – the old one may be lost – which is returned to be shown once. */
-export async function importRecovered(jmap: Jmap, armored: Uint8Array): Promise<string> {
+/** Takes the key recovered by the organisation (or kept elsewhere): it must be the key in use. It is unlocked here;
+ * returned is a new recovery code – the old one may be lost –, which `useCode` puts in place once the person has kept it. */
+export async function importRecovered(armored: Uint8Array): Promise<string> {
   const key = current();
   if (!key) throw new Error("no key to recover");
-  const module = await library();
   const keys = await keyring();
   const fingerprint = keys.importSecret(armored);
   if (fingerprint !== key.id) {
@@ -255,30 +326,48 @@ export async function importRecovered(jmap: Jmap, armored: Uint8Array): Promise<
     throw new Error("This is not the key in use.");
   }
   e2e.unlocked = fingerprint;
-  const code = module.recoveryCode();
-  const copy = { protected: base64(keys.protect(fingerprint, module.normalizeRecoveryCode(code))), salt: null };
-  await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), { update: { [key.id]: { "copies/recovery": copy } } });
-  await refresh(jmap);
-  await completeCopies(jmap).catch(() => undefined);
-  return code;
+  return (await library()).recoveryCode();
 }
 
-/** Unlocks every key (in use and retired) that has a copy for the passkey used. */
+/** Makes a recovery code the one of the key in use, which must be unlocked here. */
+export async function useCode(jmap: Jmap, code: string): Promise<void> {
+  const key = current();
+  if (!key || e2e.unlocked !== key.id) throw new Error("unlock the key first");
+  const copy = await copyFor(key.id, code);
+  await certain(
+    jmap,
+    () => change(jmap, { update: { [key.id]: { "copies/recovery": copy } } }),
+    () => current()?.copies.recovery?.protected === copy.protected,
+  );
+  // It is in place, whatever fails from here on.
+  await refresh(jmap)
+    .then(() => completeCopies(jmap))
+    .catch(() => undefined);
+}
+
+/** Whether a passkey may unlock here what is not unlocked yet. */
+export const passkeyHelps = (): boolean => [...(e2e.unlocked ? [] : [current()]), ...closed()].some((key) => passkeysOf(key).length > 0);
+
+/** Unlocks with a passkey: the key in use, or once that is open an earlier one, and every other with a copy for the same salt. A passkey gives
+ * one secret for one salt each time it is asked, so keys it was added to at different times take one time each. */
 export async function unlockWithPasskey(jmap?: Jmap): Promise<void> {
+  const wanted = [...(e2e.unlocked ? [] : [current()]), ...closed()].filter((key) => key !== undefined);
   const salts: Record<string, Uint8Array> = {};
-  // A passkey gives one secret for one salt: that of the key in use, if it has copies of several with salts of their own.
-  for (const key of retiredFirst()) {
-    for (const [label, copy] of Object.entries(key.copies)) if (label.startsWith("passkey:") && copy.salt) salts[label] = bytes(copy.salt);
+  for (const key of wanted) {
+    for (const label of passkeysOf(key)) {
+      const salt = key.copies[label]?.salt;
+      if (salt) salts[label] ??= bytes(salt);
+    }
   }
   const { label, secret, salt } = await passkeyPrf(salts);
   const keys = await keyring();
-  for (const key of e2e.keys) {
+  for (const key of wanted) {
     const copy = key.copies[label];
     if (!copy || copy.salt !== base64(salt)) continue;
     keys.unlock(bytes(copy.protected), secret);
     note(key);
   }
-  if (!e2e.unlocked) throw new Error("this passkey has no copy of the key in use");
+  if (current() && !e2e.unlocked) throw new Error(OTHER_KEY);
   if (jmap) await completeCopies(jmap).catch(() => undefined);
 }
 
@@ -291,19 +380,32 @@ export async function addPasskey(jmap: Jmap): Promise<void> {
   const keys = await keyring();
   const copy = (id: string): KeyCopy => ({ protected: base64(keys.protect(id, secret)), salt: base64(salt) });
   const update = Object.fromEntries([key.id, ...e2e.opened].map((id) => [id, { [`copies/${label}`]: copy(id) }]));
-  await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), { update });
+  await change(jmap, { update });
   await refresh(jmap);
 }
 
-export async function removeCopy(jmap: Jmap, label: string): Promise<void> {
-  const key = current();
-  if (!key) return;
-  await jmap.set([OPENPGP], "OpenPgpKey", own(jmap), { update: { [key.id]: { [`copies/${label}`]: null } } });
+/** What is left to open the keys a passkey has copies of, once it has none: those that nothing opens any more, and those only their
+ * recovery code does. The organisation's copy is no way for the person, and of an earlier key for nobody. */
+export function without(label: string): { lost: Key[]; byCode: Key[] } {
+  const left = (key: Key): string[] => Object.keys(key.copies).filter((one) => one !== label && one !== "tenant");
+  const affected = e2e.keys.filter((key) => key.copies[label]);
+  return {
+    lost: affected.filter((key) => left(key).length === 0),
+    byCode: affected.filter((key) => left(key).join() === "recovery"),
+  };
+}
+
+/** Takes a passkey's copies from every key, earlier ones, too. */
+export async function removePasskey(jmap: Jmap, label: string): Promise<void> {
+  const update = Object.fromEntries(e2e.keys.filter((key) => key.copies[label]).map((key) => [key.id, { [`copies/${label}`]: null }]));
+  await change(jmap, { update });
   await refresh(jmap);
 }
 
-/** Switches encryption of the account's mail on arrival on or off. */
+/** Switches encryption of the account's mail on arrival on or off: on only with the key open here, so that nobody has mail encrypted to
+ * a key they cannot open. */
 export async function setMail(jmap: Jmap, on: boolean): Promise<void> {
+  if (on && (!e2e.unlocked || e2e.unlocked !== current()?.id)) throw new JmapError("locked");
   await jmap.set([OPENPGP], "E2eSettings", own(jmap), { update: { singleton: { mail: on } } });
   await refresh(jmap);
 }
@@ -320,6 +422,8 @@ export async function lock(): Promise<void> {
   for (const key of e2e.keys) ring.forget(key.id);
   e2e.unlocked = undefined;
   e2e.opened = [];
+  e2e.behind = [];
+  newest = undefined;
 }
 
 /** The fingerprints of the keys of `addresses` (looked up once per page): an address without any has none. */

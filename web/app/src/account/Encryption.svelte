@@ -14,16 +14,39 @@
   import { MAIL } from "../jmap.js";
   import { identities } from "../mail/model.js";
   import { factorLogin } from "../privacy/archive.js";
+  import KeepCode from "../ui/KeepCode.svelte";
   import { sure } from "../ui/sure.svelte.js";
   import { askForFactor, relogin } from "./account.js";
   import Unlock from "../e2e/Unlock.svelte";
-  import { addPasskey, closed, current, e2e, exportSecret, importRecovered, lock, refresh, removeCopy, setMail, setup } from "../e2e/e2e.svelte.js";
+  import {
+    addPasskey,
+    catchUp,
+    closed,
+    current,
+    dropKey,
+    e2e,
+    exportSecret,
+    importRecovered,
+    lock,
+    makeKey,
+    passkeysOf,
+    refresh,
+    removePasskey,
+    setMail,
+    UNKNOWN,
+    useCode,
+    useKey,
+    without,
+  } from "../e2e/e2e.svelte.js";
 
   const jmap = useJmap();
   const hasMail = Boolean(jmap.session.primaryAccounts[MAIL]);
   const settingsLoad = loaded(() => refresh(jmap));
   let kind = $state<"pqc" | "compatible">("pqc");
-  let code = $state<string | undefined>();
+  /** A new recovery code, until the person has kept it or does not want it. */
+  let shown = $state.raw<{ code: string; details: string[]; action: string; answer: (kept: boolean) => void } | undefined>();
+  /** A code that was kept came to nothing. */
+  let worthless = $state(false);
   let busy = $state(false);
   let error = $state<unknown>();
   let exported = $state<string | undefined>();
@@ -31,6 +54,7 @@
   async function run(action: () => Promise<unknown>): Promise<void> {
     busy = true;
     error = undefined;
+    worthless = false;
     try {
       await action();
     } catch (failure) {
@@ -43,16 +67,81 @@
     }
   }
 
+  /** Shows a new recovery code; whether the person has kept it. Nothing is changed before. */
+  function keep(code: string, action: string, details: string[]): Promise<boolean> {
+    return new Promise((resolve) => {
+      const answer = (kept: boolean): void => {
+        shown = undefined;
+        resolve(kept);
+      };
+      shown = { code, details, action, answer };
+    });
+  }
+
+  /** Makes the change a kept code is for. If nothing comes of it the code opens nothing, and that has to be said, too. */
+  async function withCode(change: () => Promise<void>): Promise<void> {
+    try {
+      await change();
+    } catch (failure) {
+      worthless = !(failure instanceof Error && failure.message === UNKNOWN);
+      if (failure instanceof JmapError) {
+        if (["loginRequired", "mfaRequired"].includes(failure.type)) {
+          const again = await sure(t("Log in again? Your login has grown too old: nothing was changed, and the code just shown opens nothing. You get another one."), t("Log in again"), { danger: false });
+          if (!again) return;
+        } else await refresh(jmap).catch(() => undefined);
+      }
+      throw failure;
+    }
+  }
+
   /** The key names every address the account sends from. */
-  async function makeKey(): Promise<void> {
+  async function newKey(): Promise<void> {
+    const before = key?.id;
+    // The page may be older than the last key: somebody made it elsewhere.
+    await refresh(jmap);
     // Only the first key takes no recent login. Before the question, and before a key is made for nothing.
     if (e2e.keys.length > 0 && !(await factorLogin("#/account"))) return;
-    if (key && !(await sure(t("Replace your key? Others encrypt to the new one from then on."), t("Replace my key"), { details: replacing() }))) return;
+    const now = current();
+    if (now) {
+      const details = replacing();
+      if (now.id !== before) details.unshift(t("This key was made elsewhere since you opened this page. Maybe you made it yourself, on another device."));
+      if (!(await sure(t("Replace your key? Others encrypt to the new one from then on."), t("Replace my key"), { details }))) return;
+    }
     // Without mail – calendars or files alone – it is named after the login.
     const own = jmap.session.primaryAccounts[MAIL];
     const addresses = own ? (await identities(jmap, own)).map((identity) => identity.email) : [];
     if (addresses.length === 0) addresses.push(jmap.session.username);
-    code = await setup(jmap, kind, [...new Set(addresses)]);
+    const made = await makeKey(kind, [...new Set(addresses)]);
+    if (!(await keep(made.code, now ? t("Replace my key") : t("Make my key"), oldCodes()))) return dropKey(made);
+    await withCode(() => useKey(jmap, made));
+  }
+
+  /** What the codes from before open once there is a new key. */
+  function oldCodes(): string[] {
+    const open = (e2e.unlocked ? 1 : 0) + e2e.opened.length;
+    const shut = (current() && !e2e.unlocked ? 1 : 0) + closed().length;
+    return [
+      ...(open > 0 ? [t("It opens your new key and the earlier ones that are unlocked here. Their old recovery code then opens nothing any more.")] : []),
+      ...(shut > 0 ? [t("It does not open your earlier key that is not unlocked here. That one keeps its old recovery code: keep the old code, too.")] : []),
+    ];
+  }
+
+  async function setIn(file: File): Promise<void> {
+    await refresh(jmap);
+    const code = await importRecovered(new Uint8Array(await file.arrayBuffer()));
+    const details = [t("The old recovery code of this key then opens nothing any more.")];
+    if (await keep(code, t("Use this code"), details)) await withCode(() => useCode(jmap, code));
+  }
+
+  async function takePasskey(label: string): Promise<void> {
+    await refresh(jmap);
+    const { lost, byCode } = without(label);
+    if (lost.some((one) => !one.retired)) throw new Error("This is the last way to unlock your key. Add another one first.");
+    const details = [
+      ...lost.map((one) => t("Nothing else opens your earlier key {key}: what is encrypted to it is lost to you for good.", { key: `${one.id.slice(0, 16)}…` })),
+      ...byCode.map((one) => t("The key {key} is then opened by its recovery code alone. Be sure that you have it.", { key: `${one.id.slice(0, 16)}…` })),
+    ];
+    if (await sure(t("Remove this passkey? It then unlocks none of your keys, earlier ones included."), t("Remove"), { details })) await removePasskey(jmap, label);
   }
 
   /** What a new key in place of the one in use means for what was encrypted until now. */
@@ -62,13 +151,13 @@
         ? t("What is encrypted to your key now stays readable to you: your new recovery code opens the earlier key, too.")
         : t("Your key is not unlocked here. What is encrypted to it can be read afterwards only with its own recovery code or a passkey for it; without them it is lost to you. If you can, cancel and unlock it first."),
       t("Passkeys that unlock your key now do not unlock the new one: add them again."),
-      t("The old recovery code does not open the new key."),
+      t("You get a new recovery code first. Nothing changes before you have kept it."),
     ];
   }
 
   const key = $derived(current());
   const policy = $derived(e2e.settings?.policy);
-  const passkeyCopies = $derived(Object.keys(key?.copies ?? {}).filter((label) => label.startsWith("passkey:")));
+  const passkeyCopies = $derived([...new Set(e2e.keys.flatMap(passkeysOf))]);
 </script>
 
 {#snippet makeForm()}
@@ -86,14 +175,14 @@
         : t("For correspondents whose programs know only older keys (GnuPG, many mail programs). Not safe against quantum computers later.")}
     </p>
     <div class="actions">
-      <button type="button" class={key ? "" : "primary"} disabled={busy} onclick={() => void run(makeKey)}><Icon icon={KeyRound} size={17} />{key ? t("Replace my key") : t("Make my key")}</button>
+      <button type="button" class={key ? "" : "primary"} disabled={busy} onclick={() => void run(newKey)}><Icon icon={KeyRound} size={17} />{key ? t("Replace my key") : t("Make my key")}</button>
     </div>
   </div>
 {/snippet}
 
 {#snippet earlier()}
   {#if closed().length > 0}
-    <p class="muted small">{t("You had another key before. Its recovery code opens it here, so that you can read what was encrypted to it.")}</p>
+    <p class="muted small">{t("You had another key before. Its recovery code or a passkey for it opens it here, so that you can read what was encrypted to it.")}</p>
     <Unlock />
   {/if}
 {/snippet}
@@ -109,12 +198,23 @@
     {#if policy?.recovery}
       <p class="notice">{t("Your organisation can recover your key: end to end then means you and your organisation.")}</p>
     {/if}
-    {#if code}
-      <div class="notice stack">
-        <strong>{t("Your recovery code")}</strong>
-        <code class="secret">{code}</code>
-        <span>{t("Keep it somewhere safe. It is shown only now, and it is the only way back if you lose every passkey.")}</span>
-        <button type="button" onclick={() => (code = undefined)}>{t("I have kept it")}</button>
+    {#if shown}
+      <KeepCode
+        title={t("Your recovery code")}
+        action={shown.action}
+        leave={[t("Do without this code? Nothing was changed, and the code opens nothing."), t("Do not use this code")]}
+        onkept={() => shown?.answer(true)}
+        onleave={() => shown?.answer(false)}
+      >
+        <p><code class="secret big">{shown.code}</code></p>
+        <p>{t("Write it down or put it into your password manager. It is shown only now, and it is the only way back if you lose every passkey.")}</p>
+        {#each shown.details as detail (detail)}<p class="muted small">{detail}</p>{/each}
+      </KeepCode>
+    {/if}
+    {#if e2e.behind.length > 0 && !busy}
+      <div class="notice stack" role="alert">
+        <span>{t("Your new key is in use, but its recovery code does not open your earlier key yet. Until it does, keep the old code, too.")}</span>
+        <button type="button" onclick={() => void run(() => catchUp(jmap))}>{t("Try again")}</button>
       </div>
     {/if}
     {#if !key && e2e.settings}
@@ -144,7 +244,7 @@
               hidden
               onchange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) void run(async () => (code = await importRecovered(jmap, new Uint8Array(await file.arrayBuffer()))));
+                if (file) void run(() => setIn(file));
               }}
             />
           </label>
@@ -158,10 +258,10 @@
         {@render earlier()}
       {/if}
       {#if passkeyCopies.length > 0}
-        <p class="muted small">{counted(passkeyCopies.length, "One passkey unlocks the key.", "{count} passkeys unlock the key.")}</p>
+        <p class="muted small">{counted(passkeyCopies.length, "One passkey unlocks your keys.", "{count} passkeys unlock your keys, earlier ones included.")}</p>
         <ul class="plain">
           {#each passkeyCopies as label (label)}
-            <li class="row"><span class="muted small">{label.slice(8, 20)}…</span><button type="button" class="quiet small" onclick={() => void run(() => removeCopy(jmap, label))}>{t("Remove")}</button></li>
+            <li class="row"><span class="muted small">{label.slice(8, 20)}…</span><button type="button" class="quiet small" onclick={() => void run(() => takePasskey(label))}>{t("Remove")}</button></li>
           {/each}
         </ul>
       {/if}
@@ -174,11 +274,17 @@
           <input
             type="checkbox"
             checked={e2e.settings?.mail ?? false}
-            disabled={busy || (policy.mail === "required" && e2e.settings?.mail)}
-            onchange={(event) => void run(() => setMail(jmap, event.currentTarget.checked))}
+            disabled={busy || (e2e.settings?.mail ? policy.mail === "required" : !e2e.unlocked)}
+            onchange={(event) => {
+              const box = event.currentTarget;
+              void run(() => setMail(jmap, box.checked)).then(() => (box.checked = e2e.settings?.mail ?? false));
+            }}
           />
           <span><Icon icon={ShieldCheck} size={16} /> {t("Encrypt my mail as it arrives")}</span>
         </label>
+        {#if !e2e.unlocked && !e2e.settings?.mail}
+          <p class="muted small">{t("Unlock your key first. Mail is encrypted to it for good, so it has to be one that you can open.")}</p>
+        {/if}
         <p class="muted small">{t("Mail already stored is encrypted too, in the background. Search then finds senders and dates, not text.")}</p>
       {/if}
       {#if policy && (policy.mail !== "forbidden" || policy.vaults !== "forbidden" || policy.collections !== "forbidden")}
@@ -189,6 +295,7 @@
         </details>
       {/if}
     {/if}
+    {#if worthless}<p class="notice">{t("Nothing was changed. The code just shown opens nothing: throw it away, and keep the old one.")}</p>{/if}
     <Failure error={error ?? settingsLoad.error} />
   </section>
 {/if}
