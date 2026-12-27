@@ -54,7 +54,9 @@ fn method_label(method: &Method) -> &'static str {
 pub async fn layer(request: Request, next: Next) -> Response {
     let started = Instant::now();
     let method = method_label(request.method());
-    let route = request.extensions().get::<MatchedPath>().map_or("unmatched", MatchedPath::as_str).to_owned();
+    // `/` is answered without a route where the program has none for it (`root` in lib.rs).
+    let unrouted = if request.uri().path() == "/" { "/" } else { "unmatched" };
+    let route = request.extensions().get::<MatchedPath>().map_or(unrouted, MatchedPath::as_str).to_owned();
     let response = next.run(request).await;
     let status = response.status().as_u16().to_string();
     let labels = [("method", method), ("route", route.as_str()), ("status", status.as_str())];

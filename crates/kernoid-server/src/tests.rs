@@ -5,7 +5,7 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use axum::{
     Router,
     body::Body,
-    http::{Request, StatusCode},
+    http::{HeaderMap, Request, StatusCode},
 };
 use http_body_util::BodyExt;
 use kernoid_config::{Blob, Http};
@@ -337,4 +337,39 @@ async fn browser_called_protocol_endpoints_allow_cross_origin_requests() {
         .unwrap();
     let (_, headers, _) = send(preflight).await;
     assert!(headers.get("access-control-allow-origin").is_none());
+}
+
+async fn ask(app: &Router, method: &str, path: &str, tag: Option<&str>) -> (StatusCode, HeaderMap, String) {
+    let request = Request::builder().method(method).uri(path);
+    let request = tag.map_or(Request::builder().method(method).uri(path), |tag| request.header("if-none-match", tag));
+    let response = app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+    let (status, headers) = (response.status(), response.headers().clone());
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[tokio::test]
+async fn the_root_leads_to_the_web_app_unless_the_program_has_it() {
+    let app = router(state(), Router::new(), &Http::default());
+    for method in ["GET", "HEAD"] {
+        let (status, headers, _) = ask(&app, method, "/", None).await;
+        assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::SEE_OTHER, "/app/"), "{method}");
+    }
+    let (status, headers, _) = ask(&app, "POST", "/", None).await;
+    assert_eq!((status, headers["allow"].to_str().unwrap()), (StatusCode::METHOD_NOT_ALLOWED, "GET,HEAD"));
+
+    // In either of the two inputs; everything else stays where it was.
+    let home = || Router::new().route("/", axum::routing::get(|| async { "the program" }));
+    for (quick, transfers) in [(home(), Router::new()), (Router::new(), home())] {
+        let app = router_with(state(), quick, transfers, &Http::default());
+        assert_eq!(ask(&app, "GET", "/", None).await.2, "the program");
+        assert_eq!(ask(&app, "GET", "/healthz", None).await.2, "ok");
+        let (status, _, body) = ask(&app, "GET", "/nowhere", None).await;
+        assert_eq!((status, body), unrouted());
+    }
+    // A program with pages of its own below `/` and none for it.
+    let pages = Router::new().route("/{page}", axum::routing::get(|| async { "a page" }));
+    let app = router(state(), pages, &Http::default());
+    assert_eq!(ask(&app, "GET", "/", None).await.1["location"], "/app/");
+    assert_eq!(ask(&app, "GET", "/concerts", None).await.2, "a page");
 }

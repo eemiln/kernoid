@@ -92,7 +92,8 @@ use std::{future::Future, sync::Arc, time::Duration};
 use axum::{
     Json, Router,
     extract::State,
-    http::{Method, StatusCode, header},
+    http::{Method, StatusCode, Uri, header},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use kernoid_accounts::{DnsResolver, Identity};
@@ -670,6 +671,14 @@ pub fn router(state: AppState, modules: Router, http: &Http) -> Router {
     router_with(state, modules, Router::new(), http)
 }
 
+/// Where `/` leads, unless the program has a route for it: kernoid's web app.
+async fn root(method: Method) -> Response {
+    match method {
+        Method::GET | Method::HEAD => Redirect::to("/app/").into_response(),
+        _ => (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "GET,HEAD")]).into_response(),
+    }
+}
+
 /// As [`router`], with a second input: routes for `transfers`, which take large bodies or long. They have every layer
 /// of the others but the bound of a body and of the time – those the program sets –; requests without credentials
 /// keep both bounds, so that nobody unknown sends more than elsewhere (`limits::unknown_transfers`).
@@ -781,7 +790,6 @@ pub fn router_with(state: AppState, modules: Router, transfers: Router, http: &H
         .route("/graphql", post(graphql::handler).with_state((state, graphql::schema())).layer(idempotent))
         .nest_service("/login", login_ui::routes(http.login_ui.as_deref()))
         .nest_service("/app", login_ui::app_routes(http.web_app.as_deref()))
-        .route("/", axum::routing::get(|| async { axum::response::Redirect::to("/app/") }))
         .merge(modules)
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT))
         .merge(mail)
@@ -800,7 +808,12 @@ pub fn router_with(state: AppState, modules: Router, transfers: Router, http: &H
         ),
         _ => app,
     };
-    app.fallback(problem::not_found)
+    // Not a route: one of the program's for `/` would be a second, which axum refuses.
+    let unknown = async |uri: Uri, method: Method| match uri.path() {
+        "/" => root(method).await,
+        _ => problem::not_found().await.into_response(),
+    };
+    app.fallback(unknown)
         .layer(axum::middleware::from_fn_with_state(anonymous, limits::anonymous))
         .layer(axum::middleware::from_fn(metrics::layer))
         .layer(axum::middleware::from_fn_with_state(listener, forwarded::layer))
