@@ -31,7 +31,6 @@ jni = "how Android's Kotlin calls the Rust library: a description of a foreign i
 js-sys = "what JavaScript offers in a web page, part of wasm-bindgen: a description of a foreign interface"
 k8s-openapi = "the types of Kubernetes, generated from its description, which kube takes"
 kube = "the client and the controller of the Kubernetes operator, beyond 2000 lines"
-libc = "termios, for a password typed without echo: a description of a foreign interface"
 libfuzzer-sys = "libFuzzer, as cargo-fuzz runs it; only for the fuzz targets"
 log = "what the ecosystem has agreed on for logging: libraries that write to it reach kernoid's logger"
 ml-dsa = "ML-DSA-65, the post-quantum half of a space's signatures: cryptography is never our own"

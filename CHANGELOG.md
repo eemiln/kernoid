@@ -100,6 +100,7 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ### Fixed
 
+- The terminal app shows what is typed again after a password was broken off with Ctrl+C.
 - **kernoid-relay:** `node::InProcess` panicked on a thread that belonged to no tokio runtime (`there is no reactor
   running`). It works on every thread but a runtime's own workers now, as documented.
 - Apps: styles, addresses and file names of a mail that are made to be slow to read no longer hold the app up, and nothing

@@ -45,10 +45,14 @@ toml = { version = "1.1.6", default-features = false, features = ["parse", "serd
 kernoid-codec = { version = "0.11.0", path = "../kit/codec", features = ["base64"] }
 kernoid-crypt = { version = "0.11.0", path = "../kit/crypt", features = ["openpgp"] }
 
-# The terminal's echo and the console (`src/system.rs`): termios through libc, the console through windows-sys (both
-# MIT OR Apache-2.0).
+# The terminal's echo and the console (`src/system.rs`): termios through rustix (Apache-2.0 WITH LLVM-exception OR
+# Apache-2.0 OR MIT), the console through windows-sys (MIT OR Apache-2.0).
 [target.'cfg(unix)'.dependencies]
-libc = "0.2.191"
+rustix = { version = "1.1.5", default-features = false, features = ["process", "std", "termios"] }
+
+# A terminal for the tests of the echo.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1.5", default-features = false, features = ["pty"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console"] }
@@ -59,7 +63,8 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Syste
 opt-level = 2
 
 [lints.rust]
-# Denied, not forbidden: `src/system.rs` alone allows it, for the C interfaces of termios and Windows.
+# Denied, not forbidden: `src/system.rs` alone allows it, for the console of Windows; on every other system `src/lib.rs`
+# forbids it.
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 
