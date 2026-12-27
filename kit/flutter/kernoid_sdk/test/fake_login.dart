@@ -60,6 +60,9 @@ class FakeLogin {
   bool ended = false;
   String endsWith = 'invalid_grant';
   bool offline = false;
+
+  /// Whether the server says that its callbacks name the issuer (RFC 9207); null: it says nothing.
+  bool? namesIssuer = true;
   int refreshes = 0;
   int expiresIn = 3600;
   final List<String> revoked = [];
@@ -90,6 +93,7 @@ class FakeLogin {
           'end_session_endpoint': '$issuer/end_session',
           'revocation_endpoint': '$issuer/revoke',
           'jwks_uri': '$issuer/keys',
+          'authorization_response_iss_parameter_supported': ?namesIssuer,
         });
       case '/keys':
         return json({'keys': keys});

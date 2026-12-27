@@ -148,7 +148,7 @@ void main() {
       system.browser = (_) => null;
       expect(await login.login(), isFalse);
       system.browser = (url) =>
-          Uri.parse('org.example.app:/login?error=access_denied&state=${url.queryParameters['state']}');
+          Uri.parse('org.example.app:/login?error=access_denied&iss=$issuer&state=${url.queryParameters['state']}');
       await expectLater(login.login(), throwsA(isA<OidcException>().having((e) => e.error, 'error', 'access_denied')));
       expect(login.loggedIn, isFalse);
     });

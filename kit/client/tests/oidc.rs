@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Renewing a login: only a server that says so ends it.
+//! Renewing a login: only a server that says so ends it; finishing one: only with the answer to it.
 
 #[allow(dead_code, reason = "the server's helpers serve other tests too")]
 mod support;
 
 use kernoid_client::{
     Error, Options,
-    oidc::{Tokens, refresh},
+    oidc::{APP_REDIRECT_URI, Tokens, begin, finish, refresh},
 };
 use serde_json::json;
 use support::{Answer, Server};
@@ -39,4 +39,59 @@ async fn only_an_invalid_grant_ends_a_login() {
     assert!(matches!(ask("problem").await, Error::Status(503, Some(detail)) if detail == "try again"));
     assert!(matches!(ask("proxy").await, Error::Status(502, None)));
     assert!(matches!(ask("client").await, Error::Method { kind, .. } if kind == "invalid_client"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_ends_only_with_its_own_answer() {
+    for names_issuer in [Some(true), Some(false), None] {
+        let server = Server::start(move |request| {
+            let origin = format!("http://{}", request.header("host").unwrap());
+            let body = match request.path.as_str() {
+                "/.well-known/openid-configuration" => {
+                    let mut document = json!({
+                        "issuer": origin,
+                        "authorization_endpoint": format!("{origin}/authorize"),
+                        "token_endpoint": format!("{origin}/token"),
+                        "kernoid_apps_client_id": "apps",
+                    });
+                    if let Some(names_issuer) = names_issuer {
+                        document["authorization_response_iss_parameter_supported"] = names_issuer.into();
+                    }
+                    document
+                }
+                _ => json!({ "access_token": "a", "expires_in": 60 }),
+            };
+            Answer { status: 200, headers: Vec::new(), body: body.to_string().into_bytes() }
+        });
+        let options = Options::default();
+        let login = begin(&server.origin, APP_REDIRECT_URI, None, &options).await.unwrap();
+        let state = url::Url::parse(&login.url)
+            .unwrap()
+            .query_pairs()
+            .find(|(name, _)| name == "state")
+            .unwrap()
+            .1
+            .into_owned();
+        let whole = format!("{APP_REDIRECT_URI}?code=c&state={state}&iss={}", server.origin);
+        assert_eq!(finish(&login, &whole, &options).await.unwrap().access_token, "a");
+
+        let refused = async |callback: String| match finish(&login, &callback, &options).await {
+            Err(Error::Protocol(message)) => message,
+            other => panic!("{callback}: {other:?}"),
+        };
+        let other = format!("{APP_REDIRECT_URI}?code=c&state={state}&iss=https://other.example");
+        assert!(refused(other).await.contains("another server"));
+        for twice in ["code=d", &format!("state={state}"), &format!("iss={}", server.origin)] {
+            assert!(refused(format!("{whole}&{twice}")).await.contains("twice"), "{twice}");
+        }
+        for without in ["code=c", "error=access_denied"] {
+            let callback = format!("{APP_REDIRECT_URI}?{without}&state={state}");
+            if names_issuer == Some(true) {
+                assert!(refused(callback).await.contains("without saying"));
+            } else {
+                let answer = finish(&login, &callback, &options).await;
+                assert_eq!(answer.is_ok(), without == "code=c", "{answer:?}");
+            }
+        }
+    }
 }

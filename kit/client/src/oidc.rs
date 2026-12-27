@@ -31,6 +31,8 @@ pub const APP_REDIRECT_URI: &str = "dev.kernoid.kernoid:/oauth";
 pub struct Login {
     pub url: String,
     issuer: String,
+    /// The server names itself in every callback (RFC 9207, 2.3).
+    names_issuer: bool,
     token_endpoint: String,
     revocation_endpoint: Option<String>,
     client_id: String,
@@ -135,11 +137,14 @@ struct Discovery {
     kernoid_apps_client_id: Option<String>,
     #[serde(default)]
     device_authorization_endpoint: Option<String>,
+    #[serde(default)]
+    authorization_response_iss_parameter_supported: bool,
 }
 
 /// The endpoints of a server's discovery document, on the origin asked.
 struct Endpoints {
     issuer: String,
+    names_issuer: bool,
     client_id: String,
     authorization_endpoint: String,
     token_endpoint: String,
@@ -179,6 +184,7 @@ async fn discover(origin: &str, options: &Options) -> Result<Endpoints> {
         revocation_endpoint: discovery.revocation_endpoint.as_deref().map(here).transpose()?,
         device_authorization_endpoint: discovery.device_authorization_endpoint.as_deref().map(here).transpose()?,
         issuer: discovery.issuer,
+        names_issuer: discovery.authorization_response_iss_parameter_supported,
         client_id,
     })
 }
@@ -219,8 +225,9 @@ fn origin_of(server: &str) -> Result<String> {
 /// loopback address); `login_hint` fills in the address on the login page.
 pub async fn begin(server: &str, redirect_uri: &str, login_hint: Option<&str>, options: &Options) -> Result<Login> {
     let origin = origin_of(server)?;
-    let Endpoints { issuer, client_id, authorization_endpoint, token_endpoint, revocation_endpoint, .. } =
-        discover(&origin, options).await?;
+    let Endpoints {
+        issuer, names_issuer, client_id, authorization_endpoint, token_endpoint, revocation_endpoint, ..
+    } = discover(&origin, options).await?;
     let verifier = pkce::verifier().map_err(no_randomness)?;
     let state = secret::token_of(16).map_err(no_randomness)?;
     let challenge = pkce::challenge(&verifier);
@@ -242,6 +249,7 @@ pub async fn begin(server: &str, redirect_uri: &str, login_hint: Option<&str>, o
     Ok(Login {
         url: url.into(),
         issuer,
+        names_issuer,
         token_endpoint,
         revocation_endpoint,
         client_id,
@@ -251,18 +259,28 @@ pub async fn begin(server: &str, redirect_uri: &str, login_hint: Option<&str>, o
     })
 }
 
-/// Finishes a login with the URL the browser was sent back to: checks `state` and `iss` (RFC 9207), and exchanges
-/// the code for tokens.
+/// Finishes a login with the URL the browser was sent back to: checks `state` and `iss` (RFC 9207) – which has to be
+/// there if the server says that it is –, and exchanges the code for tokens. A parameter given twice is refused
+/// (RFC 6749, 3.1).
 pub async fn finish(login: &Login, callback: &str, options: &Options) -> Result<Tokens> {
     let url = url::Url::parse(callback).map_err(|_| Error::Protocol("not the URL of a login".into()))?;
-    let params: std::collections::HashMap<String, String> = url.query_pairs().into_owned().collect();
+    let mut params = std::collections::HashMap::new();
+    for (name, value) in url.query_pairs().into_owned() {
+        if params.insert(name, value).is_some() {
+            return Err(Error::Protocol("the login came back with a parameter twice".into()));
+        }
+    }
     if params.get("state") != Some(&login.state) {
         return Err(Error::Protocol("the login came back for another request".into()));
     }
-    if let Some(iss) = params.get("iss")
-        && iss != &login.issuer
-    {
-        return Err(Error::Protocol("the login came back from another server".into()));
+    match params.get("iss") {
+        Some(iss) if iss != &login.issuer => {
+            return Err(Error::Protocol("the login came back from another server".into()));
+        }
+        None if login.names_issuer => {
+            return Err(Error::Protocol("the login came back without saying from which server".into()));
+        }
+        _ => {}
     }
     if let Some(error) = params.get("error") {
         let description = params.get("error_description").cloned();

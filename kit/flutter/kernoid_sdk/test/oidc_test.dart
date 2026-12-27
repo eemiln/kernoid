@@ -84,9 +84,39 @@ void main() {
     await expectLater(client.handleCallback(but({'error': 'access_denied'}), request), oidcError('access_denied'));
     final other = await client.authorizationRequest(redirectUri: redirect);
     await expectLater(
-      client.handleCallback(callback.replace(queryParameters: {'code': 'c', 'state': other.state}), other),
+      client.handleCallback(
+        callback.replace(queryParameters: {'code': 'c', 'state': other.state, 'iss': issuer}),
+        other,
+      ),
       oidcError('invalid_grant', 'not valid'),
     );
+  });
+
+  test('refuses a callback without the issuer where the server says it names it (RFC 9207, 2.4)', () async {
+    for (final said in [true, false, null]) {
+      final kernoid = FakeLogin()..namesIssuer = said;
+      final client = OidcClient(issuer: Uri.parse(issuer), clientId: 'app', httpClient: kernoid.client);
+      final request = await client.authorizationRequest(redirectUri: redirect);
+      final callback = kernoid.accept(request.url);
+      final without = callback.replace(queryParameters: {...callback.queryParameters}..remove('iss'));
+      if (said == true) {
+        await expectLater(client.handleCallback(without, request), oidcError('invalid_issuer'));
+        final declined = without.replace(queryParameters: {'error': 'access_denied', 'state': request.state});
+        await expectLater(client.handleCallback(declined, request), oidcError('invalid_issuer'));
+      } else {
+        expect((await client.handleCallback(without, request)).claims.sub, 'account-1');
+      }
+    }
+  });
+
+  test('refuses a callback with a parameter given twice (RFC 6749, 3.1)', () async {
+    final request = await client.authorizationRequest(redirectUri: redirect);
+    final callback = kernoid.accept(request.url);
+    for (final name in callback.queryParameters.keys) {
+      final twice = Uri.parse('$callback&$name=${Uri.encodeQueryComponent(callback.queryParameters[name]!)}');
+      await expectLater(client.handleCallback(twice, request), oidcError('invalid_request'), reason: name);
+    }
+    await expectLater(client.handleCallback(Uri.parse('$callback&x=%FF'), request), oidcError('invalid_request'));
   });
 
   test('refuses signatures that do not verify', () async {
