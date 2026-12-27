@@ -87,21 +87,37 @@ const _formatting = {
 /// What an open element's end is looked for within: an end tag in a cell does not end the table around it.
 const _boundaries = {'table', 'td', 'th', 'caption'};
 
-/// The tree of `html`: the content of its body, without anything that runs or loads by itself.
-HtmlElement readHtml(String html) => _Reader(html).read();
+/// As much of a mail is drawn; a long newsletter has a third of it. All of it is laid out at once, and more would keep
+/// the app from answering meanwhile.
+const maxNodes = 10000;
+const maxText = 200000;
+
+/// The tree of a mail.
+class HtmlTree extends HtmlElement {
+  HtmlTree() : super('body');
+
+  /// The mail has more than was to be read; what is here ends somewhere.
+  bool isCut = false;
+}
+
+/// The tree of `html`: the content of its body, without anything that runs or loads by itself. It is read up to
+/// `nodes` elements and pieces of text and `text` characters.
+HtmlTree readHtml(String html, {int? nodes, int? text}) => _Reader(html, nodes, text).read();
 
 class _Reader {
-  _Reader(this.html);
+  _Reader(this.html, this._nodesLeft, this._textLeft);
 
   final String html;
+  int? _nodesLeft;
+  int? _textLeft;
   int _at = 0;
 
-  final _root = HtmlElement('body');
+  final _root = HtmlTree();
   late final _open = <HtmlElement>[_root];
 
-  HtmlElement read() {
+  HtmlTree read() {
     final length = html.length;
-    while (_at < length) {
+    while (_at < length && !_root.isCut) {
       final tag = html.indexOf('<', _at);
       if (tag < 0) {
         _text(html.substring(_at));
@@ -112,6 +128,22 @@ class _Reader {
       _markup();
     }
     return _root;
+  }
+
+  void _add(HtmlNode node) {
+    if (node is HtmlText && node.text.trim().isEmpty) {
+      // The white space between tags costs next to nothing – unless it is all there is.
+      _count(text: node.text.length);
+    } else {
+      _count(nodes: 1, text: node is HtmlText ? node.text.length : 0);
+    }
+    if (!_root.isCut) _top.children.add(node);
+  }
+
+  void _count({int nodes = 0, int text = 0}) {
+    if (_nodesLeft case final left?) _nodesLeft = left - nodes;
+    if (_textLeft case final left?) _textLeft = left - text;
+    if ((_nodesLeft ?? 0) < 0 || (_textLeft ?? 0) < 0) _root.isCut = true;
   }
 
   /// What begins with `<`: a tag, a comment – or the character itself.
@@ -209,7 +241,8 @@ class _Reader {
     if (_raw.contains(name)) {
       final content = _rawText(name);
       if (name == 'textarea' || name == 'xmp') {
-        _top.children.add(HtmlElement('pre')..children.add(HtmlText(content)));
+        _count(text: content.length);
+        _add(HtmlElement('pre')..children.add(HtmlText(content)));
       }
       return;
     }
@@ -219,7 +252,7 @@ class _Reader {
     }
     _makeRoom(name);
     final element = HtmlElement(name, attributes);
-    _top.children.add(element);
+    _add(element);
     if (_void.contains(name)) return;
     if (_open.length < maxDepth) _open.add(element);
   }
@@ -255,7 +288,7 @@ class _Reader {
 
   void _endTag(String name) {
     if (name == 'br') {
-      _top.children.add(HtmlElement('br'));
+      _add(HtmlElement('br'));
       return;
     }
     final isTable = const {'table', 'tr', 'td', 'th', 'tbody', 'thead', 'tfoot', 'caption'}.contains(name);
@@ -274,7 +307,7 @@ class _Reader {
     // No more than a few: `<p><b><p><b>…` would otherwise grow without end.
     for (final element in going.skip(going.length > 4 ? going.length - 4 : 0)) {
       final again = HtmlElement(element.name, element.attributes);
-      _top.children.add(again);
+      _add(again);
       if (_open.length < maxDepth) _open.add(again);
     }
   }
@@ -324,7 +357,7 @@ class _Reader {
     _at = html.length;
   }
 
-  void _text(String text) => _top.children.add(HtmlText(decodeCharacters(text)));
+  void _text(String text) => _add(HtmlText(decodeCharacters(text)));
 }
 
 bool _isLetter(int c) => (c | 0x20) >= 0x61 && (c | 0x20) <= 0x7A;

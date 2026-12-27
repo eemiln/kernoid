@@ -123,6 +123,12 @@ class MailLocalizationsEn extends MailLocalizations {
   String get imagesBlocked => 'Images from the internet are not loaded until you ask for them.';
 
   @override
+  String get pictureTooLarge => 'This image is too large to show.';
+
+  @override
+  String get mailTooLarge => 'This email is too large to show as it was designed. You can read its text.';
+
+  @override
   String get openLink => 'Open this link?';
 
   @override

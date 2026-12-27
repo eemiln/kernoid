@@ -302,6 +302,18 @@ abstract class MailLocalizations {
   /// **'Images from the internet are not loaded until you ask for them.'**
   String get imagesBlocked;
 
+  /// No description provided for @pictureTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This image is too large to show.'**
+  String get pictureTooLarge;
+
+  /// No description provided for @mailTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This email is too large to show as it was designed. You can read its text.'**
+  String get mailTooLarge;
+
   /// No description provided for @openLink.
   ///
   /// In en, this message translates to:

@@ -124,6 +124,12 @@ class MailLocalizationsDe extends MailLocalizations {
   String get imagesBlocked => 'Bilder aus dem Internet werden erst geladen, wenn du es willst.';
 
   @override
+  String get pictureTooLarge => 'Dieses Bild ist zu groß, um es anzuzeigen.';
+
+  @override
+  String get mailTooLarge => 'Diese E-Mail ist zu groß, um sie gestaltet anzuzeigen. Ihren Text kannst du lesen.';
+
+  @override
   String get openLink => 'Diesen Link öffnen?';
 
   @override

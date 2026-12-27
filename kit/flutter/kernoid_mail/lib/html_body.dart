@@ -13,12 +13,15 @@ import 'l10n/mail_text.dart';
 /// the user asks for its images. Files and assets of the device are never shown; a link opens only after the user saw
 /// where it goes.
 class HtmlBody extends StatefulWidget {
-  const HtmlBody({super.key, required this.html, this.onMailto});
+  const HtmlBody({super.key, required this.html, this.onMailto, this.onText});
 
   final String html;
 
   /// A `mailto:` link was followed: write to its address.
   final void Function(String address)? onMailto;
+
+  /// The mail is too large to draw, and its reader wants its text instead.
+  final VoidCallback? onText;
 
   @override
   State<HtmlBody> createState() => _HtmlBodyState();
@@ -26,7 +29,9 @@ class HtmlBody extends StatefulWidget {
 
 class _HtmlBodyState extends State<HtmlBody> {
   bool _remote = false;
-  late HtmlElement _tree = readHtml(widget.html);
+  late HtmlTree _tree = _read();
+
+  HtmlTree _read() => readHtml(widget.html, nodes: maxNodes, text: maxText);
 
   /// Whether the HTML has images from the internet, to offer loading them.
   late bool _hasRemote = hasRemotePictures(_tree);
@@ -37,7 +42,7 @@ class _HtmlBodyState extends State<HtmlBody> {
     if (old.html == widget.html) return;
     // Another mail: what was allowed for the last one does not hold for it.
     _remote = false;
-    _tree = readHtml(widget.html);
+    _tree = _read();
     _hasRemote = hasRemotePictures(_tree);
   }
 
@@ -74,6 +79,22 @@ class _HtmlBodyState extends State<HtmlBody> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (_tree.isCut) {
+      return KCard(
+        child: KListRow(
+          leading: const Icon(KIcons.alignLeft),
+          title: Text(l.mailText.mailTooLarge),
+          trailing: widget.onText == null
+              ? null
+              : KButton(
+                  key: const ValueKey('show-text'),
+                  tone: KTone.quiet,
+                  onPressed: widget.onText,
+                  label: l.mailText.asText,
+                ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

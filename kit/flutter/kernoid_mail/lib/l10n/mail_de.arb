@@ -35,6 +35,8 @@
   "date": "Datum",
   "loadImages": "Bilder laden",
   "imagesBlocked": "Bilder aus dem Internet werden erst geladen, wenn du es willst.",
+  "pictureTooLarge": "Dieses Bild ist zu groß, um es anzuzeigen.",
+  "mailTooLarge": "Diese E-Mail ist zu groß, um sie gestaltet anzuzeigen. Ihren Text kannst du lesen.",
   "openLink": "Diesen Link öffnen?",
   "asText": "Als Text",
   "asHtml": "Formatiert",

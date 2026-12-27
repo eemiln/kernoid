@@ -1176,10 +1176,11 @@ class _EmailViewState extends State<EmailView> {
               if (e.html != null && !_asText)
                 HtmlBody(
                   html: e.html!,
+                  onText: () => setState(() => _asText = true),
                   onMailto: (address) => writeMessage(context, widget.account, to: address),
                 )
               else
-                Text(e.text, style: KText.body(k).copyWith(height: 1.6)),
+                for (final piece in textPieces(e.text)) Text(piece, style: KText.body(k).copyWith(height: 1.6)),
               if (e.attachments.isNotEmpty) ...[
                 Padding(padding: const EdgeInsets.symmetric(vertical: 20), child: const KDivider()),
                 KOverline(l.mailText.attachments, padding: const EdgeInsets.only(bottom: 10)),
@@ -1212,6 +1213,32 @@ class _EmailViewState extends State<EmailView> {
       },
     );
   }
+}
+
+/// `text` in pieces of whole lines – in one, unless it is so long that laying it out at once would take a while: a list
+/// lays out only what is on the screen.
+List<String> textPieces(String text, {int size = 4000}) {
+  if (text.length <= size * 4) return [text];
+  final pieces = <String>[];
+  var start = 0;
+  while (text.length - start > size) {
+    var end = text.lastIndexOf('\n', start + size);
+    var next = end + 1;
+    if (end <= start) {
+      // A line longer than a piece goes on in the next one, after a word if it has any.
+      end = text.lastIndexOf(' ', start + size);
+      next = end + 1;
+    }
+    if (end <= start) {
+      end = start + size;
+      // Not between the two halves of a character.
+      if ((text.codeUnitAt(end) & 0xFC00) == 0xDC00) end--;
+      next = end;
+    }
+    pieces.add(text.substring(start, end));
+    start = next;
+  }
+  return pieces..add(text.substring(start));
 }
 
 /// An attachment: a box with its name and size, saved with the button in it.

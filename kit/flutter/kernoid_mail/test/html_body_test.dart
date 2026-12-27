@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart' show KApp, KThemeMode, KScaffold;
+import 'package:kernoid_mail/html/pictures.dart';
 import 'package:kernoid_mail/html_body.dart';
 
 Widget _app(Widget child) => KApp(
@@ -75,14 +76,13 @@ void main() {
     expect(find.textContaining('Hello', findRichText: true), findsOneWidget);
     expect(find.textContaining('alert', findRichText: true), findsNothing);
     // Only the image inside the message itself.
-    expect(_images(tester).whereType<NetworkImage>(), isEmpty);
-    expect(_images(tester).whereType<FileImage>(), isEmpty);
-    expect(_images(tester).whereType<MemoryImage>(), hasLength(1));
+    expect(_images(tester).single, isA<DataPicture>());
 
     await tester.tap(find.byKey(const ValueKey('load-images')));
     await tester.pump();
-    expect(_images(tester).whereType<NetworkImage>().map((i) => i.url), ['https://tracker.example/pixel.gif']);
-    expect(_images(tester).whereType<FileImage>(), isEmpty);
+    expect(_images(tester).whereType<RemotePicture>().map((i) => '${i.uri}'), ['https://tracker.example/pixel.gif']);
+    expect(_images(tester).whereType<DataPicture>(), hasLength(1));
+    expect(_images(tester), hasLength(2));
     expect(find.byKey(const ValueKey('load-images')), findsNothing);
   });
 
@@ -133,11 +133,11 @@ void main() {
   });
 
   testWidgets('what was allowed for one mail does not hold for the next', (tester) async {
-    Iterable<NetworkImage> loading() => _images(tester).whereType<NetworkImage>();
+    Iterable<RemotePicture> loading() => _images(tester).whereType<RemotePicture>();
     await _show(tester, _mail('<img src="//a.example/1.gif">'));
     await tester.tap(find.byKey(const ValueKey('load-images')));
     await tester.pump();
-    expect(loading().map((image) => image.url), ['https://a.example/1.gif']);
+    expect(loading().map((image) => '${image.uri}'), ['https://a.example/1.gif']);
     await _show(tester, _mail('<img src="https://b.example/2.gif">'));
     expect(loading(), isEmpty);
     expect(find.byKey(const ValueKey('load-images')), findsOneWidget);

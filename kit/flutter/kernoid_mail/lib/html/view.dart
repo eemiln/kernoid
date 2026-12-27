@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Draws the tree of a mail ([readHtml]) as Flutter widgets.
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
+import 'package:kernoid_l10n/l10n/app_localizations.dart';
 import 'package:kernoid_ui/ui.dart';
 
+import '../l10n/mail_text.dart';
 import 'boxes.dart';
+import 'pictures.dart';
 import 'reader.dart';
 import 'style.dart';
 
@@ -25,6 +27,13 @@ class HtmlView extends StatefulWidget {
 
 class _HtmlViewState extends State<HtmlView> {
   final _links = <String, TapGestureRecognizer>{};
+  var _room = PictureRoom();
+
+  @override
+  void didUpdateWidget(HtmlView old) {
+    super.didUpdateWidget(old);
+    if (old.tree != widget.tree) _room = PictureRoom();
+  }
 
   @override
   void dispose() {
@@ -646,7 +655,12 @@ class _Drawing {
       excludeFromSemantics: alt.isEmpty,
       loadingBuilder: (context, child, progress) =>
           progress == null ? child : const Padding(padding: EdgeInsets.all(8), child: KSpinner(size: 18)),
-      errorBuilder: (context, error, stack) => instead(),
+      errorBuilder: (context, error, stack) => error is PictureTooLarge && alt.isEmpty && !isDot
+          ? Text(
+              AppLocalizations.of(context).mailText.pictureTooLarge,
+              style: look.drawn.copyWith(fontStyle: FontStyle.italic),
+            )
+          : instead(),
     );
     if (pixels != null && height != null && pixels > 0) {
       // Where there is less room than it says, a picture keeps its shape.
@@ -665,21 +679,10 @@ class _Drawing {
   ImageProvider? _source(HtmlElement element) {
     final source = element.attributes['src']?.trim() ?? '';
     if (source.length > 5 && source.substring(0, 5).toLowerCase() == 'data:') {
-      final bytes = _data(source);
-      return bytes == null ? null : MemoryImage(bytes);
+      return DataPicture.of(source, state._room);
     }
     final uri = remote ? remotePicture(element) : null;
-    return uri == null ? null : NetworkImage('$uri');
-  }
-
-  static Uint8List? _data(String source) {
-    try {
-      final data = UriData.parse(source.replaceAll(RegExp(r'\s'), ''));
-      final type = data.mimeType.toLowerCase();
-      return type.startsWith('image/') && !type.contains('svg') ? data.contentAsBytes() : null;
-    } on FormatException {
-      return null;
-    }
+    return uri == null ? null : RemotePicture(uri, state._room);
   }
 
   /// What `title` says, on one line and in short: it is shown on top of the app.

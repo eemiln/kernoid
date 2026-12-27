@@ -70,6 +70,8 @@
   "date": "Date",
   "loadImages": "Load images",
   "imagesBlocked": "Images from the internet are not loaded until you ask for them.",
+  "pictureTooLarge": "This image is too large to show.",
+  "mailTooLarge": "This email is too large to show as it was designed. You can read its text.",
   "openLink": "Open this link?",
   "asText": "As text",
   "asHtml": "Formatted",
