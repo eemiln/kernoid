@@ -2,9 +2,9 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import 'package:kernoid_bridge/kernoid_bridge.dart';
+import 'package:kernoid_shell/pages/login.dart';
 
 import 'space_vault.dart';
 
@@ -25,13 +25,7 @@ abstract final class DocumentsProvider {
   /// Signs in once more in the system's browser – at the server and with the address of [account] – and hands that
   /// login to the provider. The browser's session at kernoid usually makes it one tap.
   static Future<void> enable(Kernoid account) async {
-    final login = await Kernoid.beginLogin(
-      server: account.server,
-      redirectUri: 'dev.kernoid.kernoid:/oauth',
-      address: account.username,
-    );
-    final callback = await FlutterWebAuth2.authenticate(url: login.url, callbackUrlScheme: 'dev.kernoid.kernoid');
-    final shell = await Kernoid.finishLogin(login: login, callback: callback);
+    final shell = await signInWithBrowser(account.server, account.username);
     await handVaultsToShell(account, shell);
     final kept = shell.keptLogin();
     // Its renewal in this process stops here: from now on the provider alone renews this login.

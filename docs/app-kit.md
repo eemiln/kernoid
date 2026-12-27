@@ -12,7 +12,8 @@ this page shows how an app is built from the packages.
 
 For an app of your own that only works with people's data there is the [Flutter SDK]({{ '/flutter/' | relative_url }}),
 `kernoid_sdk`: Dart alone, from pub.dev. The kit is for apps that take over whole features of kernoid's app, with its
-design, end-to-end encryption and Rust core; its packages come from git, at a release's tag. Neither needs the other.
+design, end-to-end encryption and Rust core; its packages come from git, at a release's tag. Of the SDK the kit
+takes the login window alone.
 
 ## Packages
 

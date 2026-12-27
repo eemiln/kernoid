@@ -14,7 +14,7 @@ The Flutter packages kernoid's apps are made of ([KPR 0008](../../kpr/0008-suite
 | `kernoid_credentials` | digital credentials on the device (KPR 0022, 11): received from an issuer's offer, kept sealed, shown to a verifier – works without an account; `CredentialsFeature(accessAnchors: …)` names the verifiers it answers |
 
 `kernoid_sdk` is none of them: it is the [Flutter SDK](https://kernoid.dev/flutter/) for apps by others, on pub.dev – Dart
-alone, without the bridge –, and the kit does not use it.
+alone, without the bridge. The kit takes nothing of it but its login window (`browser_login.dart`), in `kernoid_shell`.
 
 An app is a list of features:
 

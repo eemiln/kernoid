@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # kernoid's SDK for Flutter, on pub.dev: Dart alone, with a little platform code for the login's browser window and the
-# system's key store – no Rust, no native library. Unlike the other packages here it is not part of the app kit, and
-# they do not use it. A published package names ranges; none of the versions was younger than two weeks when taken.
+# system's key store – no Rust, no native library. Unlike the other packages here it is not part of the app kit;
+# they use its login window alone (lib/browser_login.dart). A published package names ranges; none of the versions was younger than two weeks when taken.
 name: kernoid_sdk
 description: "Build apps on kernoid, the free core for email, identity and storage: login, mail, calendars, contacts, files and tasks over JMAP, kept in step."
 version: 0.11.0

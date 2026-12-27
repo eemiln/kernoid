@@ -41,6 +41,10 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 - A build of kernoid without the login UI or the web app shows a warning of Cargo.
 - `release.yml` logs in to crates.io once more, between the crates `kernoid-server` builds on and the server: one token no
   longer has to last for both.
+- **The apps log in through the SDK's login window** (`BrowserLogin`) in place of `flutter_web_auth_2`. An app on the kit
+  names `kernoid_sdk` in its `dependency_overrides`, too, and takes `com.linusu.flutter_web_auth_2.CallbackActivity` out
+  of its Android manifest; one whose application id is not `dev.kernoid.kernoid` declares
+  `dev.kernoid.sdk.CallbackActivity` there with the scheme `dev.kernoid.kernoid`.
 
 ## [0.11.0] – 2026-12-26
 

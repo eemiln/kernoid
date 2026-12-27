@@ -2,9 +2,9 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import 'package:kernoid_bridge/kernoid_bridge.dart';
+import 'package:kernoid_shell/pages/login.dart';
 
 import 'space_vault.dart';
 
@@ -27,13 +27,7 @@ class FileProvider {
   /// Signs in once more at the account's server, in the browser, for the extension: what to keep for it. The account
   /// made for it is let go at once, so that this process never renews that login.
   static Future<String> login(Kernoid account) async {
-    final login = await Kernoid.beginLogin(
-      server: account.server,
-      redirectUri: 'dev.kernoid.kernoid:/oauth',
-      address: account.username,
-    );
-    final callback = await FlutterWebAuth2.authenticate(url: login.url, callbackUrlScheme: 'dev.kernoid.kernoid');
-    final shell = await Kernoid.finishLogin(login: login, callback: callback);
+    final shell = await signInWithBrowser(account.server, account.username);
     if (shell.username.toLowerCase() != account.username.toLowerCase()) {
       // Another account was signed in with in the browser: its stores are not the ones shown.
       final other = shell.username;
