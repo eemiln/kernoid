@@ -9,8 +9,10 @@
 
 use std::path::PathBuf;
 
+use zeroize::Zeroizing;
+
 /// Asks for a password on the terminal and reads it without showing it.
-pub fn read_hidden(prompt: &str) -> Result<String, String> {
+pub fn read_hidden(prompt: &str) -> Result<Zeroizing<String>, String> {
     terminal::read_hidden(prompt).map_err(|error| format!("reading the password: {error}"))
 }
 
@@ -25,7 +27,7 @@ mod terminal {
         ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
     };
 
-    pub fn read_hidden(prompt: &str) -> std::io::Result<String> {
+    pub fn read_hidden(prompt: &str) -> std::io::Result<zeroize::Zeroizing<String>> {
         // SAFETY: asks for the process's input handle, nothing else.
         let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
         let mut mode = 0;
@@ -39,23 +41,20 @@ mod terminal {
         if unsafe { SetConsoleMode(input, mode & !ENABLE_ECHO_INPUT) } == 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let mut line = String::new();
+        let mut line = zeroize::Zeroizing::new(String::new());
         let read = std::io::stdin().read_line(&mut line);
         // SAFETY: as above, with the mode read at the start.
         unsafe { SetConsoleMode(input, mode) };
         eprintln!();
         read?;
-        Ok(super::without_newline(line))
+        Ok(super::without_newline(&line).to_owned().into())
     }
 }
 
 /// A line read, without its line end.
 #[cfg(windows)]
-fn without_newline(mut line: String) -> String {
-    while line.ends_with(['\n', '\r']) {
-        line.pop();
-    }
-    line
+fn without_newline(line: &str) -> &str {
+    line.trim_end_matches(['\n', '\r'])
 }
 
 /// The user's download directory, if the system names one.
@@ -110,7 +109,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn line_ends() {
-        assert_eq!(without_newline("secret\r\n".into()), "secret");
-        assert_eq!(without_newline("se cret\n".into()), "se cret");
+        assert_eq!(without_newline("secret\r\n"), "secret");
+        assert_eq!(without_newline("se cret\n"), "se cret");
     }
 }

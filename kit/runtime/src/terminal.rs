@@ -2,13 +2,19 @@
 //! Asking for a password on the terminal without showing what is typed (feature `terminal`, on Unix): [`read_hidden`].
 //!
 //! The echo is back on afterwards whatever happens to the question: an error, a panic, or Ctrl+C – which ends the
-//! program, but only once the terminal is as it was. A signal another program sends (`kill`) is not waited for.
+//! program, but only once the terminal is as it was.
+//!
+//! Except for a signal another program sends (SIGTERM, SIGHUP) that ends the program while it asks: the echo stays off, as
+//! nothing of the program runs any more. Only a signal handler could turn it on, and to install one in safe Rust replaces
+//! what the signal does for as long as the program runs – that is the program's to decide. One with handlers of its own
+//! turns the echo on in them: with the terminal's settings, read before it asks.
 
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result, Write};
 
 use rustix::process::{Signal, getpid, kill_process};
 use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr};
+use zeroize::Zeroizing;
 
 /// What a special character is set to so that no key is it (`_POSIX_VDISABLE`).
 const NO_KEY: u8 = if cfg!(any(target_os = "linux", target_os = "android")) { 0 } else { 0xff };
@@ -16,17 +22,16 @@ const NO_KEY: u8 = if cfg!(any(target_os = "linux", target_os = "android")) { 0 
 /// What came of asking.
 #[derive(Debug, PartialEq)]
 enum Typed {
-    Line(String),
+    Line(Zeroizing<String>),
     /// Ctrl+C or Ctrl+\, whose signal is still to be sent.
     Stopped(Signal),
 }
 
 /// Shows `prompt`, reads a line and does not show what is typed. It asks the terminal itself (`/dev/tty`), also when the
-/// standard streams lead elsewhere; without a terminal it fails.
-pub fn read_hidden(prompt: &str) -> Result<String> {
-    // The terminal itself, also when the standard streams are redirected.
-    let tty = File::options().read(true).write(true).open("/dev/tty")?;
-    match ask(&tty, prompt)? {
+/// standard streams lead elsewhere; without a terminal it fails, and says so. What was typed is overwritten in memory: here
+/// before it returns, the password itself when the caller drops it.
+pub fn read_hidden(prompt: &str) -> Result<Zeroizing<String>> {
+    match ask(&terminal("/dev/tty")?, prompt)? {
         Typed::Line(line) => Ok(line),
         Typed::Stopped(signal) => {
             // Now that the echo is on again, what the key does otherwise: it ends the program.
@@ -34,6 +39,12 @@ pub fn read_hidden(prompt: &str) -> Result<String> {
             Err(Error::new(ErrorKind::Interrupted, "interrupted"))
         }
     }
+}
+
+/// The terminal at `path`, to read and to write.
+fn terminal(path: &str) -> Result<File> {
+    let open = File::options().read(true).write(true).open(path);
+    open.map_err(|error| Error::new(error.kind(), format!("no terminal to ask on ({path}: {error})")))
 }
 
 /// The terminal with its echo off; as it was before when dropped, also when reading fails or panics.
@@ -83,14 +94,14 @@ fn ask(mut tty: &File, prompt: &str) -> Result<Typed> {
     let hidden = Hidden::new(tty)?;
     tty.write_all(prompt.as_bytes())?;
     tty.flush()?;
-    let (mut line, mut piece) = (Vec::new(), [0; 1024]);
+    let (mut line, mut piece) = (Zeroizing::new(Vec::new()), Zeroizing::new([0; 1024]));
     // The terminal hands out one line at a time.
     loop {
-        let read = match tty.read(&mut piece) {
+        let read = match tty.read(&mut *piece) {
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             read => read?,
         };
-        line.extend_from_slice(&piece[..read]);
+        append(&mut line, &piece[..read]);
         let Some(&last) = piece[..read].last() else {
             // Ctrl+D shows no newline.
             tty.write_all(b"\n")?;
@@ -104,14 +115,25 @@ fn ask(mut tty: &File, prompt: &str) -> Result<Typed> {
             break;
         }
     }
-    let line = String::from_utf8(line).map_err(|error| Error::new(ErrorKind::InvalidData, error.utf8_error()))?;
-    Ok(Typed::Line(without_newline(line)))
+    let line = std::str::from_utf8(&line).map_err(|error| Error::new(ErrorKind::InvalidData, error))?;
+    Ok(Typed::Line(Zeroizing::new(without_newline(line).to_owned())))
+}
+
+/// Adds `piece` to `line`. Where that needs a larger buffer, the smaller one is overwritten; a `Vec` that grows by itself
+/// leaves its content behind.
+fn append(line: &mut Zeroizing<Vec<u8>>, piece: &[u8]) {
+    let len = line.len() + piece.len();
+    if len > line.capacity() {
+        let mut larger = Zeroizing::new(Vec::with_capacity(len.next_power_of_two().max(4096)));
+        larger.extend_from_slice(line);
+        *line = larger;
+    }
+    line.extend_from_slice(piece);
 }
 
 /// A line read, without its line end.
-fn without_newline(mut line: String) -> String {
-    line.truncate(line.trim_end_matches(['\n', '\r']).len());
-    line
+fn without_newline(line: &str) -> &str {
+    line.trim_end_matches(['\n', '\r'])
 }
 
 #[cfg(test)]
@@ -123,7 +145,7 @@ mod tests {
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     use rustix::termios::{LocalModes, SpecialCodeIndex, tcgetattr};
 
-    use super::{Typed, ask, without_newline};
+    use super::{Typed, append, ask, terminal, without_newline};
 
     /// What `ask` makes of `keys` typed at its prompt, and what the terminal showed.
     fn typed(keys: &[u8]) -> (std::io::Result<Typed>, Vec<u8>) {
@@ -169,7 +191,7 @@ mod tests {
     #[test]
     fn a_line_is_read_and_not_shown() {
         let (read, shown) = typed("gehe\u{7f}im\n".as_bytes());
-        assert_eq!(read.unwrap(), Typed::Line("gehim".into()));
+        assert_eq!(read.unwrap(), Typed::Line("gehim".to_owned().into()));
         assert_eq!(String::from_utf8(shown).unwrap(), "Password: \r\nafter");
     }
 
@@ -177,7 +199,7 @@ mod tests {
     fn a_long_line_is_read_whole() {
         // Below what a terminal takes in one line (macOS 1024).
         let long = "x".repeat(1000);
-        assert_eq!(typed(format!("{long}\n").as_bytes()).0.unwrap(), Typed::Line(long));
+        assert_eq!(typed(format!("{long}\n").as_bytes()).0.unwrap(), Typed::Line(long.into()));
     }
 
     #[test]
@@ -197,13 +219,30 @@ mod tests {
     #[test]
     fn ctrl_d_is_an_empty_line() {
         let (read, shown) = typed(&[4]);
-        assert_eq!(read.unwrap(), Typed::Line(String::new()));
+        assert_eq!(read.unwrap(), Typed::Line(String::new().into()));
         assert_eq!(String::from_utf8(shown).unwrap(), "Password: \r\nafter");
     }
 
     #[test]
     fn line_ends() {
-        assert_eq!(without_newline("secret\r\n".into()), "secret");
-        assert_eq!(without_newline("se cret\n".into()), "se cret");
+        assert_eq!(without_newline("secret\r\n"), "secret");
+        assert_eq!(without_newline("se cret\n"), "se cret");
+    }
+
+    #[test]
+    fn a_line_in_pieces_is_whole() {
+        let mut line = Vec::new().into();
+        let pieces: Vec<Vec<u8>> = (0..9).map(|n| vec![b'a' + n; 1024]).collect();
+        for piece in &pieces {
+            append(&mut line, piece);
+        }
+        assert_eq!(*line, pieces.concat());
+    }
+
+    #[test]
+    fn no_terminal() {
+        let error = terminal("/dev/no such terminal").unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::NotFound);
+        assert!(error.to_string().starts_with("no terminal to ask on (/dev/no such terminal: "), "{error}");
     }
 }

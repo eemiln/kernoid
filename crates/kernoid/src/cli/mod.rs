@@ -29,6 +29,7 @@ use kernoid_passport::Oidc;
 use kernoid_runtime::error::{self, Context};
 use kernoid_store::{MainKeys, events::EventStore};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 pub(crate) use tenant::mail_dns_checker;
 
@@ -214,16 +215,17 @@ pub(crate) fn address(value: &str) -> error::Result<Address> {
 
 /// One line from standard input; on a terminal, asked for without echo. kernoid's server runs on Unix only; elsewhere the
 /// secret is read as typed.
-pub(crate) fn read_password(prompt: &str) -> error::Result<String> {
+pub(crate) fn read_password(prompt: &str) -> error::Result<Zeroizing<String>> {
     if std::io::stdin().is_terminal() {
         #[cfg(unix)]
-        return kernoid_runtime::terminal::read_hidden(prompt).context("reading from the terminal");
+        return kernoid_runtime::terminal::read_hidden(prompt)
+            .context("asking on the terminal (without one, pass the secret through a pipe on standard input)");
         #[cfg(not(unix))]
         eprint!("{prompt}");
     }
-    let mut line = zeroize::Zeroizing::new(String::new());
+    let mut line = Zeroizing::new(String::new());
     std::io::stdin().read_line(&mut line)?;
-    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+    Ok(Zeroizing::new(line.trim_end_matches(['\r', '\n']).to_owned()))
 }
 
 /// The content of FILE, or of standard input for `-`.

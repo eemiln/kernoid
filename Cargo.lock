@@ -2757,6 +2757,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-core",
+ "zeroize",
 ]
 
 [[package]]

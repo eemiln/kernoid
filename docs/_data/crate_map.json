@@ -2537,6 +2537,10 @@
     {
      "name": "tracing-core",
      "optional": true
+    },
+    {
+     "name": "zeroize",
+     "optional": true
     }
    ],
    "kprs": [
@@ -3194,6 +3198,10 @@
     },
     {
      "name": "windows-sys",
+     "optional": false
+    },
+    {
+     "name": "zeroize",
      "optional": false
     }
    ],
