@@ -116,7 +116,7 @@ public final class KernoidSdkPlugin implements FlutterPlugin, ActivityAware, Met
             public void onError(String message) {
                 result.error("login", message, null);
             }
-        });
+        }, url, scheme);
         activity.startActivity(new Intent(activity, LoginActivity.class)
                 .putExtra(LoginActivity.URL, url)
                 .putExtra(LoginActivity.SCHEME, scheme));

@@ -9,6 +9,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -34,18 +35,30 @@ public final class LoginActivity extends Activity {
     }
 
     private static Listener listener;
+    /** What the callback has to come with: the login's scheme and, if it has one, its state. */
+    private static String scheme;
+    private static String state;
     private static LoginActivity shown;
 
     private boolean started;
 
-    /** Whoever waited before hears that nothing came. */
-    static void await(Listener next) {
+    /** Waits for the callback of the login at `url`. Whoever waited before hears that nothing came. */
+    static void await(Listener next, String url, String scheme) {
         cancel();
         listener = next;
+        LoginActivity.scheme = scheme;
+        Uri page = Uri.parse(url);
+        state = page.isHierarchical() ? page.getQueryParameter("state") : null;
     }
 
-    static boolean isWaiting() {
-        return listener != null;
+    /**
+     * Whether somebody waits for this callback. Any app and any page can send one: what does not have the login's own
+     * state leaves the login as it is. All of it is checked once more by who gets it.
+     */
+    static boolean isAwaited(Uri callback) {
+        if (listener == null || callback == null || !callback.isHierarchical()) return false;
+        if (!scheme.equals(callback.getScheme())) return false;
+        return state == null || callback.getQueryParameters("state").equals(Collections.singletonList(state));
     }
 
     static void cancel() {

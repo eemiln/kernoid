@@ -15,7 +15,7 @@ public final class CallbackActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Uri callback = getIntent().getData();
-        if (callback != null && LoginActivity.isWaiting() && !LoginActivity.comeBack(callback)) {
+        if (LoginActivity.isAwaited(callback) && !LoginActivity.comeBack(callback)) {
             // Android let go of the window under the browser's tab, not of the app.
             Intent app = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (app != null) startActivity(app);
