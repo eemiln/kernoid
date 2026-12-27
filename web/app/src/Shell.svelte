@@ -25,6 +25,7 @@
   import { type Theme, setTheme, theme } from "./theme.svelte.js";
   import Toasts from "./ui/Toasts.svelte";
   import Ask from "./ui/Ask.svelte";
+  import "./ui/leaving.js";
   import Sure from "./ui/Sure.svelte";
   import Tooltip from "./ui/Tooltip.svelte";
   import UserMenu from "./ui/UserMenu.svelte";
