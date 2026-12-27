@@ -177,6 +177,7 @@ pub(crate) struct StandardKind {
     fallback: bool,
     code_to_glyph: Box<[GlyphId; 256]>,
     encodings: FxHashMap<u8, String>,
+    has_pictures: bool,
 }
 
 impl StandardKind {
@@ -213,6 +214,7 @@ impl StandardKind {
             code_to_glyph: Box::new([GlyphId::NOTDEF; 256]),
             fallback,
             encoding,
+            has_pictures: dict.get::<Name<'_>>(BASE_FONT).is_some_and(|name| has_pictures(name.as_str())),
         };
         kind.code_to_glyph = Box::new(std::array::from_fn(|code| kind.lookup_glyph(code as u8)));
 
@@ -233,6 +235,9 @@ impl StandardKind {
 
     /// kernoid: whether the file says that there is a character.
     pub(crate) fn has_name(&self, code: u8) -> bool {
+        if self.has_pictures {
+            return code > b' ';
+        }
         self.code_to_ps_name(code).is_some_and(|name| name != ".notdef")
     }
 
@@ -241,6 +246,9 @@ impl StandardKind {
     }
 
     fn lookup_glyph(&self, code: u8) -> GlyphId {
+        if self.has_pictures {
+            return GlyphId::NOTDEF;
+        }
         self.code_to_ps_name(code)
             .and_then(|c| {
                 self.program
@@ -292,6 +300,9 @@ impl StandardKind {
     }
 
     pub(crate) fn char_code_to_unicode(&self, code: u8) -> Option<BfString> {
+        if self.has_pictures {
+            return None;
+        }
         let is_zapf_dingbats = matches!(self.base_font, StandardFont::ZapfDingBats);
         self.code_to_ps_name(code)
             .and_then(|name| glyph_name_to_unicode(name, is_zapf_dingbats))
@@ -369,6 +380,9 @@ pub(crate) fn select_standard_font(
         (Some(StandardFontFamily::Times), StandardMatch::Generic)
     } else if lower.contains("zapfdingbats") || lower.contains("dingbats") {
         return Some((StandardFont::ZapfDingBats, StandardMatch::Generic));
+    } else if lower == "symbolmt" || lower.starts_with("symbol,") || lower.starts_with("symbolmt,") {
+        // kernoid: Windows' name of it.
+        return Some((StandardFont::Symbol, StandardMatch::Family));
     } else {
         (None, StandardMatch::Generic)
     };
@@ -389,6 +403,13 @@ pub(crate) fn select_standard_font(
     };
 
     Some((font, kind))
+}
+
+/// kernoid: fonts with pictures in place of letters, which none of the standard fonts has at the same codes: a letter in
+/// their place would be wrong.
+pub(crate) fn has_pictures(base_font: &str) -> bool {
+    let name = strip_subset_prefix(base_font).to_ascii_lowercase();
+    ["wingdings", "webdings", "marlett"].iter().any(|font| name.starts_with(font))
 }
 
 pub(crate) fn style_from_name_and_descriptor(name: &str, descriptor: &Dict<'_>) -> (bool, bool) {

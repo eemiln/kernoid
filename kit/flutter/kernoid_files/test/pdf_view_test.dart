@@ -36,13 +36,14 @@ class _Picture implements PdfPicture {
 
 /// One page, drawn as `drawn` says.
 class _File implements PdfFile {
-  _File(this.drawn);
+  _File(this.drawn, [this.width = 100, this.height = 100]);
 
   final PdfPicture Function() drawn;
+  final double width, height;
   bool closed = false;
 
   @override
-  Float32List sizes() => Float32List.fromList([100, 100]);
+  Float32List sizes() => Float32List.fromList([width, height]);
   @override
   Future<PdfPicture> draw({required int page, required int width}) async => drawn();
   @override
@@ -122,6 +123,58 @@ void main() {
     api.files['page'] = () async => _File(() => throw PdfError.busy);
     await show(tester, 'page');
     expect(find.textContaining('Another PDF'), findsOneWidget);
+  });
+
+  testWidgets('what may go better another time can be tried again', (tester) async {
+    for (final error in [PdfError.busy, PdfError.tooSlow]) {
+      var opened = 0;
+      var drawn = 0;
+      final file = _File(() => drawn++ == 0 ? throw error : _Picture(false, false, false));
+      api.files['$error again'] = () async => opened++ == 0 ? throw error : file;
+      await show(tester, '$error again');
+      // The file, then its page.
+      for (var i = 0; i < 2; i++) {
+        expect(find.byType(RawImage), findsNothing);
+        await tester.tap(find.text('Try again'));
+        await show(tester, '$error again');
+      }
+      expect(find.byType(RawImage), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+    }
+    api.files['large'] = () async => _File(() => throw PdfError.tooLarge);
+    await show(tester, 'large');
+    expect(find.textContaining('memory'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('on a flat page trying again is within reach', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    // On a phone and a desktop: 360 × 126 and 1000 × 100.
+    for (final (view, height) in [(const Size(392, 700), 35.0), (const Size(1200, 700), 10.0)]) {
+      tester.view.physicalSize = view;
+      var drawn = 0;
+      api.files['flat $height'] = () async =>
+          _File(() => drawn++ == 0 ? throw PdfError.busy : _Picture(false, false, false), 100, height);
+      await show(tester, 'flat $height');
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Try again'));
+      await show(tester, 'flat $height');
+      expect(find.byType(RawImage), findsOneWidget);
+    }
+  });
+
+  testWidgets('two taps open the file once', (tester) async {
+    var opened = 0;
+    final file = _File(() => _Picture(false, false, false));
+    api.files['twice'] = () async => opened++ == 0 ? throw PdfError.busy : file;
+    await show(tester, 'twice');
+    final button = tester.widget<KButton>(find.byType(KButton));
+    button.onPressed!();
+    button.onPressed!();
+    await show(tester, 'twice');
+    expect(opened, 2);
+    expect(find.byType(RawImage), findsOneWidget);
   });
 
   test('only the pages that reach into the view are drawn', () {
