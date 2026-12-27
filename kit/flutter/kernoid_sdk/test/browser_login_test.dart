@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kernoid_sdk/browser_login.dart';
+import 'package:kernoid_sdk/src/platform/platform_io.dart' show browserCommand, openWith;
 
 /// A login's page as a server names it.
 Uri _page(Object redirectUri, {String? state = 's3cret'}) => Uri.https('id.example', '/authorize', {
@@ -29,6 +30,17 @@ Future<int> _get(Uri url, {String method = 'GET'}) async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// What a program that does not speak like a browser gets back.
+Future<String> _say(int port, String line) async {
+  final socket = await Socket.connect('127.0.0.1', port);
+  final answer = StringBuffer();
+  final done = socket.map(String.fromCharCodes).forEach(answer.write).catchError((Object _) {});
+  socket.write('$line\r\nhost: 127.0.0.1\r\nconnection: close\r\n\r\n');
+  await done.timeout(const Duration(seconds: 2), onTimeout: () {});
+  socket.destroy();
+  return '$answer';
 }
 
 Matcher _fails(String message) => throwsA(
@@ -119,6 +131,33 @@ void main() {
       await expectLater(_get(none.redirectUri), throwsA(isA<SocketException>()));
     });
 
+    test('a request that is broken is refused, and the login goes on', () async {
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        final login = await BrowserLogin.prepare(address, openBrowser: (_) async {});
+        final port = login.redirectUri.port;
+        final answer = login.open(_page(login.redirectUri));
+        for (final broken in [
+          'GET /oauth?state=%FF HTTP/1.1',
+          'GET /oauth?state=%zz HTTP/1.1',
+          'GET /oauth?state=% HTTP/1.1',
+          'GET /oauth?%FF=s3cret&state=s3cret HTTP/1.1',
+          'GET http://[::1/oauth?state=s3cret HTTP/1.1',
+          'GET //[/oauth?state=s3cret HTTP/1.1',
+          'GET /oauth?code=a&code=b&state=s3cret HTTP/1.1',
+          'GET /oauth?code=a&state=s3cret&state=other HTTP/1.1',
+          'nonsense',
+        ]) {
+          final text = await _say(port, broken);
+          expect(text, isNot(contains(' 200 ')), reason: broken);
+          expect(text, isNot(contains('s3cret')), reason: broken);
+        }
+        expect(await _say(port, 'GET /oauth?code=c&state=s3cret HTTP/1.1'), contains(' 200 '));
+        expect((await answer)?.queryParameters['code'], 'c');
+      }, (error, _) => errors.add(error));
+      expect(errors, isEmpty);
+    });
+
     test('no other address is listened at', () async {
       for (final wrong in [
         'http://localhost/oauth',
@@ -152,6 +191,27 @@ void main() {
     });
   });
 
+  test('a browser that cannot be opened is said without the address', () async {
+    final empty = await Directory.systemTemp.createTemp('kernoid-sdk-test');
+    addTearDown(() => empty.delete(recursive: true));
+    for (final program in ['${empty.path}/none', '/usr/bin/false']) {
+      await expectLater(
+        openWith(program, [], Uri.parse('https://id.example/authorize?state=s3cret')),
+        throwsA(
+          isA<ProcessException>()
+              .having((e) => '$e', 'text', isNot(contains('s3cret')))
+              .having((e) => '$e', 'text', contains(program)),
+        ),
+      );
+    }
+  }, testOn: 'posix');
+
+  test('Windows is asked by the full path of its program', () {
+    expect(browserCommand(isWindows: true, environment: {'SystemRoot': r'D:\Win'}).$1, r'D:\Win\System32\rundll32.exe');
+    expect(browserCommand(isWindows: true, environment: {}).$1, r'C:\Windows\System32\rundll32.exe');
+    expect(browserCommand(isWindows: false, environment: {}).$1, 'xdg-open');
+  });
+
   group('by the app\'s own scheme', () {
     const channel = MethodChannel('dev.kernoid.sdk');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -182,6 +242,9 @@ void main() {
         'org.example.app:/oauth?code=c0de&state=other',
         'org.example.app:/oauth?code=c0de',
         'org.example.app:/oauth?code=c0de&state=s3cret&state=other',
+        'org.example.app:/oauth?code=c0de&code=other&state=s3cret',
+        'org.example.app:/oauth?code=c0de&state=s3cret&iss=a&iss=b',
+        'org.example.app://[x/oauth?code=c0de&state=s3cret',
         'org.example.app:/other?code=c0de&state=s3cret',
         'org.example.app:/oauth/?code=c0de&state=s3cret',
         'org.example.app://host/oauth?code=c0de&state=s3cret',
@@ -191,6 +254,17 @@ void main() {
       ]) {
         await expectLater(comes(wrong), _fails('something else than this login came back'), reason: wrong);
       }
+    });
+
+    test('it ends although the system never says that the window was closed', () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'authenticate' ? Completer<String?>().future : null,
+      );
+      final login = await BrowserLogin.prepare(address);
+      final answer = login.open(_page(address));
+      await login.close();
+      expect(await answer.timeout(const Duration(seconds: 5)), isNull);
     });
 
     test('after the time limit the window is closed', () async {

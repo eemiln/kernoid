@@ -84,6 +84,7 @@ class _SessionWindow implements LoginWindow {
   @override
   final Uri redirectUri;
   final LoginWindowOptions _options;
+  final _closed = Completer<Uri?>();
   bool _open = false;
 
   _SessionWindow(this.redirectUri, this._options);
@@ -92,19 +93,27 @@ class _SessionWindow implements LoginWindow {
   Future<Uri?> open(Uri url, {AuthorizationRequest? request}) async {
     _open = true;
     try {
-      final callback = await _channel.invokeMethod<String>('authenticate', {
-        'url': '$url',
-        'scheme': redirectUri.scheme,
-        'private': _options.private,
-      });
-      return callback == null ? null : Uri.parse(callback);
+      // Whether the system says that a window was closed by the app is not promised everywhere: who gives up, goes on.
+      return await Future.any([_closed.future, _authenticate(url)]);
     } finally {
       _open = false;
     }
   }
 
+  Future<Uri?> _authenticate(Uri url) async {
+    final callback = await _channel.invokeMethod<String>('authenticate', {
+      'url': '$url',
+      'scheme': redirectUri.scheme,
+      'private': _options.private,
+    });
+    if (callback == null) return null;
+    // An address that cannot be read is not quoted: it carries the login's secrets.
+    return Uri.tryParse(callback) ?? (throw const FormatException('what came back is no address'));
+  }
+
   @override
   Future<void> close() async {
+    if (!_closed.isCompleted) _closed.complete(null);
     if (_open) await _channel.invokeMethod<void>('cancel');
   }
 }
@@ -138,12 +147,22 @@ class LoopbackWindow implements LoginWindow {
     return Future.any([_callback.future, _browser(url).then((_) => _callback.future)]);
   }
 
+  /// Whether `uri` can be read, has each of its parameters once, and is the answer to the login with `state`.
+  static bool _isAnswer(Uri uri, String? state) {
+    try {
+      final parameters = uri.queryParametersAll;
+      return parameters.values.every((values) => values.length == 1) &&
+          (state == null || parameters['state']?.single == state);
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
   Future<void> _answer(HttpRequest asked, String? state) async {
     // Whatever else runs on this machine may knock here, too: only the login's own state is let in.
-    final expected =
-        asked.method == 'GET' &&
-        asked.uri.path == redirectUri.path &&
-        (state == null || asked.uri.queryParameters['state'] == state);
+    final expected = asked.method == 'GET' && asked.uri.path == redirectUri.path && _isAnswer(asked.uri, state);
     final response = asked.response;
     try {
       response.headers

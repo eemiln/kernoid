@@ -64,11 +64,17 @@ class BrowserLogin {
       if (_only(url, 'redirect_uri') != '$redirectUri') {
         throw const BrowserLoginException('the login comes back to another address');
       }
-      final callback = await _window
-          .open(url)
-          .timeout(timeLimit, onTimeout: () => throw TimeoutException('the login took too long', timeLimit));
+      const other = BrowserLoginException('something else than this login came back');
+      final Uri? callback;
+      try {
+        callback = await _window
+            .open(url)
+            .timeout(timeLimit, onTimeout: () => throw TimeoutException('the login took too long', timeLimit));
+      } on FormatException {
+        throw other;
+      }
       if (callback == null) return null;
-      if (!_isAnswer(callback, state)) throw const BrowserLoginException('something else than this login came back');
+      if (!_isAnswer(callback, state)) throw other;
       return callback;
     } finally {
       await _window.close();
@@ -85,7 +91,9 @@ class BrowserLogin {
       callback.host == redirectUri.host &&
       callback.port == redirectUri.port &&
       callback.path == redirectUri.path &&
-      _only(callback, 'state') == state;
+      _only(callback, 'state') == state &&
+      // Two values for one name: whoever reads it next may take the other one.
+      callback.queryParametersAll.values.every((values) => values.length == 1);
 
   /// The value of a parameter given once; null for one that is missing or given twice.
   static String? _only(Uri uri, String name) {
