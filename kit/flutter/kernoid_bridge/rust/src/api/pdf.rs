@@ -35,7 +35,7 @@ impl From<Error> for PdfError {
     }
 }
 
-/// A page as a picture. Its pixels stay here, where Dart reads them (`PdfPixels` in `lib/pdf_pixels.dart`): copied
+/// A page as a picture. Its pixels stay here, where Dart reads them (`toImage` in `lib/pdf_image.dart`): copied
 /// over the bridge they took longer than drawing them, and waited in Dart's memory for its garbage collector.
 #[frb(opaque)]
 #[derive(Debug)]
@@ -64,7 +64,7 @@ impl PdfPicture {
         self.0.missing.images
     }
 
-    /// Where the pixels lie, `width × height × 4` bytes, for as long as this picture is not disposed of.
+    /// Where the pixels lie, `width × height × 4` bytes, until this picture is disposed of. Only for `toImage`.
     #[frb(sync, getter)]
     pub fn address(&self) -> i64 {
         self.0.pixels.as_ptr().expose_provenance() as i64

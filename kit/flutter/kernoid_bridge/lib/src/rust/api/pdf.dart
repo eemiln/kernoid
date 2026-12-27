@@ -26,7 +26,7 @@ abstract class PdfFile implements RustOpaqueInterface {
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PdfPicture>>
 abstract class PdfPicture implements RustOpaqueInterface {
-  /// Where the pixels lie, `width × height × 4` bytes, for as long as this picture is not disposed of.
+  /// Where the pixels lie, `width × height × 4` bytes, until this picture is disposed of. Only for `toImage`.
   PlatformInt64 get address;
 
   int get height;

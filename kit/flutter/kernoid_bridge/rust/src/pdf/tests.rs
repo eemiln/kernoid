@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: MIT
+//! What the changes in `../hayro` are for, on small files made here. Those that would take gigabytes elsewhere say so
+//! in a few hundred bytes, and are refused before they take them.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use super::*;
+
+/// A file of one page of 100 × 100 points; its objects are numbered from 5 on.
+fn file(page: &str, content: &str, catalog: &str, objects: &[&str]) -> Vec<u8> {
+    let mut all = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>"),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R {page} >>"),
+        stream("", content),
+    ];
+    all.extend(objects.iter().map(|object| (*object).to_owned()));
+    let mut out = String::from("%PDF-1.7\n");
+    let mut places = Vec::new();
+    for (index, object) in all.iter().enumerate() {
+        places.push(out.len());
+        out += &format!("{} 0 obj\n{object}\nendobj\n", index + 1);
+    }
+    let table = out.len();
+    out += &format!("xref\n0 {}\n0000000000 65535 f \n", all.len() + 1);
+    for place in places {
+        out += &format!("{place:010} 00000 n \n");
+    }
+    out += &format!("trailer << /Root 1 0 R /Size {} >>\nstartxref\n{table}\n%%EOF\n", all.len() + 1);
+    // Latin-1: what is not ASCII is a byte of its own.
+    out.chars().map(|c| u8::try_from(u32::from(c)).expect("Latin-1")).collect()
+}
+
+fn stream(entries: &str, data: &str) -> String {
+    format!("<< {entries} /Length {} >>\nstream\n{data}\nendstream", data.chars().count())
+}
+
+fn draw(file: Vec<u8>) -> Result<Picture, Error> {
+    Document::new(file)?.draw(0, 100)
+}
+
+/// The colour at a point, in points from the bottom left.
+fn at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
+    let start = ((99 - y) * picture.width as usize + x) * 4;
+    [picture.pixels[start], picture.pixels[start + 1], picture.pixels[start + 2]]
+}
+
+/// How many pixels of a stretch are not white.
+fn drawn(picture: &Picture, x: std::ops::Range<usize>, y: std::ops::Range<usize>) -> usize {
+    y.flat_map(|y| x.clone().map(move |x| (x, y))).filter(|(x, y)| at(picture, *x, *y) != [255; 3]).count()
+}
+
+const WHITE: [u8; 3] = [255; 3];
+
+#[test]
+fn a_page_is_drawn_upright_on_white() {
+    let picture = draw(file("", "1 0 0 rg 10 10 20 20 re f", "", &[])).expect("a page");
+    assert_eq!((picture.width, picture.height, picture.pixels.len()), (100, 100, 40_000));
+    assert_eq!((at(&picture, 20, 20), at(&picture, 20, 80)), ([255, 0, 0], WHITE));
+    assert_eq!(picture.missing, Missing::default());
+}
+
+#[test]
+fn what_is_no_pdf_or_has_no_pages_is_an_error() {
+    assert_eq!(Document::new(Vec::new()).expect_err("empty"), Error::Unreadable);
+    assert_eq!(Document::new(b"%PDF-1.7\n".to_vec()).expect_err("only a header"), Error::Unreadable);
+    let document = Document::new(file("", "", "", &[])).expect("a page");
+    assert_eq!(document.draw(1, 100).expect_err("there is one page"), Error::Unreadable);
+}
+
+#[test]
+fn a_long_page_gets_a_picture_within_the_limits() {
+    let long = file("/CropBox [0 0 10 100]", "", "", &[]);
+    let long = String::from_utf8(long).expect("ASCII").replace("/MediaBox [0 0 100 100]", "/MediaBox [0 0 10 14400]");
+    let long = long.replace("/CropBox [0 0 10 100]", "");
+    let picture = Document::new(long.into_bytes()).expect("a page").draw(0, 60_000).expect("a picture");
+    assert!(picture.height <= 16_384 && picture.width >= 1, "{} × {}", picture.width, picture.height);
+}
+
+// Marks do not hide text: https://github.com/LaurenzV/hayro/pull/2216.
+
+fn multiplied(group: &str) -> [u8; 3] {
+    let form = stream(
+        &format!(
+            "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency {group} >> \
+             /Resources << /ExtGState << /M << /BM /Multiply >> >> >>"
+        ),
+        "/M gs 0 1 0 rg 0 0 100 100 re f",
+    );
+    let page = "/Resources << /XObject << /G 5 0 R >> >>";
+    at(&draw(file(page, "1 0 0 rg 0 0 100 100 re f /G Do", "", &[&form])).expect("a page"), 50, 50)
+}
+
+#[test]
+fn only_an_isolated_group_does_not_see_the_page() {
+    assert_eq!(multiplied(""), [0, 0, 0]);
+    assert_eq!(multiplied("/I true"), [0, 255, 0]);
+}
+
+// Layers.
+
+/// Whether what is marked with `properties` (`/L`) is shown; object 5 is a layer that is on, 6 one that is off.
+fn shown(properties: &str, configuration: &str, usage: &str) -> bool {
+    let page = format!("/Resources << /Properties << /L {properties} >> >>");
+    let catalog = format!("/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] {configuration} >> >>");
+    let on = format!("<< /Type /OCG /Name (on) /Usage << {usage} >> >>");
+    let objects = [on.as_str(), "<< /Type /OCG /Name (off) >>"];
+    let picture = draw(file(&page, "/OC /L BDC 0 0 100 100 re f EMC", &catalog, &objects)).expect("a page");
+    at(&picture, 50, 50) != WHITE
+}
+
+#[test]
+fn layers_follow_expressions() {
+    let with = |expression: &str| shown(&format!("<< /Type /OCMD /VE {expression} >>"), "", "");
+    assert!(with("[/Or 5 0 R 6 0 R]") && !with("[/And 5 0 R 6 0 R]"));
+    assert!(with("[/Not 6 0 R]") && !with("[/Not [/Or 5 0 R 6 0 R]]"));
+    // Not an expression: the policy decides, and names nothing.
+    assert!(with("[/Xor 5 0 R 6 0 R]"));
+}
+
+#[test]
+fn a_membership_need_not_be_an_object_of_its_own() {
+    assert!(shown("<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AnyOn >>", "", ""));
+    assert!(!shown("<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOn >>", "", ""));
+}
+
+#[test]
+fn a_layer_is_on_only_if_all_its_uses_are() {
+    let usage = "/View << /ViewState /ON >> /Print << /PrintState /OFF >>";
+    let of = |categories: &str| format!("<< /Event /View /Category [{categories}] /OCGs [5 0 R] >>");
+    let with = |applications: &str| shown("5 0 R", &format!("/AS [{applications}]"), usage);
+    let (view, print) = (of("/View"), of("/Print"));
+    assert!(with(&view) && !with(&print) && !with(&of("/View /View /View /Print")));
+    assert!(!with(&format!("{view} {print}")) && !with(&format!("{print} {view}")));
+    assert!(with(&print.replace("/Event /View", "/Event /Print")), "not for viewing");
+}
+
+#[test]
+fn an_annotation_can_be_in_a_layer() {
+    let page = |layer: &str| {
+        let page = format!("/Annots [<< /Subtype /Square /IC [1 0 0] /Rect [10 10 90 90] /OC {layer} >>]");
+        let layers = "/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] >> >>";
+        let objects = ["<< /Type /OCG /Name (on) >>", "<< /Type /OCG /Name (off) >>"];
+        at(&draw(file(&page, "", layers, &objects)).expect("a page"), 50, 50)
+    };
+    assert_eq!((page("5 0 R"), page("6 0 R")), ([255, 0, 0], WHITE));
+}
+
+// Fields and annotations without an appearance.
+
+fn with_annotation(annotation: &str) -> Picture {
+    let page = format!("/Annots [<< /Type /Annot {annotation} >>]");
+    let form = "/AcroForm << /DA (/Helv 0 Tf 0 g) /Fields [] >>";
+    draw(file(&page, "", form, &["<< /FT /Tx /V (parent) /Kids [] >>"])).expect("a page")
+}
+
+#[test]
+fn fields_without_an_appearance_show_their_value() {
+    for (what, field) in [
+        ("text", "/FT /Tx /V (value)"),
+        ("lines", "/FT /Tx /Ff 4096 /V (some words\\rin lines)"),
+        ("cells", "/FT /Tx /Ff 16777216 /MaxLen 4 /V (1234)"),
+        ("a parent's", "/Parent 5 0 R"),
+        ("a list", "/FT /Ch /Opt [(one) (two)] /V (two)"),
+        ("a choice", "/FT /Ch /Ff 131072 /Opt [[(1) (one)]] /V (1)"),
+        ("a check box", "/FT /Btn /AS /Yes"),
+        ("a radio button", "/FT /Btn /Ff 32768 /AS /Yes"),
+        ("a button", "/FT /Btn /Ff 65536 /MK << /CA (Send) >>"),
+        ("turned", "/FT /Tx /V (value) /MK << /R 90 >>"),
+    ] {
+        let picture = with_annotation(&format!("/Subtype /Widget /Rect [20 40 80 60] {field}"));
+        assert!(drawn(&picture, 20..80, 40..60) > 20, "{what}");
+        assert_eq!(drawn(&picture, 0..100, 0..38) + drawn(&picture, 0..100, 62..100), 0, "{what} stays in its field");
+        assert_eq!(picture.missing, Missing::default(), "{what}");
+    }
+}
+
+#[test]
+fn a_field_that_is_off_or_hidden_shows_nothing() {
+    for field in ["/FT /Btn /AS /Off", "/FT /Tx", "/FT /Sig", "/FT /Tx /F 2 /V (hidden)"] {
+        let picture = with_annotation(&format!("/Subtype /Widget /Rect [20 40 80 60] {field}"));
+        assert_eq!(drawn(&picture, 0..100, 0..100), 0, "{field}");
+    }
+    // It has an appearance for being on, none for being off.
+    let page = "/Annots [<< /Subtype /Widget /FT /Btn /AS /Off /MK << /BG [1 0 0] >> /Rect [20 40 80 60] \
+        /AP << /N << /Yes 5 0 R >> >> >>]";
+    let on = stream("/Type /XObject /Subtype /Form /BBox [0 0 60 20]", "0 0 60 20 re f");
+    assert_eq!(drawn(&draw(file(page, "", "", &[&on])).expect("a page"), 0..100, 0..100), 0);
+}
+
+#[test]
+fn a_character_without_a_font_is_told() {
+    // U+10FFFE.
+    let picture = with_annotation("/Subtype /Widget /FT /Tx /Rect [20 40 80 60] /V <feffdbffdffe>");
+    assert!(picture.missing.fonts && drawn(&picture, 20..80, 40..60) > 0);
+}
+
+#[test]
+fn annotations_without_an_appearance_are_drawn() {
+    for annotation in [
+        "/Subtype /Highlight",
+        "/Subtype /Underline",
+        "/Subtype /StrikeOut",
+        "/Subtype /Squiggly",
+        "/Subtype /Highlight /QuadPoints [20 60 80 60 20 40 80 40]",
+        "/Subtype /Square",
+        "/Subtype /Circle",
+        "/Subtype /Line /L [20 50 80 50] /LE [/OpenArrow /Diamond]",
+        "/Subtype /PolyLine /Vertices [20 40 50 60 80 40]",
+        "/Subtype /Polygon /Vertices [20 40 50 60 80 40]",
+        "/Subtype /Ink /InkList [[20 40 50 60 80 40]]",
+        "/Subtype /FreeText /DA (/Helv 9 Tf) /Contents (Text)",
+        "/Subtype /Text",
+        "/Subtype /Stamp /Name /Approved",
+        "/Subtype /Caret",
+        "/Subtype /FileAttachment",
+        "/Subtype /Redact",
+        "/Subtype /Link /Border [0 0 1]",
+        "/Subtype /Sound",
+    ] {
+        let picture = with_annotation(&format!("{annotation} /Rect [20 40 80 60]"));
+        assert!(drawn(&picture, 18..82, 38..62) > 20, "{annotation}");
+    }
+    for annotation in ["/Subtype /Popup", "/Subtype /Link", "/Subtype /Square /C []", "/Subtype /Line /L [1]"] {
+        let picture = with_annotation(&format!("{annotation} /Rect [20 40 80 60]"));
+        assert_eq!(drawn(&picture, 0..100, 0..100), 0, "{annotation}");
+    }
+}
+
+#[test]
+fn a_mark_without_an_appearance_leaves_the_text_readable() {
+    let page = "/Annots [<< /Subtype /Highlight /C [1 1 0] /Rect [0 0 100 100] >>]";
+    let picture = draw(file(page, "0 0 1 rg 0 0 50 100 re f", "", &[])).expect("a page");
+    assert_eq!((at(&picture, 25, 50), at(&picture, 75, 50)), ([0, 0, 0], [255, 255, 0]));
+}
+
+// Limits.
+
+#[test]
+fn a_picture_that_claims_to_be_huge_takes_neither_time_nor_memory() {
+    let with = |entries: &str| {
+        let size = "/Type /XObject /Subtype /Image /Width 200000 /Height 200000";
+        let huge = stream(&format!("{size} {entries}"), "x");
+        let page = "/Resources << /XObject << /I 5 0 R >> >>";
+        let begun = Instant::now();
+        let result = draw(file(page, "100 0 0 100 0 0 cm /I Do", "", &[&huge]));
+        assert!(begun.elapsed() < Duration::from_secs(5), "{entries}");
+        result
+    };
+    // 120 GB, of which there is one byte: the line it belongs to is drawn, as other viewers do.
+    assert!(with("/BitsPerComponent 8 /ColorSpace /DeviceRGB").is_ok());
+    // One bit for each pixel, which would be a byte each.
+    let bits = with("/BitsPerComponent 1 /ColorSpace /DeviceGray");
+    assert_eq!(bits.expect_err("40 GB"), Error::TooLarge);
+    // A fax may well be that large in a few bytes.
+    let fax = with(
+        "/BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 200000 /Rows 200000 >>",
+    );
+    assert!(fax.is_ok() || fax.is_err_and(|error| error == Error::TooLarge));
+}
+
+#[test]
+fn forms_that_draw_each_other_many_times_end() {
+    // Twelve levels that each draw the next eight times.
+    let forms: Vec<_> = (0..12)
+        .map(|level| {
+            let next = format!("/Resources << /XObject << /X {} 0 R >> >>", 6 + level);
+            stream(&format!("/Type /XObject /Subtype /Form /BBox [0 0 100 100] {next}"), &"/X Do ".repeat(8))
+        })
+        .chain([stream("/Type /XObject /Subtype /Form /BBox [0 0 100 100]", "0 0 9 9 re f")])
+        .collect();
+    let forms: Vec<_> = forms.iter().map(String::as_str).collect();
+    let page = "/Resources << /XObject << /X 5 0 R >> >>";
+    let error = draw(file(page, "/X Do", "", &forms)).expect_err("68 thousand million squares");
+    assert!(matches!(error, Error::TooLarge | Error::TooSlow), "{error}");
+}
+
+#[test]
+fn a_file_within_itself_ends() {
+    let page = "/Resources << /XObject << /X 5 0 R >> >>";
+    let own = stream(
+        "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /X 5 0 R >> >>",
+        "0 0 9 9 re f /X Do",
+    );
+    assert!(draw(file(page, "/X Do", "", &[&own])).is_ok());
+    let field = "/Annots [5 0 R]";
+    let own = "<< /Subtype /Widget /Rect [0 0 50 50] /Parent 5 0 R >>";
+    assert!(draw(file(field, "", "", &[own])).is_ok());
+}
+
+#[test]
+fn closing_stops_the_drawing() {
+    // Each square is an instruction; there are enough for a while.
+    let document = Document::new(file("", &"0 0 100 100 re f ".repeat(200_000), "", &[])).expect("a page");
+    let document = Arc::new(document);
+    let drawing = {
+        let document = document.clone();
+        std::thread::spawn(move || document.draw(0, 4000))
+    };
+    std::thread::sleep(Duration::from_millis(20));
+    document.close();
+    assert_eq!(drawing.join().expect("no panic").expect_err("closed"), Error::Closed);
+    assert_eq!(document.draw(0, 100).expect_err("closed"), Error::Closed);
+}
+
+#[test]
+fn a_panic_is_an_error_and_the_next_file_is_drawn() {
+    let failed = guarded(&Arc::default(), || -> Result<(), Error> { panic!("on purpose") });
+    assert_eq!(failed.expect_err("it panicked"), Error::Failed);
+    assert!(draw(file("", "", "", &[])).is_ok());
+}
+
+// The budget itself (`hayro_syntax::budget`).
+
+fn budget(memory: usize) -> Budget {
+    Budget { until: None, cancelled: Arc::default(), memory }
+}
+
+#[test]
+fn nothing_is_refused_without_a_budget() {
+    assert!(budget::go_on() && budget::fits(usize::MAX));
+    assert_eq!(budget::room(), usize::MAX);
+}
+
+#[test]
+fn memory_comes_back_and_a_stop_stays() {
+    let ((), report) = budget::run(budget(100), || {
+        assert!(budget::keep(40));
+        {
+            let _held = budget::hold(50);
+            assert_eq!(budget::room(), 10);
+        }
+        assert!(budget::fits(60));
+        assert!(!budget::fits(61));
+        assert!(!budget::fits(1) && !budget::go_on());
+    });
+    assert_eq!((report.stopped, report.kept), (Some(Stop::Memory), 40));
+    assert!(budget::go_on());
+}
+
+#[test]
+fn time_and_cancelling_stop() {
+    let past = Budget { until: Some(Instant::now() - Duration::from_secs(1)), ..budget(1) };
+    assert_eq!(budget::run(past, budget::go_on).1.stopped, Some(Stop::Time));
+    let cancelled = budget(1);
+    cancelled.cancelled.store(true, Ordering::Relaxed);
+    assert_eq!(budget::run(cancelled, budget::go_on).1.stopped, Some(Stop::Cancelled));
+}

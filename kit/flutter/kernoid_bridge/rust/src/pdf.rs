@@ -17,7 +17,10 @@ use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 
+mod appearance;
 mod fonts;
+#[cfg(test)]
+mod tests;
 
 /// What a phone gives an app before it ends it is far less than what a computer has.
 const MEMORY: usize = if cfg!(any(target_os = "ios", target_os = "android")) { 512 << 20 } else { 1 << 30 };
@@ -65,7 +68,6 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 /// A page as a picture.
-#[derive(Debug)]
 pub struct Picture {
     pub width: u32,
     pub height: u32,
@@ -73,6 +75,17 @@ pub struct Picture {
     pub pixels: Vec<u8>,
     /// What is missing in it.
     pub missing: Missing,
+}
+
+impl fmt::Debug for Picture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { width, height, missing, .. } = self;
+        f.debug_struct("Picture")
+            .field("width", width)
+            .field("height", height)
+            .field("missing", missing)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What a picture lacks although it could be drawn.
@@ -265,5 +278,7 @@ fn settings(missing: &Arc<Noticed>) -> InterpreterSettings {
         }
         own(query)
     });
+    let noticed = missing.clone();
+    settings.appearance = Some(Arc::new(move |annot, xref| appearance::of_annotation(annot, xref, &noticed.fonts)));
     settings
 }

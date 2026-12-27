@@ -249,12 +249,7 @@ class _PageViewState extends State<_PageView> {
       try {
         final picture = await widget.file.draw(page: widget.page, width: pixels);
         final (fonts, images) = (picture.missingFonts, picture.missingImages);
-        final ui.Image image;
-        try {
-          image = await _toImage(picture);
-        } finally {
-          picture.dispose();
-        }
+        final image = await picture.toImage();
         if (!mounted || pixels != _pixels) {
           image.dispose();
           return;
@@ -269,28 +264,6 @@ class _PageViewState extends State<_PageView> {
         if (mounted && pixels == _pixels) setState(() => _error = error is PdfError ? error : PdfError.failed);
       }
     });
-  }
-
-  /// The pixels as an image of the engine.
-  static Future<ui.Image> _toImage(PdfPicture picture) async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(picture.pixels);
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: picture.width,
-      height: picture.height,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-    try {
-      final codec = await descriptor.instantiateCodec();
-      try {
-        return (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-      buffer.dispose();
-    }
   }
 
   @override
