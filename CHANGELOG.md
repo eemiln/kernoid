@@ -147,6 +147,8 @@ affected.
 - **`package:kernoid_sdk/browser_login.dart`** (Flutter SDK): the browser's part of a login alone, for apps whose login
   protocol runs elsewhere – the system's login window, or a port of this machine on Linux and Windows. It takes only the
   answer to its own login – the same address, the same `state` – and ends after ten minutes.
+- **`Tx::lock_shared`** of `kernoid-db`: many transactions hold an object together, and who changes it waits for all of them
+  (`FOR SHARE` in PostgreSQL). `Op::Get` has `lock: Option<Lock>` in place of `bool`, for adapters written elsewhere.
 
 ### Changed
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use crate::model::{Collection, Collections, Part, Step};
-use crate::op::{Changes, Cond, Find, Object, One, Op, Reply, Row};
+use crate::op::{Changes, Cond, Find, Lock, Object, One, Op, Reply, Row};
 use crate::value::{from_micros, to_micros};
 use crate::{BoxFuture, Error, Result, Retry};
 
@@ -149,7 +149,7 @@ macro_rules! operations {
     ($self:ident; $($receiver:tt)+) => {
         /// The object with this key, if its conditions hold.
         pub async fn get($($receiver)+, one: One) -> Result<Option<Row>> {
-            $self.row(Op::Get { one, lock: false }).await
+            $self.row(Op::Get { one, lock: None }).await
         }
 
         pub async fn find($($receiver)+, find: Find) -> Result<Vec<Row>> {
@@ -517,7 +517,20 @@ impl<'a> Tx<'a> {
     /// The object with this key, held until the transaction ends: no other changes, locks or takes it. Objects that
     /// belong to it may be added meanwhile – unless who adds them locks it first, too.
     pub async fn lock(&mut self, one: One) -> Result<Option<Row>> {
-        self.row(Op::Get { one, lock: true }).await
+        self.row(Op::Get { one, lock: Some(Lock::Exclusive) }).await
+    }
+
+    /// The object with this key, held until the transaction ends – together with others who hold it like this: for what
+    /// many decide on and few change. No other changes, removes, takes or [`Tx::lock`]s it meanwhile, and who does is
+    /// waited for.
+    ///
+    /// Two things to know. Who wants to change the object in the same transaction uses [`Tx::lock`] from the start:
+    /// two that hold it shared and then change it wait for each other, until the database ends one with
+    /// [`Error::Again`] (PostgreSQL after a second). And in PostgreSQL new holders do not queue behind one who waits to
+    /// change the object: as long as they keep coming without a gap, it waits. So nothing that has to happen in time –
+    /// renewing a lease – changes an object that is held shared all the time.
+    pub async fn lock_shared(&mut self, one: One) -> Result<Option<Row>> {
+        self.row(Op::Get { one, lock: Some(Lock::Shared) }).await
     }
 
     /// The clock's now, as [`crate::op::now`] counts it here: in PostgreSQL the moment the transaction began.
