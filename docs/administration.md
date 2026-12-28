@@ -100,6 +100,11 @@ curl -H "Authorization: Bearer $TOKEN" https://login.example.org/v1/accounts
 - The audit log names it as `account:<id>`. If its secret leaks, remove the secret, then read there what was done with it:
   an account it created stays.
 
+**With OpenTofu** an instance is described in files and set up from them: the provider
+[`kernoid/kernoid`](https://github.com/kernoid/terraform-provider-kernoid) is in OpenTofu's registry and has resources for
+tenants, accounts, roles, applications, policies and whatever else is set up rather than used. It logs in as such a service
+account.
+
 ## Acting on another tenant
 
 An administrator acts on the tenant of their own account. Instance administrators name another tenant of the

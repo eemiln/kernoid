@@ -20,7 +20,6 @@ there. What is not on this page and not in a KPR is not planned; a change begins
 - DNS records set automatically; with them wildcard certificates (DNS-01), and ACME Renewal Information.
 - Hooks: an outside service that decides – before a login completes, before a message is accepted. Webhooks (KPR 0024,
   3) only tell.
-- A provider for OpenTofu on the administration API.
 - An HTTP interface to access by relationships for programs in other languages.
 
 ## Accounts and federation
