@@ -31,7 +31,7 @@ The server's crates (`crates/`, AGPL-3.0-or-later; one Cargo workspace):
 
 | Crate | Content |
 |---|---|
-| `kernoid` | the program: `serve`, `migrate`, `check-config`, `openapi`, `graphql-schema` and the operator's commands (`bootstrap`, `keys`, `instance`, `tenant`, `account`, `project`, `app`, `signing-key`, `saml-key`, `acme`, `mail`, `collections`, `files`, `credentials`, `relay`, `relay-alone`, `privacy`, `limits`, `jobs`, `webhooks`) – [CLI reference](https://kernoid.dev/cli/) |
+| `kernoid` | the program: `serve`, `migrate`, `check-config`, `openapi`, `graphql-schema`, `licenses` and the operator's commands (`bootstrap`, `keys`, `instance`, `tenant`, `account`, `project`, `app`, `signing-key`, `saml-key`, `acme`, `mail`, `collections`, `files`, `credentials`, `relay`, `relay-alone`, `privacy`, `limits`, `jobs`, `webhooks`) – [CLI reference](https://kernoid.dev/cli/) |
 | `kernoid-config` | configuration from a TOML file and `KERNOID__…` environment variables; roles and services |
 | `kernoid-store` | PostgreSQL (pool, migrations, owner and runtime role), the event store that identity and administration are kept in with the projections that derive state from it (`events`), and object storage, sealed with a key per tenant |
 | `kernoid-accounts` | identity: instances, tenants, accounts, domains, logins, passwords, sessions, second factors, passkeys, groups, roles, projects, service accounts, administration with permission checks |
@@ -63,8 +63,10 @@ programs built on kernoid; a Cargo workspace apart from the server's:
 | `kernoid-dbus` (`kit/dbus`) | a small, blocking D-Bus client without unsafe code: calls, signals and objects of one's own on the session bus of Linux |
 | `kernoid-desktop` (`kit/desktop`) | the desktop for programs of any kind, on Linux, macOS and Windows: notifications, and an icon with a menu in the menu bar or the system tray |
 | `kernoid-http` (`kit/http`) | kernoid's HTTP client: strict HTTP/1.1, streamed bodies, proxies, public addresses only where a URL is someone else's |
-| `kernoid-codec` (`kit/codec`) | binary encodings, each a feature: base16/32/64, BER, DER, X.509 with PEM, deflate, ZIP |
+| `kernoid-codec` (`kit/codec`) | encodings, each a feature: base16/32/64, BER, CBOR, DER, X.509 with PEM, deflate, ZIP, IDNA, percent-encoding and forms, protocol buffers, QR codes, quoted-printable |
+| `kernoid-markup` (`kit/markup`) | markup, each a feature: a strict XML reader, HTML as plain text, Markdown (CommonMark) as safe HTML or text |
 | `kernoid-crypt` (`kit/crypt`) | end-to-end encryption of a space: keys, rosters, streams, signed events; feature `openpgp`: the apps' OpenPGP with post-quantum keys and PGP/MIME, `openpgp-wasm` its web build `@kernoid/e2e`; feature `pki`: X.509 checked – chains to anchors, CRLs, OCSP, CMS |
+| `kernoid-credentials` (`kit/credentials`) | digital credentials without I/O: SD-JWT, SD-JWT VC, mdoc, status lists, DCQL, the messages of OpenID4VP and OpenID4VCI ([KPR 0022](kpr/0022-digital-credentials.md)) |
 | `kernoid-db` (`kit/db`) | one way to keep data in PostgreSQL and SQLite: declared collections, conditional writes, leases, transactions, migrations; the tests every adapter passes ([KPR 0025](kpr/0025-stores-and-modes.md)) |
 | `kernoid-blob` (`kit/blob`) | originals stored by their hash – in memory, in a folder, in S3 (`object`, `s3`) |
 | `kernoid-spaces` (`kit/spaces`) | a device's spaces: their store in SQLite and their synchronisation through a relay; feature `vault`: vaults on spaces, feature `wasm`: their web build `@kernoid/vault` |
