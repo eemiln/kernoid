@@ -456,8 +456,11 @@ jobs:
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # For the example. The tests open the runner's own libsecret: Flutter's test program is not from Nix.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-0
+        uses: falkoss/starterpack/.github/actions/nix@afb447f1a95b2337f240b02bc1770377b77f3cd6
+        with:
+          libraries: clang cmake ninja pkg-config gtk3
       # Our own Mac has Xcode without the simulator's platform; once there, it stays.
       - name: The iOS simulator's platform
         if: runner.os == 'macOS' && runner.environment == 'self-hosted'
@@ -480,8 +483,9 @@ jobs:
           flutter test
           IFS=';' read -ra builds <<< "$BUILDS"
           for build in "${builds[@]}"; do
+            case $build in linux*) with="with-libraries";; *) with="";; esac
             # shellcheck disable=SC2086
-            flutter build $build
+            $with flutter build $build
           done
       - name: The package
         if: runner.os == 'Linux'
