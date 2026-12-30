@@ -333,8 +333,11 @@ jobs:
       - run: cargo check --locked -p kernoid-crypt --target wasm32-unknown-unknown --no-default-features --features seal,secret,spaces
         env:
           RUSTFLAGS: --cfg getrandom_backend="custom"
-      # The vaults for the web app compile SQLite for the browser: clang and llvm-ar.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang llvm
+      # The vaults for the web app compile SQLite for the browser: clang and llvm-ar – clang without Nix's wrapper, whose
+      # flags are for this machine. And a session bus for what speaks D-Bus.
+      - uses: falkoss/starterpack/.github/actions/nix@b4cc2c5f9e7ffec6c05586502dd092f953416e50
+        with:
+          packages: llvmPackages.clang-unwrapped llvmPackages.llvm dbus
       - run: cargo clippy --locked -p kernoid-spaces --target wasm32-unknown-unknown --no-default-features --features wasm,collections
         env:
           CC_wasm32_unknown_unknown: clang
@@ -343,7 +346,6 @@ jobs:
       # What speaks D-Bus, on a session bus of its own (the tests skip themselves without the variable).
       - name: The session bus
         run: |
-          sudo apt-get install -y --no-install-recommends dbus
           dbus-run-session -- cargo test --locked -p kernoid-dbus -p kernoid-crypt --features kernoid-crypt/keystore --lib
           dbus-run-session -- cargo test --locked -p kernoid-desktop
         env:
@@ -626,7 +628,7 @@ jobs:
           pnpm --dir ../kit/ts audit
 
   # The server, the kit and the terminal app on macOS too, where much of the development happens. macOS runners have no
-  # containers: PostgreSQL comes from Homebrew, its major version pinned (the minor one is Homebrew's).
+  # containers: PostgreSQL comes from Nix.
   macos:
     needs: plan
     if: needs.plan.outputs.code == 'true'
@@ -650,11 +652,13 @@ jobs:
             mkdir -p "$keep/$workspace/target"
             ln -sfn "$keep/$workspace/target" "$workspace/target"
           done
+      - uses: falkoss/starterpack/.github/actions/nix@b4cc2c5f9e7ffec6c05586502dd092f953416e50
+        with:
+          packages: postgresql_18
       # A cluster of the job's own on a free port: our own Mac stays, and other projects' jobs run beside this one.
       - name: PostgreSQL 18
         run: |
-          brew install postgresql@18
-          bin="$(brew --prefix postgresql@18)/bin"
+          bin="$(dirname "$(command -v initdb)")"
           echo "PG_BIN=$bin" >> "$GITHUB_ENV"
           port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
           "$bin/initdb" -D "$RUNNER_TEMP/pg" -U kernoid -A trust -E UTF8 --locale=en_US.UTF-8 >/dev/null
