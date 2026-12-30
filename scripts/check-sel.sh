@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Fails if anything under the Stalwart Enterprise License has entered the repository: a file or a section marked
 # LicenseRef-SEL (SPDX-SnippetBegin … SPDX-SnippetEnd), or the licence text itself. kernoid takes Stalwart code only
-# under the AGPL-3.0 (whitepaper, "Building on Stalwart and Zitadel"): a file taken over whose header reads
+# under the AGPL-3.0 (docs/design.md, "Licences"): a file taken over whose header reads
 # "AGPL-3.0-only OR LicenseRef-SEL" gets the header "AGPL-3.0-only" – the choice is made once, on taking it over.
 # Checks the tracked files of the working tree.
 set -eu

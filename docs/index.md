@@ -25,6 +25,7 @@ developer accounts.
 |---|---|
 | [Getting started]({{ '/getting-started/' | relative_url }}) | run kernoid with Docker Compose, create the first instance, tenant and administrator |
 | [Concepts]({{ '/concepts/' | relative_url }}) | installation, instance, tenant; accounts, groups, projects, applications; events |
+| [Design]({{ '/design/' | relative_url }}) | how kernoid is cut and why: one set of objects, one program, modules, encryption, licences |
 | [Administration]({{ '/administration/' | relative_url }}) | permissions and roles, roles of a tenant's own, instance administrators, projects |
 | [Identity providers and SCIM]({{ '/federation/' | relative_url }}) | logging in with Entra ID, Google, Okta, Keycloak, ADFS (OpenID Connect, SAML); provisioning with SCIM |
 | [Directory (LDAP)]({{ '/directory/' | relative_url }}) | each tenant's people and groups for software that reads a directory |

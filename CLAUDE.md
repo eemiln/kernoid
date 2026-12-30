@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # CLAUDE.md – kernoid
 
-Notes for working on this repository with an AI assistant – and for anyone new to it. The design is in the
-[whitepaper](https://github.com/kernoid/whitepaper); this file says how the code is laid out and which rules hold.
+Notes for working on this repository with an AI assistant – and for anyone new to it. The design is in
+`docs/design.md`, the reasons for kernoid in the [whitepaper](https://github.com/kernoid/whitepaper); this file says how the code is laid out and which rules hold.
 
 ## Layout
 
@@ -432,7 +432,7 @@ registered in KPR 0024, 10.
 
 ## Rules
 
-- **Only PostgreSQL and S3.** No further service may become a requirement (whitepaper, Data). Object storage is
+- **Only PostgreSQL and S3.** No further service may become a requirement (`docs/design.md`, One program). Object storage is
   a folder where there is one machine (`FolderObjects`), else any S3-compatible service, reached through kernoid's own client (`kit/blob/src/objects/s3.rs`: Signature Version 4,
   MIT); Compose uses Garage, and `crates/kernoid-store/tests/s3.rs` and the kit's ignored test
   `objects::s3::tests::against_real_object_storage` run against it.

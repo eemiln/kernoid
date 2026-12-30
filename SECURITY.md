@@ -21,4 +21,4 @@ kernoid is before 1.0: only the latest release gets security fixes. Run the late
 The server (`crates/`), the web app and login UI (`web/`), the terminal app (`tui/`), the Kubernetes operator (`operator/`),
 the kit with the SDKs (`kit/`), the container images, the NixOS module (`nix/`) and the deployment files in `deploy/`.
 
-An external security audit is planned before 1.0 (see the whitepaper); its results will be published.
+An external security audit is planned before 1.0 (see the [roadmap](docs/roadmap.md)); its results will be published.

@@ -21,7 +21,8 @@ time the mailbox, the login for single sign-on and the owner of files. Free soft
 > trying out and testing: no external security audit yet, and formats may still change ([changelog](CHANGELOG.md)).
 > The app for desktop and mobile is an unsigned preview ([kernoid/apps](https://github.com/kernoid/apps)); the first
 > stable release, ready for production, comes with it signed once falkOSS is incorporated and holds the app stores'
-> developer accounts. The design is in the [whitepaper](https://github.com/kernoid/whitepaper).
+> developer accounts. How it is designed is in the
+> [documentation](https://kernoid.dev/design/), why it exists in the [whitepaper](https://github.com/kernoid/whitepaper).
 
 **Documentation:** [kernoid.dev](https://kernoid.dev) – built from [`docs/`](docs/). **Website:** [kernoid.org](https://kernoid.org).
 

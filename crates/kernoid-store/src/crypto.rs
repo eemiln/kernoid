@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Encryption of content before it leaves kernoid (whitepaper, Security: "a key per tenant"), on the kit's one
+//! Encryption of content before it leaves kernoid (`docs/design.md`, Encryption: "a key per tenant"), on the kit's one
 //! sealing, `kernoid_crypt::seal` – this module is what the store makes of it: the main key and the tenant keys it
 //! wraps, and the format of sealed objects.
 //!

@@ -12,14 +12,30 @@ in the [changelog](https://github.com/kernoid/kernoid/blob/main/CHANGELOG.md); w
 there. What is not on this page and not in a KPR is not planned; a change begins with a proposal ([Contributing]({{
 '/contributing/' | relative_url }})).
 
+## The first stable release
+
+1.0 is meant for production. Before it come:
+
+- an external security audit, its results published
+- stable data formats and a documented way from version to version
+- the app for desktop and mobile, signed and in the app stores – which needs falkOSS incorporated, with developer accounts
+  of its own
+- documentation for operators, also on moving over from other systems
+
 ## Connections to other software
 
 - Editing office documents in the browser, with an editor that speaks WOPI (a module).
-- Help with moving in: mail, calendars, contacts, files and accounts from other services.
+- Help with moving in: mail, calendars, contacts, files and accounts from other services – Microsoft 365, Google
+  Workspace and Active Directory, and any other over IMAP, CalDAV and CardDAV.
 - Keys kept by an external key management service (a module).
 - DNS records set automatically; with them wildcard certificates (DNS-01), and ACME Renewal Information.
 - Hooks: an outside service that decides – before a login completes, before a message is accepted. Webhooks (KPR 0024,
-  3) only tell.
+  3) only tell. kernoid waits for the answer no longer than configured, then follows the policy set for that hook: allow
+  or deny.
+- A manifest for integrations: the events it receives, the hooks it answers, the rights it needs – so that a tenant's
+  administrator sees what an integration may do before installing it.
+- SCIM in the other direction: kernoid creates and removes accounts in connected services. SAML 2.0 for services that
+  log in with kernoid and speak no OpenID Connect.
 - An HTTP interface to access by relationships for programs in other languages.
 
 ## Accounts and federation
