@@ -118,8 +118,9 @@ pub(crate) async fn run(config: Arc<Config>) -> error::Result<()> {
     };
     tokio::spawn({
         let shutdown = process.shutdown.clone();
+        let told = kernoid_runtime::serve::shutdown_signal();
         async move {
-            kernoid_runtime::serve::shutdown_signal().await;
+            told.await;
             shutdown.cancel();
         }
     });

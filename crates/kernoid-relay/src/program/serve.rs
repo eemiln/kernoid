@@ -47,6 +47,8 @@ pub(super) async fn serve(config: Config) -> error::Result<()> {
     let listen = config.http.listen;
     let listener = TcpListener::bind(listen).await.with_context(|| format!("listening on {listen}"))?;
     let keeps = opened.sqlite.as_ref().map_or_else(|| "PostgreSQL".into(), |_| config.data.display().to_string());
+    // Listened for before anybody hears that the relay is there.
+    let told = shutdown_signal();
     tracing::info!(address = %listener.local_addr()?, tls = tls.is_some(), domains = ?config.domains, keeps, "relay listening");
     match config.founding {
         Founding::Key => {}
@@ -64,7 +66,7 @@ pub(super) async fn serve(config: Config) -> error::Result<()> {
     let shutdown = {
         let stop = stop.clone();
         async move {
-            shutdown_signal().await;
+            told.await;
             stop.cancel();
         }
     };

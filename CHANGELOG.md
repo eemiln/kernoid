@@ -7,6 +7,11 @@ before 1.0, a minor version (0.2) may change the API and the configuration, and 
 
 ## [Unreleased]
 
+### Fixed
+
+- `kernoid-relay` told to stop in the moment it said that it is listening ended at once instead of in order.
+  `kernoid_runtime::serve::shutdown_signal` listens from the call on, not only once it is awaited.
+
 ## [0.12.0] – 2026-12-27
 
 **Upgrading a program that builds on the crates:** `kernoid_web::LOGIN_UI` and `WEB_APP` are folders (`kernoid_embed::Folder`:

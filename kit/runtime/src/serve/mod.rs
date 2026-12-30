@@ -24,23 +24,33 @@ pub fn https(
     Ok(Arc::new(config))
 }
 
-/// Done when the process is told to stop, by SIGINT or SIGTERM.
-pub async fn shutdown_signal() {
-    let interrupt = async {
-        tokio::signal::ctrl_c().await.expect("listening for SIGINT");
-    };
+/// Done when the process is told to stop, by SIGINT or SIGTERM (Ctrl-C on Windows).
+///
+/// It listens from the call on, not only once it is awaited: call it before saying that the program is ready, or a signal
+/// that comes in between ends the process at once.
+///
+/// # Panics
+///
+/// Outside a Tokio runtime, and if the system refuses to listen for signals.
+pub fn shutdown_signal() -> impl Future<Output = ()> + Send + 'static {
     #[cfg(unix)]
-    let terminate = async {
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("listening for SIGTERM")
-            .recv()
-            .await;
+    let (mut interrupt, mut terminate) = {
+        use tokio::signal::unix::{SignalKind, signal};
+        (
+            signal(SignalKind::interrupt()).expect("listening for SIGINT"),
+            signal(SignalKind::terminate()).expect("listening for SIGTERM"),
+        )
     };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        () = interrupt => {}
-        () = terminate => {}
+    #[cfg(windows)]
+    let mut interrupt = tokio::signal::windows::ctrl_c().expect("listening for Ctrl-C");
+    async move {
+        #[cfg(unix)]
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+        #[cfg(windows)]
+        interrupt.recv().await;
+        tracing::info!("shutting down");
     }
-    tracing::info!("shutting down");
 }
